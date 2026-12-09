@@ -27,6 +27,11 @@ Frame Rate, Pause, Launch at Login, Quit.
 3. **Depth**: Depth Anything V2 (Core ML, on-device) gives relative depth. It is blended with a
    Poisson "balloon" inflation of the silhouette so the edges round off instead of ending in cliffs.
 4. **Detail and normals**: high-frequency shading adds hair and skin texture; normals drive relighting.
+5. **Real 3D model (optional)**: if `<photo>.bust` sits next to the photo, Marble draws that mesh
+   instead of the relief. Head-on it shows exactly the photo; turned, it has real ears, sides and
+   shoulders, and surfaces the photo never saw get sculpted shading. `Photos/tim-wired.bust` was made with
+   free tools (Hunyuan3D-2mini on the Mac GPU, then Blender cleanup, then a silhouette fit; see
+   `tools/3d/README.md`). Delete it to go back to the 2.5D relief.
 
 ## Rendering (`Shaders.swift`, three passes per frame)
 
