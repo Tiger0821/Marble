@@ -1,0 +1,67 @@
+import Foundation
+import simd
+
+/// A real 3D bust made offline (image-to-3D generator → Blender cleanup → silhouette fit; see
+/// tools/3d/README.md) and saved next to its photo as `<photo>.bust`. When present, Marble
+/// draws this mesh instead of the photo's 2.5D relief: at rest it shows exactly the photo,
+/// and turning reveals real sides and a real back.
+struct BustModel {
+    /// GPU layout: (u, v, depth, seen-by-photo) and (normal xyz, unused).
+    struct Vertex {
+        var pos: SIMD4<Float>
+        var nrm: SIMD4<Float>
+    }
+    var vertices: [Vertex]
+    var indices: [UInt32]
+
+    static func url(forPhoto photo: URL) -> URL? {
+        let u = photo.deletingPathExtension().appendingPathExtension("bust")
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
+    static func load(_ url: URL) -> BustModel? {
+        guard let data = try? Data(contentsOf: url), data.count >= 16,
+              data.prefix(4) == Data("MBST".utf8) else { return nil }
+        func u32(_ o: Int) -> Int { Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt32.self) }) }
+        let version = u32(4), nv = u32(8), nt = u32(12)
+        let vBytes = nv * 8 * 4, tBytes = nt * 3 * 4
+        guard version == 1, data.count >= 16 + vBytes + tBytes else { return nil }
+        var vertices = [Vertex](repeating: Vertex(pos: .zero, nrm: .zero), count: nv)
+        var indices = [UInt32](repeating: 0, count: nt * 3)
+        data.withUnsafeBytes { raw in
+            let f = raw.baseAddress!.advanced(by: 16)
+            for i in 0..<nv {
+                var a = [Float](repeating: 0, count: 8)
+                a.withUnsafeMutableBytes { $0.copyMemory(from: UnsafeRawBufferPointer(start: f.advanced(by: i * 32), count: 32)) }
+                vertices[i] = Vertex(pos: SIMD4(a[0], a[1], a[2], a[3]), nrm: SIMD4(a[4], a[5], a[6], 0))
+            }
+            indices.withUnsafeMutableBytes {
+                $0.copyMemory(from: UnsafeRawBufferPointer(start: f.advanced(by: vBytes), count: tBytes))
+            }
+        }
+        guard indices.allSatisfy({ Int($0) < nv }) else { return nil }
+        return BustModel(vertices: vertices, indices: indices)
+    }
+
+    /// Soft local albedo for surfaces the photo never saw (normalized-convolution blur).
+    static func fillAlbedo(_ r: Relief) -> [Float] {
+        let w = r.width, h = r.height, H = Float(h)
+        let lm = zip(r.lum, r.mask).map { $0 * $1 }
+        let a1 = ImageOps.blur(lm, w, h, sigma: H * 0.02), m1 = ImageOps.blur(r.mask, w, h, sigma: H * 0.02)
+        let a2 = ImageOps.blur(lm, w, h, sigma: H * 0.08), m2 = ImageOps.blur(r.mask, w, h, sigma: H * 0.08)
+        return (0..<(w * h)).map { (a1[$0] + 0.05 * a2[$0]) / max(m1[$0] + 0.05 * m2[$0], 1e-4) }
+    }
+
+    static func median(_ r: Relief, head: Bool) -> Float {
+        let H = Float(r.height)
+        var vals: [Float] = []
+        for y in stride(from: 0, to: r.height, by: 2) where (Float(y) / H < r.neckV) == head {
+            for x in stride(from: 0, to: r.width, by: 2) where r.mask[y * r.width + x] > 0.5 {
+                vals.append(r.lum[y * r.width + x])
+            }
+        }
+        guard !vals.isEmpty else { return head ? 0.55 : 0.15 }
+        vals.sort()
+        return vals[min(vals.count - 1, Int(Float(vals.count) * (head ? 0.6 : 0.5)))]
+    }
+}

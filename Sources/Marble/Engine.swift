@@ -13,8 +13,16 @@ final class ReliefAssets {
     let headUV: SIMD2<Float>
     let neckV: Float
     let faceHeight: Float
+    // Real 3D model (nil → the photo's 2.5D relief grid is drawn instead).
+    let model: MTLBuffer?
+    let modelIndices: MTLBuffer?
+    let modelIndexCount: Int
+    let headFill: Float
+    let bodyFill: Float
 
     init?(device: MTLDevice, relief r: Relief) {
+        let bust = r.bustModel.flatMap(BustModel.load)
+        let fill = bust != nil ? BustModel.fillAlbedo(r) : nil
         let w = r.width, h = r.height
         var rel = [Float16](repeating: 0, count: w * h * 4)
         var nor = [Float16](repeating: 0, count: w * h * 4)
@@ -22,7 +30,7 @@ final class ReliefAssets {
             rel[i * 4] = Float16(r.lum[i])
             rel[i * 4 + 1] = Float16(r.depth[i])
             rel[i * 4 + 2] = Float16(r.mask[i])
-            rel[i * 4 + 3] = 1
+            rel[i * 4 + 3] = fill.map { Float16($0[i]) } ?? 1
             let n = r.normals[i] * 0.5 + 0.5
             nor[i * 4] = Float16(n.x)
             nor[i * 4 + 1] = Float16(n.y)
@@ -66,6 +74,19 @@ final class ReliefAssets {
         headUV = r.headUV
         neckV = r.neckV
         faceHeight = r.faceHeight
+        if let bust,
+           let mb = device.makeBuffer(bytes: bust.vertices, length: bust.vertices.count * MemoryLayout<BustModel.Vertex>.stride),
+           let mi = device.makeBuffer(bytes: bust.indices, length: bust.indices.count * MemoryLayout<UInt32>.stride) {
+            model = mb
+            modelIndices = mi
+            modelIndexCount = bust.indices.count
+        } else {
+            model = nil
+            modelIndices = nil
+            modelIndexCount = 0
+        }
+        headFill = bust != nil ? BustModel.median(r, head: true) : 0.55
+        bodyFill = bust != nil ? BustModel.median(r, head: false) : 0.15
     }
 }
 
@@ -74,6 +95,7 @@ final class Engine {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let scenePSO: MTLRenderPipelineState
+    let modelPSO: MTLRenderPipelineState
     let fieldPSO: MTLRenderPipelineState
     let compositePSO: MTLRenderPipelineState
     let depthState: MTLDepthStencilState
@@ -99,6 +121,7 @@ final class Engine {
             return try device.makeRenderPipelineState(descriptor: d)
         }
         scenePSO = try pipeline("sceneVert", "sceneFrag", .rgba16Float, depth: true)
+        modelPSO = try pipeline("modelVert", "modelFrag", .rgba16Float, depth: true)
         fieldPSO = try pipeline("fullscreenVert", "fieldFrag", .rgba16Float, depth: false)
         compositePSO = try pipeline("fullscreenVert", "compositeFrag", .bgra8Unorm, depth: false)
 

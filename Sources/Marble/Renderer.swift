@@ -4,7 +4,7 @@ import QuartzCore
 import simd
 
 // Uniform blocks — layouts mirror the structs in Shaders.swift (float4 members only).
-struct SceneU { var rect, view, rot, pivot, light, tone: SIMD4<Float> }
+struct SceneU { var rect, view, rot, pivot, light, tone, shade: SIMD4<Float> }
 struct FieldU { var ptr, stroke, params, texel: SIMD4<Float> }
 struct CompU {
     var res, timing, bg, hi, mid, distort, density, revealC: SIMD4<Float>
@@ -143,7 +143,8 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
             rot: SIMD4(yawF, pitchF, 0.35, 0),
             pivot: SIMD4(assets.headUV.x, assets.headUV.y, assets.neckV, 0.04),
             light: SIMD4(ReliefBuilder.keyLight, 0.9),
-            tone: SIMD4(0.02, 0.98, 1.0, 0.035))
+            tone: SIMD4(0.02, 0.98, 1.0, 0.035),
+            shade: SIMD4(assets.headFill, assets.bodyFill, 0.3, 0.18))
         let sp = MTLRenderPassDescriptor()
         sp.colorAttachments[0].texture = sceneTex
         sp.colorAttachments[0].loadAction = .clear
@@ -154,16 +155,23 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
         sp.depthAttachment.clearDepth = 1
         sp.depthAttachment.storeAction = .dontCare
         if let enc = cb.makeRenderCommandEncoder(descriptor: sp) {
-            enc.setRenderPipelineState(engine.scenePSO)
             enc.setDepthStencilState(engine.depthState)
-            enc.setVertexBuffer(assets.grid, offset: 0, index: 0)
             enc.setVertexBytes(&su, length: MemoryLayout<SceneU>.stride, index: 1)
-            enc.setVertexTexture(assets.reliefTex, index: 0)
             enc.setFragmentBytes(&su, length: MemoryLayout<SceneU>.stride, index: 1)
             enc.setFragmentTexture(assets.reliefTex, index: 0)
             enc.setFragmentTexture(assets.normalTex, index: 1)
-            enc.drawIndexedPrimitives(type: .triangle, indexCount: assets.indexCount, indexType: .uint32,
-                                      indexBuffer: assets.indices, indexBufferOffset: 0)
+            if let model = assets.model, let mi = assets.modelIndices {
+                enc.setRenderPipelineState(engine.modelPSO)
+                enc.setVertexBuffer(model, offset: 0, index: 0)
+                enc.drawIndexedPrimitives(type: .triangle, indexCount: assets.modelIndexCount, indexType: .uint32,
+                                          indexBuffer: mi, indexBufferOffset: 0)
+            } else {
+                enc.setRenderPipelineState(engine.scenePSO)
+                enc.setVertexBuffer(assets.grid, offset: 0, index: 0)
+                enc.setVertexTexture(assets.reliefTex, index: 0)
+                enc.drawIndexedPrimitives(type: .triangle, indexCount: assets.indexCount, indexType: .uint32,
+                                          indexBuffer: assets.indices, indexBufferOffset: 0)
+            }
             enc.endEncoding()
         }
 

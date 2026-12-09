@@ -19,6 +19,7 @@ struct Relief {
     var neckV: Float               // uv row below which the shoulders stop following the head
     var faceHeight: Float = 0      // detected face height as a fraction of the relief height (0 = none)
     var notes: [String] = []       // diagnostics for --dump-relief
+    var bustModel: URL? = nil      // a real 3D mesh fitted to this photo (`<photo>.bust`), if any
 }
 
 /// Facial landmarks in output pixels (top-left origin).
@@ -162,6 +163,8 @@ enum ReliefBuilder {
         var relief = assemble(lum: lum0, mask: mask, w: outW, h: outH, face: face,
                               disparity: disparity, shadeFromDepth: false)
         relief.notes = notes + relief.notes
+        relief.bustModel = BustModel.url(forPhoto: url)
+        if let m = relief.bustModel { relief.notes.append("3D model \(m.lastPathComponent)") }
         return relief
     }
 

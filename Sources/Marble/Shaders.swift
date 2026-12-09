@@ -64,6 +64,7 @@ struct SceneU {
     float4 pivot;   // head u, head v, neck v, pivot depth
     float4 light;   // key light xyz, relight amount
     float4 tone;    // black point, white point, gamma, side fade width (uv)
+    float4 shade;   // 3D model only: unseen albedo head, body; form light; rim light
 };
 
 struct SceneOut {
@@ -138,6 +139,84 @@ fragment float4 sceneFrag(SceneOut in [[stage_in]],
     // Soften the vertical cut where the photo ends at its left/right edge.
     l *= smoothstep(0.0, u.tone.w, min(in.uv.x, 1.0 - in.uv.x));
     return float4(l, r.g, smeared, 1.0);
+}
+
+// ---------------------------------------------------------- real 3D model ---
+// A full mesh fitted to the photo offline (BustModel). Seen straight on it shows exactly the
+// photo; as it turns, surfaces the photo never saw are shaded like sculpture instead of
+// stretching photo pixels across them.
+struct ModelV {
+    float4 pos;     // u, v (photo projection), depth (image heights), seen by the photo 0/1
+    float4 nrm;     // normal (x right, y up, z toward the photo's camera)
+};
+
+struct ModelOut {
+    float4 position [[position]];
+    float2 uv;
+    float2 ang;
+    float3 n0;
+    float seen;
+    float body;
+};
+
+vertex ModelOut modelVert(uint vid [[vertex_id]],
+                          const device ModelV* verts [[buffer(0)]],
+                          constant SceneU& u [[buffer(1)]]) {
+    ModelV m = verts[vid];
+    float2 uv = m.pos.xy;
+    float aspect = u.rect.w;
+    float D = u.view.z;
+    float3 p = float3((uv.x - u.pivot.x) * aspect, u.pivot.y - uv.y, m.pos.z * u.view.w - u.pivot.w);
+    p.xy *= (D - p.z) / D;
+    float headW = 1.0 - smoothstep(u.pivot.z - 0.05, u.pivot.z + 0.12, uv.y);
+    float yaw = u.rot.x * mix(u.rot.z, 1.0, headW);
+    float pitch = u.rot.y * mix(0.15, 1.0, headW);
+    float3 q = turn(p, yaw, pitch);
+    float persp = D / (D - q.z);
+    float2 s = q.xy * persp;
+    float2 px = u.rect.xy + float2(u.pivot.x * aspect + s.x, u.pivot.y - s.y) * u.rect.z;
+    float2 ndc = float2(px.x / u.view.x * 2.0 - 1.0, 1.0 - px.y / u.view.y * 2.0);
+    float w = (D - q.z) / D;
+    float z = clamp(0.5 - q.z * 0.25, 0.0, 1.0);
+    ModelOut o;
+    o.position = float4(ndc * w, z * w, w);
+    o.uv = uv;
+    o.ang = float2(yaw, pitch);
+    o.n0 = m.nrm.xyz;
+    o.seen = m.pos.w;
+    o.body = smoothstep(u.pivot.z - 0.02, u.pivot.z + 0.1, uv.y);
+    return o;
+}
+
+fragment float4 modelFrag(ModelOut in [[stage_in]],
+                          constant SceneU& u [[buffer(1)]],
+                          texture2d<float> relief [[texture(0)]],
+                          texture2d<float> normals [[texture(1)]]) {
+    float4 r = relief.sample(linS, in.uv);              // lum, depth, mask, unseen albedo
+    float3 n0 = normalize(in.n0);
+    // Photo pixels are used where the photo saw this surface and they aren't being
+    // magnified on screen (screen area per photo texel versus at rest).
+    float2 ux = dfdx(in.uv), uy = dfdy(in.uv);
+    float J = abs(ux.x * uy.y - ux.y * uy.x);
+    float J0 = 1.0 / (u.rect.z * u.rect.z * u.rect.w);
+    float stretch = J0 / max(J, 1e-14);
+    float seen = smoothstep(0.35, 0.8, in.seen) * smoothstep(0.25, 0.6, r.b) * (1.0 - smoothstep(1.35, 2.4, stretch));
+
+    float3 n1 = turn(n0, in.ang.x, in.ang.y);
+    float3 L = normalize(u.light.xyz);
+    float delta = dot(n1, L) - dot(n0, L);
+    float lp = pow(smoothstep(u.tone.x, u.tone.y, r.r), u.tone.z);
+    lp = clamp(lp * (1.0 + u.light.w * delta) + u.light.w * 0.15 * delta, 0.0, 1.0);
+
+    float albedo = mix(r.a, mix(u.shade.x, u.shade.y, in.body), smoothstep(0.6, 0.1, in.seen));
+    float lf = clamp(albedo * (0.40 + 0.85 * max(0.0, dot(n1, L))), 0.0, 1.0);
+    float l = mix(lf, lp, seen);
+
+    float3 top = normalize(float3(-0.3, 0.5, 0.8));
+    l += (1.0 - l) * pow(max(0.0, dot(n1, top)), 2.0) * u.shade.z * mix(0.12, 1.0, in.body);
+    l += (1.0 - l) * pow(1.0 - clamp(abs(n1.z), 0.0, 1.0), 3.0) * u.shade.w * step(0.0, n1.z);
+    l *= smoothstep(0.0, u.tone.w, min(in.uv.x, 1.0 - in.uv.x));
+    return float4(l, 0.0, 0.0, 1.0);
 }
 
 // ------------------------------------------------------------------- field ---

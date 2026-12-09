@@ -1,0 +1,37 @@
+# Making a real 3D bust for a photo
+
+Marble draws a photo as a 2.5D relief unless a fitted 3D model sits next to it as
+`<photo>.bust` (for example `Photos/tim-wired.bust`). This folder makes that file with free tools:
+
+1. **Shape**: [Hunyuan3D-2mini](https://huggingface.co/tencent/Hunyuan3D-2mini), Tencent's
+   open image-to-3D model, runs locally on the Mac GPU (MPS). It is under Tencent's
+   non-commercial community license, so it's for personal use.
+2. **Cleanup**: Blender, headless. It keeps the main piece, fills holes, smooths, decimates and
+   renders a turntable preview.
+3. **Fit**: the mesh is posed and scaled so its front silhouette matches Marble's own crop of
+   the photo. Each vertex gets photo coordinates, a depth, and whether the photo saw it.
+
+## Setup (once, ~6 GB including weights)
+
+```bash
+mkdir -p ~/Developer/3d-tools && cd ~/Developer/3d-tools
+git clone --depth 1 https://github.com/Tencent/Hunyuan3D-2.git
+uv venv --python 3.11 .venv && source .venv/bin/activate
+uv pip install torch torchvision diffusers transformers einops omegaconf trimesh tqdm accelerate \
+  opencv-python-headless numpy scikit-image pyyaml safetensors huggingface_hub pillow pymeshlab
+cp /path/to/3DWallpaper/tools/3d/*.py .
+```
+
+## Per photo
+
+```bash
+P=tim-wired; T=~/Developer/3d-tools; W=$T/work/$P
+.build/release/Marble --dump-relief Photos/$P.png $W            # Marble's crop: mask, depth, lum
+ffmpeg -i $W/lum.png -i $W/mask.png -filter_complex "[0]format=rgb24[c];[1]format=gray[a];[c][a]alphamerge" $W/cutout.png
+python $T/gen_shape.py $W/cutout.png $W/raw.obj 30 320 1234     # ~minutes on an M2 Pro
+/Applications/Blender.app/Contents/MacOS/Blender -b -P $T/blender_clean.py -- $W/raw.obj $W/clean.obj $W/turntable
+python $T/align_mesh.py $W/clean.obj $W Photos/$P.bust $W/fit     # writes the model next to the photo
+scripts/build-app.sh --run
+```
+
+Delete `Photos/<photo>.bust` to go back to the 2.5D relief for that photo.
