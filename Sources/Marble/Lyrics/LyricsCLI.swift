@@ -5,13 +5,66 @@ import LyricsCore
 ///
 ///   Marble --now-playing [--watch]
 ///       Prints what Music or Spotify is playing. --watch keeps printing changes until Ctrl-C.
+///
+///   Marble --lyrics "Artist" "Title" [--album A] [--duration 215] [--no-cache] [--summary]
+///       Looks the song up on LRCLIB (through the on-disk cache) and prints the parsed lyrics
+///       with their times. --summary prints only counts and times, no lyric text.
 enum LyricsCLI {
     static func handle(_ args: [String]) -> Bool {
         if args.contains("--now-playing") {
             nowPlaying(watch: args.contains("--watch"))
             return true
         }
+        if let i = args.firstIndex(of: "--lyrics") {
+            guard i + 2 < args.count else {
+                print("usage: Marble --lyrics \"Artist\" \"Title\" [--album A] [--duration seconds] [--no-cache] [--summary]")
+                exit(64)
+            }
+            func value(_ k: String) -> String? {
+                guard let j = args.firstIndex(of: k), j + 1 < args.count else { return nil }
+                return args[j + 1]
+            }
+            let q = LyricsQuery(artist: args[i + 1], title: args[i + 2], album: value("--album") ?? "",
+                                duration: Double(value("--duration") ?? "") ?? 0)
+            lookup(q, useCache: !args.contains("--no-cache"), summary: args.contains("--summary"))
+            return true
+        }
         return false
+    }
+
+    static var cacheDirectory: URL {
+        LyricsCache.defaultDirectory(bundleID: Bundle.main.bundleIdentifier ?? "local.marble.livewallpaper")
+    }
+
+    private static func lookup(_ q: LyricsQuery, useCache: Bool, summary: Bool) {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let client = LRCLIBClient(cache: useCache ? LyricsCache(directory: cacheDirectory) : nil)
+        let t0 = Monotonic.now()
+        Task {
+            do {
+                let result = try await client.lyrics(for: q)
+                let ms = Int((Monotonic.now() - t0) * 1000)
+                switch result {
+                case .notFound: print("No lyrics found (\(ms) ms)")
+                case .instrumental: print("Instrumental (\(ms) ms)")
+                case .synced, .plain:
+                    let lyrics = result.lyrics ?? Lyrics(lines: [])
+                    let tl = LyricTimeline(lyrics, duration: q.duration)
+                    let words = lyrics.lines.filter { $0.words != nil }.count
+                    print("\(lyrics.isSynced ? "Synced" : "Plain") lyrics: \(tl.lines.count) lines, "
+                          + "\(tl.lines.filter(\.isBreak).count) breaks, \(words) with word timing (\(ms) ms)")
+                    for line in tl.lines {
+                        let stamp = lyrics.isSynced ? clock(line.start) : "~" + clock(line.start)
+                        print(summary ? "  \(stamp)  [\(line.text.count) chars, \(line.words.count) words]" : "  \(stamp)  \(line.text)")
+                    }
+                }
+                exit(0)
+            } catch {
+                print("error: \(error)")
+                exit(1)
+            }
+        }
+        RunLoop.main.run()
     }
 
     private static func nowPlaying(watch: Bool) {
