@@ -26,6 +26,12 @@ final class LyricsController {
     private var result: LyricsResult?
     private var retryAt: TimeInterval = 0
     private var demo: DemoPlayback?
+    /// Fires when the style next starts or stops moving.
+    private var motionTimer: Timer?
+    // "React to lyrics"
+    private var reactTimer: Timer?
+    private var reactLine: Int?
+    private var reactSeeks = 0
 
     init(wallpaper: WallpaperController) {
         self.wallpaper = wallpaper
@@ -44,7 +50,10 @@ final class LyricsController {
             self?.detachWallpaperHost()
             self?.apply()
         }
-        wallpaper.onPrimaryVisibilityChange = { [weak self] _ in self?.updateVisibility() }
+        wallpaper.onPrimaryVisibilityChange = { [weak self] _ in
+            self?.updateVisibility()
+            self?.updateMotion()
+        }
         service.onUpdate = { [weak self] in self?.handle($0) }
         if CommandLine.arguments.contains("--lyrics-demo") { demo = DemoPlayback() }
         apply()
@@ -112,6 +121,8 @@ final class LyricsController {
             }
         }
         updateVisibility()
+        updateReact()
+        updateMotion()
     }
 
     private func stopEverything() {
@@ -121,6 +132,10 @@ final class LyricsController {
         closePanel()
         detachWallpaperHost()
         editHotKey = nil
+        reactTimer?.invalidate()
+        reactTimer = nil
+        motionTimer?.invalidate()
+        motionTimer = nil
         fetchTask?.cancel()
         fetchTask = nil
         fetchedID = nil
@@ -132,6 +147,7 @@ final class LyricsController {
     private func updateAppearance(accent: NSColor? = nil) {
         let a = LyricsAppearance.resolve(settings, palette: Settings.shared.palette, accent: accent)
         if a != model.state.appearance { model.state.appearance = a }
+        if settings.style != model.state.style { model.state.style = settings.style }
         if let h = wallpaperHost, let c = h.superview { h.frame = Self.wallpaperFrame(in: c.bounds, fontSize: a.fontSize) }
     }
 
@@ -274,6 +290,8 @@ final class LyricsController {
         commit(st)
         // After the commit: a lookup that finishes at once (cache, demo) must not be overwritten.
         if lookUp { load(track) }
+        updateReact()
+        updateMotion()
     }
 
     private func commit(_ st: LyricsRenderState) {
@@ -340,16 +358,71 @@ final class LyricsController {
         return LyricTimeline(lyrics, duration: track.duration)
     }
 
+    // MARK: Motion
+
+    /// Draws every display frame only while the style is moving (a line filling, entering or
+    /// typing); otherwise the timeline is paused and one frame is drawn at each change.
+    /// Re-planned on every poll, so clock corrections and seeks are picked up.
+    private func updateMotion() {
+        motionTimer?.invalidate()
+        motionTimer = nil
+        let now = Monotonic.now()
+        guard settings.enabled, model.visible, model.state.playing, let tl = model.state.timeline else {
+            if model.moving { model.moving = false }
+            return
+        }
+        let t = model.lyricTime(at: now)
+        let (moving, until) = tl.motion(model.state.style.motion, at: t)
+        if moving != model.moving { model.moving = moving } else if !moving { model.redrawOnce() }
+        guard let until else { return }
+        let timer = Timer(timeInterval: max(0.005, until - t + 0.002), repeats: false) { [weak self] _ in self?.updateMotion() }
+        RunLoop.main.add(timer, forMode: .common)
+        motionTimer = timer
+    }
+
+    // MARK: React to lyrics
+
+    /// While a song with lyrics plays, watch for each new line (10×/s, only when switched on)
+    /// and send a ripple through the bust. Seeks and breaks don't ripple.
+    private func updateReact() {
+        let want = settings.enabled && settings.reactToLyrics && model.state.playing && model.state.timeline != nil
+        if want && reactTimer == nil {
+            reactLine = model.sync.lineIndex(at: Monotonic.now())
+            reactSeeks = model.seeks
+            let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.reactTick() }
+            RunLoop.main.add(t, forMode: .common)
+            reactTimer = t
+        } else if !want, let t = reactTimer {
+            t.invalidate()
+            reactTimer = nil
+        }
+    }
+
+    private func reactTick() {
+        let i = model.sync.lineIndex(at: Monotonic.now())
+        guard i != reactLine else { return }
+        reactLine = i
+        if model.seeks != reactSeeks { reactSeeks = model.seeks; return }
+        guard let i, let line = model.state.timeline?.lines[i], !line.isBreak else { return }
+        // From the bust's side that faces the lyrics, at head height, so the ring rolls through it.
+        let bustX = Double(Settings.positions[Settings.shared.positionIndex].x)
+        let toward = Settings.shared.positionIndex == 2 ? -1.0 : 1.0
+        wallpaper.ripple(atUnit: CGPoint(x: bustX + 0.17 * toward, y: 0.42))
+        log("ripple for line \(i)")
+    }
+
     // MARK: Offsets
 
     func nudgeOffset(steps: Int) {
         guard let t = model.state.track else { return }
         model.offset = offsets.nudge(t.key, steps: steps)
+        updateMotion()
     }
 
     func resetOffset() {
         guard let t = model.state.track else { return }
         offsets.setOffset(0, for: t.key)
         model.offset = 0
+        updateMotion()
     }
 }

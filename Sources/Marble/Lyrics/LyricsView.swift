@@ -7,7 +7,10 @@ struct LyricsView: View {
     @ObservedObject var model: LyricsModel
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: !model.animating)) { _ in
+        // Only while the style is moving, and no faster than the wallpaper (its Frame Rate
+        // setting) or than the style needs.
+        let fps = min(Double(Settings.shared.frameRate), model.state.style.maxFPS)
+        TimelineView(.animation(minimumInterval: 1 / fps, paused: !model.animating)) { _ in
             LyricsFrame(state: model.state, time: model.lyricTime(at: Monotonic.now()))
         }
         .opacity(model.state.appearance.opacity)
@@ -50,7 +53,7 @@ struct LyricsFrame: View {
             trackCaption
         case .lyrics:
             if let tl = state.timeline {
-                PlainLines(timeline: tl, time: time, appearance: a)
+                state.style.render(LyricContext(timeline: tl, time: time, appearance: a))
                 if state.estimated { caption("Not synced: allow Automation access to sync") }
             }
         }
@@ -62,28 +65,6 @@ struct LyricsFrame: View {
 
     private func caption(_ s: String) -> some View {
         Text(s).font(a.font(0.42)).foregroundStyle(a.dim).lineLimit(2)
-    }
-}
-
-/// The current line, with its neighbours dimmed (stage-3 look; styles build on it).
-struct PlainLines: View {
-    let timeline: LyricTimeline
-    let time: TimeInterval
-    let appearance: LyricsAppearance
-
-    var body: some View {
-        let a = appearance
-        let i = timeline.lineIndex(at: time)
-        let window = LineWindow(count: timeline.lines.count, current: i, lines: a.lines)
-        ForEach(window.indices, id: \.self) { k in
-            let line = timeline.lines[k]
-            let isCurrent = k == i
-            Text(line.isBreak ? " " : line.text)
-                .font(a.font(isCurrent ? 1 : 0.62))
-                .foregroundStyle(isCurrent ? a.text : a.dim)
-                .lineLimit(2)
-                .minimumScaleFactor(0.5)
-        }
     }
 }
 

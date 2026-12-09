@@ -232,3 +232,51 @@ public struct LyricTimeline: Equatable, Sendable {
         return (t - a) / (b - a)
     }
 }
+
+// MARK: - Motion
+
+/// When a lyric style's frames change, so drawing can stop in between.
+public enum LyricMotion: Equatable, Sendable {
+    /// Changes continuously while the current line is sung (start … sungEnd).
+    case singing
+    /// Changes for `seconds` after each line starts.
+    case lineEntrance(TimeInterval)
+    /// Changes for `seconds` after each word starts.
+    case wordEntrance(TimeInterval)
+    /// Changes while sung, then flips every `period` seconds (a blinking caret) until the next line.
+    case singingThenBlink(TimeInterval)
+}
+
+extension LyricTimeline {
+    /// Whether frames change at lyric time `t`, and the lyric time when that next flips (or a
+    /// blink is due); nil when nothing will change again.
+    public func motion(_ m: LyricMotion, at t: TimeInterval) -> (moving: Bool, until: TimeInterval?) {
+        guard let i = lineIndex(at: t) else { return (false, lines.first?.start) }
+        let line = lines[i]
+        let next = i + 1 < lines.count ? lines[i + 1].start : nil
+        func capped(_ x: TimeInterval) -> TimeInterval { next.map { min($0, x) } ?? x }
+
+        var spans: [(TimeInterval, TimeInterval)] = []
+        if !line.isBreak {
+            switch m {
+            case .singing, .singingThenBlink:
+                spans = [(line.start, line.sungEnd)]
+            case .lineEntrance(let d):
+                spans = [(line.start, line.start + d)]
+            case .wordEntrance(let d):
+                for w in line.words {
+                    if let last = spans.last, w.start <= last.1 { spans[spans.count - 1].1 = max(last.1, w.start + d) }
+                    else { spans.append((w.start, w.start + d)) }
+                }
+            }
+        }
+        for (a, b) in spans where t < b {
+            return t < a ? (false, capped(a)) : (true, capped(b))
+        }
+        if case .singingThenBlink(let p) = m, !line.isBreak, p > 0 {
+            let k = ((t - line.sungEnd) / p).rounded(.down) + 1
+            return (false, capped(line.sungEnd + k * p))
+        }
+        return (false, next)
+    }
+}

@@ -131,3 +131,53 @@ private func XCTAssertEqual(_ a: [Double], _ b: [Double], accuracy: Double, file
     XCTAssertEqual(a.count, b.count, file: file, line: line)
     for (x, y) in zip(a, b) { XCTAssertEqual(x, y, accuracy: accuracy, file: file, line: line) }
 }
+
+/// Drawing only while something moves. Lines are invented.
+final class MotionTests: XCTestCase {
+    private let tl = LyricTimeline(LRCParser.parse("""
+    [00:10.00]<00:10.00>Tin <00:10.20>moon <00:11.00>rising<00:12.00>
+    [00:20.00]
+    [00:24.00]Lanterns again
+    """), duration: 40)
+
+    func testBeforeFirstLineWaitsForIt() {
+        XCTAssertEqual(tl.motion(.singing, at: 3).moving, false)
+        XCTAssertEqual(tl.motion(.singing, at: 3).until, 10)
+    }
+
+    func testSinging() {
+        XCTAssertTrue(tl.motion(.singing, at: 10.5).moving)
+        XCTAssertEqual(tl.motion(.singing, at: 10.5).until, 12)
+        XCTAssertFalse(tl.motion(.singing, at: 15).moving)
+        XCTAssertEqual(tl.motion(.singing, at: 15).until, 20)
+        // A break: still until the next line.
+        XCTAssertFalse(tl.motion(.singing, at: 21).moving)
+        XCTAssertEqual(tl.motion(.singing, at: 21).until, 24)
+        // Last line: nothing after it.
+        XCTAssertNil(tl.motion(.singing, at: 39).until)
+    }
+
+    func testLineEntrance() {
+        XCTAssertTrue(tl.motion(.lineEntrance(0.5), at: 10.2).moving)
+        XCTAssertEqual(tl.motion(.lineEntrance(0.5), at: 10.2).until, 10.5)
+        XCTAssertFalse(tl.motion(.lineEntrance(0.5), at: 10.6).moving)
+        XCTAssertEqual(tl.motion(.lineEntrance(0.5), at: 10.6).until, 20)
+    }
+
+    func testWordEntrancesMerge() {
+        // Words at 10.0 and 10.2 overlap (0.4 s each): one span 10.0…10.6; then 11.0…11.4.
+        XCTAssertEqual(tl.motion(.wordEntrance(0.4), at: 10.1).until ?? 0, 10.6, accuracy: 1e-9)
+        XCTAssertFalse(tl.motion(.wordEntrance(0.4), at: 10.8).moving)
+        XCTAssertEqual(tl.motion(.wordEntrance(0.4), at: 10.8).until, 11)
+        XCTAssertTrue(tl.motion(.wordEntrance(0.4), at: 11.1).moving)
+    }
+
+    func testBlinkAfterSinging() {
+        let m = LyricMotion.singingThenBlink(0.5)
+        XCTAssertTrue(tl.motion(m, at: 11).moving)
+        XCTAssertEqual(tl.motion(m, at: 12.1).moving, false)
+        XCTAssertEqual(tl.motion(m, at: 12.1).until ?? 0, 12.5, accuracy: 1e-9)
+        XCTAssertEqual(tl.motion(m, at: 19.8).until, 20, "the next line wins over a blink")
+        XCTAssertEqual(tl.motion(m, at: 21).until, 24, "a break doesn't blink")
+    }
+}

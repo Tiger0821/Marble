@@ -93,6 +93,7 @@ struct LyricsRenderState: Equatable {
     var track: TrackInfo?
     var timeline: LyricTimeline?
     var appearance = LyricsAppearance()
+    var style = LyricStyleID.karaoke
     var playing = false
     /// The position is estimated (no Automation access): lyrics shown unsynced.
     var estimated = false
@@ -109,11 +110,17 @@ final class LyricsModel: ObservableObject {
     @Published var offset: TimeInterval = 0
     /// Bumped on seeks, so a paused view redraws at the new position.
     @Published private(set) var seeks = 0
+    /// Whether the current style is in motion now. Between motions the animation timeline
+    /// pauses entirely; `still` is bumped to draw the one frame each change needs.
+    @Published var moving = false
+    @Published private(set) var still = 0
+
+    func redrawOnce() { still &+= 1 }
 
     /// Not published: read every frame.
     var clock = PlaybackClock()
 
-    var animating: Bool { visible && state.playing && state.timeline != nil }
+    var animating: Bool { visible && state.playing && state.timeline != nil && moving }
 
     func lyricTime(at now: TimeInterval) -> TimeInterval { clock.position(at: now) - offset }
 

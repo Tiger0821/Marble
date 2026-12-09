@@ -12,7 +12,7 @@ import LyricsCore
 ///       with their times. --summary prints only counts and times, no lyric text.
 ///
 ///   Marble --lyrics-snapshot <out.png> [--at 12.5,13.0] [--size 900x420] [--palette black|white|…]
-///          [--style <id>] [--lines 1-3] [--align leading|center|trailing]
+///          [--style karaoke|fadeSlide|pop|blurFocus|typewriter] [--lines 1-3] [--align leading|center|trailing]
 ///       Renders the lyrics layer offscreen with the invented demo song at the given song times
 ///       (several times → <out>-1.png, <out>-2.png, …).
 enum LyricsCLI {
@@ -57,9 +57,10 @@ enum LyricsCLI {
         if let l = value("--lines").flatMap(Int.init) { appearance.lines = min(max(l, 1), 3) }
         if let a = value("--align").flatMap(LyricsAlignment.init) { appearance.alignment = a }
         let lyrics = LRCParser.parse(DemoPlayback.lrc)
+        let style = value("--style").flatMap { v in LyricStyleID.allCases.first { $0.rawValue.lowercased() == v.lowercased() } }
         let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track,
                                       timeline: LyricTimeline(lyrics, duration: DemoPlayback.track.duration),
-                                      appearance: appearance, playing: true)
+                                      appearance: appearance, style: style ?? LyricsSettings.shared.style, playing: true)
         let bg = Settings.shared.palette.bg
         MainActor.assumeIsolated {
             for (k, t) in times.enumerated() {

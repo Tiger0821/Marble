@@ -61,6 +61,16 @@ final class LyricsSettings {
         set { store("floatingFrame", newValue.map(NSStringFromRect)) }
     }
 
+    var style: LyricStyleID {
+        get { (value("style") as? String).flatMap(LyricStyleID.init) ?? .karaoke }
+        set { store("style", newValue.rawValue) }
+    }
+    /// Each new line sends a soft ripple through the bust. Off by default.
+    var reactToLyrics: Bool {
+        get { (value("react") as? Bool) ?? false }
+        set { store("react", newValue) }
+    }
+
     // MARK: Look
 
     var fontName: String {     // "" = the system font

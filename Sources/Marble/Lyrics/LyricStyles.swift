@@ -1,0 +1,385 @@
+import SwiftUI
+import LyricsCore
+
+/// The five lyric styles. Original to Marble: names, motion and look.
+enum LyricStyleID: String, CaseIterable {
+    case karaoke, fadeSlide, pop, blurFocus, typewriter
+
+    /// When frames change, so drawing can pause in between.
+    var motion: LyricMotion {
+        switch self {
+        case .karaoke: return .singing
+        case .fadeSlide: return .lineEntrance(0.45)
+        case .pop: return .wordEntrance(0.45)
+        case .blurFocus: return .lineEntrance(0.6)
+        case .typewriter: return .singingThenBlink(0.5)
+        }
+    }
+
+    /// Frames per second the motion needs: a fill and typing change gradually; entrances use
+    /// the wallpaper's full rate.
+    var maxFPS: Double {
+        switch self {
+        case .karaoke: return 30
+        case .typewriter: return 20
+        case .fadeSlide, .pop, .blurFocus: return 120
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .karaoke: return "Karaoke Fill"
+        case .fadeSlide: return "Fade-Slide"
+        case .pop: return "Pop"
+        case .blurFocus: return "Blur Focus"
+        case .typewriter: return "Typewriter"
+        }
+    }
+}
+
+/// What a style draws from: the lyrics, the song time and the look. Nothing else, so every
+/// style is a pure function of time and is right again on the very next frame after a seek.
+struct LyricContext {
+    let timeline: LyricTimeline
+    let time: TimeInterval
+    let appearance: LyricsAppearance
+
+    var current: Int? { timeline.lineIndex(at: time) }
+
+    /// 0…1 over `duration` seconds after line `i` became current.
+    func entrance(_ i: Int, over duration: TimeInterval) -> Double {
+        guard timeline.lines.indices.contains(i) else { return 1 }
+        return min(1, max(0, (time - timeline.lines[i].start) / duration))
+    }
+
+    func line(_ i: Int) -> TimedLine? { timeline.lines.indices.contains(i) ? timeline.lines[i] : nil }
+}
+
+protocol LyricStyle {
+    associatedtype Body: View
+    @ViewBuilder func render(_ c: LyricContext) -> Body
+}
+
+extension LyricStyleID {
+    @ViewBuilder func render(_ c: LyricContext) -> some View {
+        switch self {
+        case .karaoke: KaraokeFillStyle().render(c)
+        case .fadeSlide: FadeSlideStyle().render(c)
+        case .pop: PopStyle().render(c)
+        case .blurFocus: BlurFocusStyle().render(c)
+        case .typewriter: TypewriterStyle().render(c)
+        }
+    }
+}
+
+// MARK: - Easing
+
+enum Ease {
+    static func outCubic(_ x: Double) -> Double { let y = 1 - min(1, max(0, x)); return 1 - y * y * y }
+    static func inOut(_ x: Double) -> Double { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) }
+    /// A small spring: starts at `from`, overshoots 1 a little, settles by ~0.4 s.
+    static func pop(_ seconds: Double, from: Double = 0.55) -> Double {
+        guard seconds > 0 else { return from }
+        return 1 - (1 - from) * exp(-9 * seconds) * cos(15 * seconds)
+    }
+}
+
+// MARK: - 1. Karaoke fill
+
+/// The current line fills word by word, left to right, from the dim colour to the highlight.
+struct KaraokeFillStyle: LyricStyle {
+    func render(_ c: LyricContext) -> some View {
+        let a = c.appearance
+        let i = c.current
+        let window = LineWindow(count: c.timeline.lines.count, current: i, lines: a.lines)
+        return ForEach(window.indices, id: \.self) { k in
+            if k == i, let line = c.line(k), !line.isBreak {
+                let progress = c.timeline.wordProgress(line: k, at: c.time)
+                WordFlow(alignment: a.alignment, lineSpacing: a.fontSize * 0.08) {
+                    ForEach(Array(line.words.enumerated()), id: \.offset) { j, w in
+                        FilledWord(text: w.text, progress: progress[j], appearance: a)
+                    }
+                }
+            } else if let line = c.line(k) {
+                NeighbourLine(text: line.text, appearance: a)
+            }
+        }
+    }
+}
+
+private struct FilledWord: View {
+    let text: String
+    let progress: Double
+    let appearance: LyricsAppearance
+
+    var body: some View {
+        let a = appearance
+        let word = text.trimmingCharacters(in: .whitespaces)
+        Text(word)
+            .font(a.font())
+            .foregroundStyle(a.dim)
+            .overlay {
+                Text(word)
+                    .font(a.font())
+                    .foregroundStyle(a.highlight)
+                    .mask(alignment: .leading) {
+                        GeometryReader { g in
+                            // A soft leading edge, about a third of a letter wide.
+                            let edge = min(g.size.width, a.fontSize * 0.35)
+                            let w = (g.size.width + edge) * progress
+                            LinearGradient(stops: [.init(color: .black, location: 0),
+                                                   .init(color: .black, location: max(0, (w - edge) / max(1, w))),
+                                                   .init(color: .clear, location: 1)],
+                                           startPoint: .leading, endPoint: .trailing)
+                                .frame(width: max(0, w))
+                        }
+                    }
+            }
+            .layoutValue(key: TrailingGap.self, value: text.last?.isWhitespace == true ? a.fontSize * 0.27 : 0)
+    }
+}
+
+// MARK: - 2. Fade-slide
+
+/// Lines roll upward: the new line glides up into place and fades in while the old one rises
+/// and fades out above it.
+struct FadeSlideStyle: LyricStyle {
+    func render(_ c: LyricContext) -> some View {
+        let a = c.appearance
+        let cur = c.current
+        return RollingColumn(c: c, duration: 0.45, distance: 0.55) { d, k, u in
+            let opacity: Double
+            let scale: Double
+            if k == cur {
+                opacity = 0.15 + 0.85 * u            // fades in as it glides up
+                scale = 0.8 + 0.2 * u
+            } else if let cur, k == cur - 1 {
+                opacity = 0.38 + 0.62 * (1 - u)      // settles into a dim neighbour
+                scale = 1 - 0.38 * u
+            } else {
+                opacity = 0.38 * max(0, min(1, 2 - abs(d)))
+                scale = 0.62
+            }
+            return AnyView(
+                Text(c.timeline.lines[k].isBreak ? " " : c.timeline.lines[k].text)
+                    .font(a.font())
+                    .foregroundStyle(a.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .scaleEffect(scale, anchor: a.anchor)
+                    .opacity(opacity)
+            )
+        }
+    }
+}
+
+// MARK: - 3. Pop
+
+/// Each word pops in as it is sung, with a small spring; the word being sung takes the
+/// highlight colour. The previous line waits above, small and dim.
+struct PopStyle: LyricStyle {
+    func render(_ c: LyricContext) -> some View {
+        let a = c.appearance
+        let i = c.current
+        return Group {
+            if a.lines >= 2, let i, let prev = c.line(i - 1), !prev.isBreak {
+                NeighbourLine(text: prev.text, appearance: a)
+                    .opacity(1 - 0.5 * c.entrance(i, over: 0.4))
+            }
+            if let i, let line = c.line(i), !line.isBreak {
+                WordFlow(alignment: a.alignment, lineSpacing: a.fontSize * 0.08) {
+                    ForEach(Array(line.words.enumerated()), id: \.offset) { _, w in
+                        let since = c.time - w.start
+                        let active = c.time >= w.start && c.time < w.end
+                        Text(w.text.trimmingCharacters(in: .whitespaces))
+                            .font(a.font())
+                            .foregroundStyle(active ? a.highlight : a.text)
+                            .scaleEffect(Ease.pop(since), anchor: .bottom)
+                            .opacity(since < 0 ? 0.0 : min(1, since / 0.08))
+                            .layoutValue(key: TrailingGap.self, value: w.text.last?.isWhitespace == true ? a.fontSize * 0.27 : 0)
+                    }
+                }
+            } else if i == nil, let first = c.line(0) {
+                NeighbourLine(text: first.text, appearance: a)
+            }
+        }
+    }
+}
+
+// MARK: - 4. Blur focus
+
+/// A rack focus: the current line is sharp, its neighbours drift out of focus, and focus pulls
+/// smoothly to the next line as it starts.
+struct BlurFocusStyle: LyricStyle {
+    func render(_ c: LyricContext) -> some View {
+        RollingColumn(c: c, duration: 0.6, distance: 1) { d, k, _ in
+            let a = c.appearance
+            let line = c.timeline.lines[k]
+            let away = min(1.6, abs(d))
+            return AnyView(
+                Text(line.isBreak ? " " : line.text)
+                    .font(a.font())
+                    .foregroundStyle(away < 0.5 ? a.text : a.dim)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .scaleEffect(1 - 0.16 * min(1, away), anchor: a.anchor)
+                    .blur(radius: a.fontSize * 0.2 * away)
+                    .opacity(1 - 0.45 * min(1, away))
+            )
+        }
+    }
+}
+
+// MARK: - 5. Typewriter
+
+/// The line types itself out as it is sung, with a blinking caret.
+struct TypewriterStyle: LyricStyle {
+    func render(_ c: LyricContext) -> some View {
+        let a = c.appearance
+        let i = c.current
+        return Group {
+            if a.lines >= 2, let i, let prev = c.line(i - 1), !prev.isBreak {
+                NeighbourLine(text: prev.text, appearance: a)
+            }
+            if let i, let line = c.line(i), !line.isBreak {
+                let (typed, rest) = Self.split(line, progress: c.timeline.wordProgress(line: i, at: c.time))
+                // The caret blinks once typing is done; the untyped rest keeps its space (clear),
+                // so the line never reflows while it types.
+                let blinkOn = c.time < line.sungEnd || Int((c.time - line.sungEnd) * 2) % 2 == 0
+                (Text(typed).foregroundColor(a.text)
+                    + Text("▍").foregroundColor(blinkOn ? a.highlight : .clear)
+                    + Text(rest).foregroundColor(.clear))
+                    .font(a.fontName.isEmpty ? a.font().monospaced() : a.font())
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.5)
+            } else if i == nil, let t = c.timeline.lines.first?.start {
+                // Before the first line: just the caret, blinking.
+                Text("▍").font(a.font()).foregroundColor(Int((t - c.time) * 2) % 2 == 0 ? a.highlight : .clear)
+            }
+        }
+    }
+
+    /// Characters typed so far, by each word's progress.
+    static func split(_ line: TimedLine, progress: [Double]) -> (String, String) {
+        var typed = ""
+        var rest = ""
+        for (w, p) in zip(line.words, progress) {
+            let chars = Array(w.text)
+            let n = Int((Double(chars.count) * p).rounded(.down))
+            if rest.isEmpty {
+                typed += String(chars.prefix(n))
+                rest += String(chars.dropFirst(n))
+            } else {
+                rest += w.text
+            }
+        }
+        return (typed, rest)
+    }
+}
+
+// MARK: - Shared pieces
+
+/// A dim, smaller line around the current one.
+struct NeighbourLine: View {
+    let text: String
+    let appearance: LyricsAppearance
+
+    var body: some View {
+        Text(text.isEmpty ? " " : text)
+            .font(appearance.font(0.62))
+            .foregroundStyle(appearance.dim)
+            .lineLimit(2)
+            .minimumScaleFactor(0.5)
+    }
+}
+
+/// Lines stacked one slot apart that scroll continuously: the column's focus moves from the
+/// previous line to the current one over `duration` seconds after each line starts. `draw`
+/// gets each line's distance from the focus (negative: above), its index, and how far (0…1)
+/// the current line's entrance has run.
+struct RollingColumn: View {
+    let c: LyricContext
+    let duration: TimeInterval
+    /// Share of a slot the incoming line travels.
+    let distance: Double
+    let draw: (Double, Int, Double) -> AnyView
+
+    var body: some View {
+        let a = c.appearance
+        let slot = a.fontSize * 1.45
+        let i = c.current ?? -1
+        let u = i >= 0 ? Ease.outCubic(c.entrance(i, over: duration)) : 1
+        let focus = Double(i) - distance * (1 - u)
+        let reach = Double(a.lines) / 2 + 0.6
+        let visible = c.timeline.lines.indices.filter { abs(Double($0) - focus) <= reach }
+        return ZStack(alignment: Alignment(horizontal: a.horizontal, vertical: .center)) {
+            Color.clear
+            ForEach(visible, id: \.self) { k in
+                let d = Double(k) - focus
+                draw(d, k, u)
+                    .offset(y: d * slot)
+            }
+        }
+    }
+}
+
+/// Space after a word inside `WordFlow`.
+struct TrailingGap: LayoutValueKey {
+    static let defaultValue: CGFloat = 0
+}
+
+/// Lays words out in rows that wrap at the available width, aligned like the lyrics.
+/// Words keep their own views, so each can animate on its own without reflowing the line.
+struct WordFlow: Layout {
+    var alignment: LyricsAlignment
+    var lineSpacing: CGFloat
+
+    private struct Row { var items: [(index: Int, size: CGSize, gap: CGFloat)] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func rows(_ maxWidth: CGFloat, _ subviews: Subviews) -> [Row] {
+        var rows: [Row] = [Row()]
+        for (i, s) in subviews.enumerated() {
+            let size = s.sizeThatFits(.unspecified)
+            let gap = s[TrailingGap.self]
+            if !rows[rows.count - 1].items.isEmpty && rows[rows.count - 1].width + size.width > maxWidth {
+                rows.append(Row())
+            }
+            rows[rows.count - 1].items.append((i, size, gap))
+            rows[rows.count - 1].width += size.width + gap
+            rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
+        }
+        // A row's last gap doesn't count towards its width.
+        for k in rows.indices { rows[k].width -= rows[k].items.last?.gap ?? 0 }
+        return rows
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let r = rows(proposal.width ?? .infinity, subviews)
+        let h = r.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, r.count - 1))
+        return CGSize(width: min(proposal.width ?? .infinity, r.map(\.width).max() ?? 0), height: h)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(bounds.width, subviews) {
+            var x: CGFloat
+            switch alignment {
+            case .leading: x = bounds.minX
+            case .center: x = bounds.minX + (bounds.width - row.width) / 2
+            case .trailing: x = bounds.maxX - row.width
+            }
+            for item in row.items {
+                subviews[item.index].place(at: CGPoint(x: x, y: y + row.height - item.size.height),
+                                           anchor: .topLeading, proposal: ProposedViewSize(item.size))
+                x += item.size.width + item.gap
+            }
+            y += row.height + lineSpacing
+        }
+    }
+}
+
+extension LyricsAppearance {
+    var anchor: UnitPoint {
+        switch alignment { case .leading: return .leading; case .center: return .center; case .trailing: return .trailing }
+    }
+}
