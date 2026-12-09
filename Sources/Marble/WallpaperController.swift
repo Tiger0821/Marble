@@ -1,0 +1,142 @@
+import AppKit
+import MetalKit
+
+/// Borderless window that lives at desktop level: above the system wallpaper, below the
+/// desktop icons, on every Space, and transparent to clicks.
+final class WallpaperWindow: NSWindow {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+/// One wallpaper window per screen, paused whenever nobody can see it.
+final class WallpaperController: NSObject {
+    let engine: Engine
+
+    private struct Entry {
+        let window: WallpaperWindow
+        let view: MTKView
+        let renderer: WallpaperRenderer
+    }
+    private var entries: [Entry] = []
+    private var clickMonitor: Any?
+    private var screensAsleep = false
+
+    init(engine: Engine) {
+        self.engine = engine
+        super.init()
+    }
+
+    func start() {
+        rebuildWindows()
+        let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        nc.addObserver(self, selector: #selector(settingsChanged), name: .marbleSettingsChanged, object: nil)
+        nc.addObserver(self, selector: #selector(reliefChanged), name: .marbleReliefChanged, object: nil)
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(self, selector: #selector(sleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        ws.addObserver(self, selector: #selector(wake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        ws.addObserver(self, selector: #selector(sleep), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        ws.addObserver(self, selector: #selector(wake), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        // Mouse-down monitoring outside our app needs no special permission (key events would).
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            self?.globalClick()
+        }
+    }
+
+    // MARK: Windows
+
+    private func rebuildWindows() {
+        for e in entries {
+            e.view.isPaused = true
+            e.window.orderOut(nil)
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: e.window)
+        }
+        entries.removeAll()
+
+        for screen in NSScreen.screens {
+            let win = WallpaperWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            win.setFrame(screen.frame, display: false)
+            // Just under the desktop icons: above the system wallpaper and any other
+            // desktop-level wallpaper app, below icons and every normal window.
+            win.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) - 1)
+            win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+            win.ignoresMouseEvents = true
+            win.isOpaque = true
+            win.hasShadow = false
+            win.backgroundColor = .black
+            win.isReleasedWhenClosed = false
+            win.animationBehavior = .none
+
+            let view = MTKView(frame: NSRect(origin: .zero, size: screen.frame.size), device: engine.device)
+            view.colorPixelFormat = .bgra8Unorm
+            view.framebufferOnly = true
+            view.autoResizeDrawable = true
+            view.preferredFramesPerSecond = Settings.shared.frameRate
+            if let layer = view.layer as? CAMetalLayer {
+                layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+                layer.isOpaque = true
+            }
+            let renderer = WallpaperRenderer(engine: engine)
+            view.delegate = renderer
+            win.contentView = view
+            win.orderFrontRegardless()
+
+            NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged(_:)),
+                                                   name: NSWindow.didChangeOcclusionStateNotification, object: win)
+            entries.append(Entry(window: win, view: view, renderer: renderer))
+        }
+        updatePaused()
+    }
+
+    private func updatePaused() {
+        let userPaused = Settings.shared.paused
+        for e in entries {
+            let visible = e.window.occlusionState.contains(.visible)
+            let paused = userPaused || screensAsleep || !visible
+            if e.view.isPaused != paused { e.view.isPaused = paused }
+            if paused && visible && !screensAsleep { e.view.draw() }   // show setting changes while paused
+        }
+    }
+
+    // MARK: Events
+
+    @objc private func screensChanged() { rebuildWindows() }
+    @objc private func settingsChanged() { updatePaused() }
+    @objc private func occlusionChanged(_ n: Notification) { updatePaused() }
+    @objc private func sleep() { screensAsleep = true; updatePaused() }
+    @objc private func wake() { screensAsleep = false; updatePaused() }
+    @objc private func reliefChanged() {
+        for e in entries { e.renderer.restartReveal() }
+        updatePaused()
+    }
+
+    /// A click that lands on bare desktop sends a shockwave through the particles.
+    private func globalClick() {
+        let p = NSEvent.mouseLocation
+        guard isBareDesktop(p) else { return }
+        for e in entries where e.window.frame.contains(p) {
+            let f = e.window.frame
+            let s = e.window.backingScaleFactor
+            e.renderer.addBurst(px: SIMD2(Float((p.x - f.minX) * s), Float((f.maxY - p.y) * s)))
+        }
+    }
+
+    private func isBareDesktop(_ p: NSPoint) -> Bool {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(p) }),
+              screen.visibleFrame.contains(p) else { return false }             // menu bar / Dock
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let cg = CGPoint(x: p.x, y: primaryHeight - p.y)
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return true }
+        let me = ProcessInfo.processInfo.processIdentifier
+        for w in list {
+            guard let layer = w[kCGWindowLayer as String] as? Int, layer >= 0, layer < 20 else { continue }
+            if (w[kCGWindowOwnerPID as String] as? Int32) == me { continue }
+            if let alpha = w[kCGWindowAlpha as String] as? Double, alpha < 0.05 { continue }
+            guard let b = w[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: b) else { continue }
+            if r.contains(cg) { return false }
+        }
+        return true
+    }
+}

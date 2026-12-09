@@ -1,0 +1,124 @@
+import Foundation
+import Metal
+import QuartzCore
+import simd
+
+/// Command-line tools for checking the output without touching the desktop.
+///
+///   Marble --dump-relief <photo> <out-dir>
+///       Writes the intermediate planes (luminance, depth, mask, normals, shaded depth).
+///
+///   Marble --snapshot <out.png> [--photo <path>] [--size 1512x982] [--scale 1]
+///          [--palette black|white|graphite|silver] [--time 4] [--mouse 0.7,0.3] [--swipe] [--click]
+///       Simulates a few seconds of the wallpaper offscreen and saves the last frame.
+enum CLI {
+    static func handle() -> Bool {
+        let args = CommandLine.arguments
+        func value(_ key: String) -> String? {
+            guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
+            return args[i + 1]
+        }
+        if let i = args.firstIndex(of: "--dump-relief"), i + 2 < args.count {
+            dumpRelief(photo: args[i + 1], outDir: args[i + 2])
+            return true
+        }
+        if let out = value("--snapshot") {
+            snapshot(out: out, value: value, flag: { args.contains($0) })
+            return true
+        }
+        return false
+    }
+
+    private static func relief(for photo: String?) -> Relief {
+        if let photo {
+            do { return try ReliefBuilder.build(photoAt: URL(fileURLWithPath: photo)) }
+            catch { print("error: \(error.localizedDescription)"); exit(1) }
+        }
+        if let first = PhotoLibrary.bundled().first, let r = try? ReliefBuilder.build(photoAt: first) { return r }
+        return ReliefBuilder.buildSample()
+    }
+
+    private static func dumpRelief(photo: String, outDir: String) {
+        let t0 = CACurrentMediaTime()
+        let r = photo == "sample" ? ReliefBuilder.buildSample() : relief(for: photo)
+        print(String(format: "built in %.2fs", CACurrentMediaTime() - t0))
+        r.notes.forEach { print("  " + $0) }
+        let dir = URL(fileURLWithPath: outDir)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let w = r.width, h = r.height
+        ImageOps.writeGrayPNG(r.lum, w, h, to: dir.appendingPathComponent("lum.png"))
+        ImageOps.writeGrayPNG(r.depth, w, h, to: dir.appendingPathComponent("depth.png"), normalize: true)
+        ImageOps.writeGrayPNG(r.mask, w, h, to: dir.appendingPathComponent("mask.png"))
+        var nb = [UInt8](repeating: 255, count: w * h * 4)
+        var shaded = [Float](repeating: 0, count: w * h)
+        for i in 0..<(w * h) {
+            let n = r.normals[i]
+            nb[i * 4] = UInt8((n.x * 0.5 + 0.5) * 255)
+            nb[i * 4 + 1] = UInt8((n.y * 0.5 + 0.5) * 255)
+            nb[i * 4 + 2] = UInt8((n.z * 0.5 + 0.5) * 255)
+            shaded[i] = r.mask[i] > 0.5 ? 0.1 + 0.9 * max(0, simd_dot(n, ReliefBuilder.keyLight)) : 0
+        }
+        ImageOps.writePNG(bytes: nb, w, h, channels: 4, to: dir.appendingPathComponent("normals.png"))
+        ImageOps.writeGrayPNG(shaded, w, h, to: dir.appendingPathComponent("shaded.png"))
+        print("wrote \(dir.path)")
+    }
+
+    private static func snapshot(out: String, value: (String) -> String?, flag: (String) -> Bool) {
+        Settings.shared.volatile = true
+        if let p = value("--palette") { Settings.shared.selectPalette(named: p) }
+        if let g = value("--grain"), let i = Settings.grains.firstIndex(where: { $0.name.lowercased() == g.lowercased() }) {
+            Settings.shared.grainIndex = i
+        }
+        let dims = (value("--size") ?? "1512x982").split(separator: "x").compactMap { Int($0) }
+        let W = dims.count == 2 ? dims[0] : 1512, H = dims.count == 2 ? dims[1] : 982
+        let scale = Float(value("--scale") ?? "1") ?? 1
+        let seconds = Double(value("--time") ?? "4") ?? 4
+        let mc = (value("--mouse") ?? "0.5,0.35").split(separator: ",").compactMap { Float($0) }
+        let mouse = SIMD2<Float>(mc.count == 2 ? mc[0] : 0.5, mc.count == 2 ? mc[1] : 0.35)
+
+        let engine: Engine
+        do { engine = try Engine() } catch { print("error: \(error)"); exit(1) }
+        let r = relief(for: value("--photo"))
+        engine.setRelief(r)
+
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false)
+        desc.usage = [.renderTarget, .shaderRead]
+        desc.storageMode = .shared
+        guard let tex = engine.device.makeTexture(descriptor: desc) else { exit(1) }
+
+        let renderer = WallpaperRenderer(engine: engine)
+        let fps = 60.0
+        let frames = max(1, Int(seconds * fps))
+        let t0 = CACurrentMediaTime()
+        renderer.restartReveal(at: t0)
+        let size = SIMD2<Float>(Float(W), Float(H))
+        let swipeFrom = SIMD2<Float>(0.15, 0.55)
+        var last: MTLCommandBuffer?
+        for f in 0..<frames {
+            let now = t0 + Double(f) / fps
+            let remaining = seconds - Double(f) / fps
+            var m = flag("--swipe") ? swipeFrom : mouse
+            if flag("--swipe") && remaining < 0.5 {
+                let t = Float(min(1, (0.5 - remaining) / 0.3))
+                m = simd_mix(swipeFrom, mouse, SIMD2(repeating: t * t * (3 - 2 * t)))
+            }
+            if flag("--click") && f == frames - 30 { renderer.addBurst(px: mouse * size, at: now) }
+            guard let cb = engine.queue.makeCommandBuffer() else { continue }
+            renderer.encode(cb, target: tex, now: now, dt: Float(1 / fps), mousePx: m * size, pointScale: scale)
+            cb.commit()
+            last = cb
+        }
+        last?.waitUntilCompleted()
+
+        var bgra = [UInt8](repeating: 0, count: W * H * 4)
+        tex.getBytes(&bgra, bytesPerRow: W * 4, from: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0)
+        var rgba = [UInt8](repeating: 255, count: W * H * 4)
+        for i in 0..<(W * H) {
+            rgba[i * 4] = bgra[i * 4 + 2]
+            rgba[i * 4 + 1] = bgra[i * 4 + 1]
+            rgba[i * 4 + 2] = bgra[i * 4]
+        }
+        ImageOps.writePNG(bytes: rgba, W, H, channels: 4, to: URL(fileURLWithPath: out))
+        print("wrote \(out)")
+    }
+}

@@ -1,0 +1,33 @@
+#!/bin/bash
+# Builds Marble.app (release) with the depth model and photos bundled, and installs it to
+# ~/Applications (outside iCloud Desktop sync, and where Launch at Login expects it).
+# Usage: scripts/build-app.sh [--run]      Override the destination with MARBLE_INSTALL_DIR.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+DEST_DIR="${MARBLE_INSTALL_DIR:-$HOME/Applications}"
+
+MODEL=Models/DepthAnythingV2SmallF16.mlmodelc
+if [ ! -d "$MODEL" ]; then
+    echo "Missing $MODEL — run scripts/fetch-model.sh first (or the app falls back to a simpler depth estimate)." >&2
+fi
+
+swift build -c release
+BIN="$(swift build -c release --show-bin-path)/Marble"
+
+mkdir -p "$DEST_DIR"
+APP="$DEST_DIR/Marble.app"
+pkill -x Marble 2>/dev/null || true
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN" "$APP/Contents/MacOS/Marble"
+cp Resources/Info.plist "$APP/Contents/Info.plist"
+[ -d "$MODEL" ] && cp -R "$MODEL" "$APP/Contents/Resources/"
+[ -d Photos ] && cp -R Photos "$APP/Contents/Resources/Photos"
+
+xattr -cr "$APP"
+codesign --force --deep --sign - "$APP"
+echo "Built $APP ($(du -sh "$APP" | cut -f1))"
+
+if [ "${1:-}" = "--run" ]; then
+    open "$APP"
+fi

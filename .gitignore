@@ -1,0 +1,6 @@
+.DS_Store
+.build/
+build/
+.swiftpm/
+# Fetched by scripts/fetch-model.sh (≈50 MB)
+Models/
