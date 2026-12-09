@@ -30,6 +30,8 @@ final class NowPlayingService {
     private var lastPermissionCheck: [PlayerKind: TimeInterval] = [:]
     // Touched only on the main thread.
     private var playingSince: [PlayerKind: TimeInterval] = [:]
+    /// What each player last announced in its notification: the fallback without Automation access.
+    private var notified: [PlayerKind: NotifiedPlayback] = [:]
 
     var isRunning: Bool { timer != nil }
 
@@ -42,8 +44,14 @@ final class NowPlayingService {
 
         let dnc = DistributedNotificationCenter.default()
         for p in PlayerKind.allCases {
-            let o = dnc.addObserver(forName: Notification.Name(p.changeNotification), object: nil, queue: .main) { [weak self] _ in
-                self?.poll()
+            let o = dnc.addObserver(forName: Notification.Name(p.changeNotification), object: nil, queue: .main) { [weak self] n in
+                guard let self else { return }
+                var info: [String: Any] = [:]
+                for (k, v) in n.userInfo ?? [:] { if let k = k as? String { info[k] = v } }
+                var np = self.notified[p] ?? NotifiedPlayback(player: p)
+                np.apply(info, at: Monotonic.now())
+                self.notified[p] = np
+                self.poll()
             }
             observers.append((dnc, o))
         }
@@ -86,9 +94,15 @@ final class NowPlayingService {
         }
     }
 
-    private func finish(_ readings: [NowPlaying], _ problems: [PlayerKind: NowPlayingError], _ running: Set<PlayerKind>) {
+    private func finish(_ polled: [NowPlaying], _ problems: [PlayerKind: NowPlayingError], _ running: Set<PlayerKind>) {
         inFlight = false
         let now = Monotonic.now()
+        var readings = polled
+        // No Automation access: fall back on what the player announced.
+        for p in problems.keys {
+            if let r = notified[p]?.reading { readings.append(r) }
+        }
+        for p in PlayerKind.allCases where !running.contains(p) { notified[p] = nil }
         for r in readings {
             if r.state == .playing { if playingSince[r.player] == nil { playingSince[r.player] = now } }
             else { playingSince[r.player] = nil }

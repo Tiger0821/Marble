@@ -97,3 +97,47 @@ final class NowPlayingTests: XCTestCase {
         XCTAssertNotEqual(TrackInfo.key(artist: "A", title: "BC"), TrackInfo.key(artist: "AB", title: "C"))
     }
 }
+
+/// The fallback without Automation access: readings from the players' own notifications.
+final class NotifiedPlaybackTests: XCTestCase {
+    func testSpotifyNotificationCarriesPosition() {
+        var n = NotifiedPlayback(player: .spotify)
+        n.apply(["Player State": "Playing", "Name": "Paper Lanterns", "Artist": "The Invented Band", "Album": "Made-Up Album",
+                 "Duration": NSNumber(value: 215_500), "Playback Position": NSNumber(value: 42.5),
+                 "Track ID": "spotify:track:abc"], at: 100)
+        let r = n.reading!
+        XCTAssertEqual(r.state, .playing)
+        XCTAssertEqual(r.track?.duration ?? 0, 215.5, accuracy: 1e-9)
+        XCTAssertEqual(r.track?.id, "spotify:track:abc")
+        XCTAssertEqual(r.position, 42.5)
+        XCTAssertFalse(r.positionEstimated)
+        XCTAssertEqual(r.sampledAt, 100)
+    }
+
+    func testMusicNotificationEstimatesFromTrackStart() {
+        var n = NotifiedPlayback(player: .music)
+        let info: [String: Any] = ["Player State": "Playing", "Name": "Clockwork Pigeons", "Artist": "Nobody Real",
+                                   "Total Time": NSNumber(value: 180_000), "PersistentID": NSNumber(value: 1234)]
+        n.apply(info, at: 50)
+        XCTAssertEqual(n.reading?.position, 0)
+        XCTAssertTrue(n.reading!.positionEstimated)
+        XCTAssertEqual(n.reading?.track?.duration, 180)
+        // Paused 10 s later: the estimate freezes at 10 s.
+        var paused = info
+        paused["Player State"] = "Paused"
+        n.apply(paused, at: 60)
+        XCTAssertEqual(n.reading?.state, .paused)
+        XCTAssertEqual(n.reading?.position ?? -1, 10, accuracy: 1e-9)
+        // Resumed much later: still 10 s.
+        n.apply(info, at: 500)
+        XCTAssertEqual(n.reading?.position ?? -1, 10, accuracy: 1e-9)
+        // A different song restarts the estimate.
+        var next = info
+        next["PersistentID"] = NSNumber(value: 999)
+        n.apply(next, at: 600)
+        XCTAssertEqual(n.reading?.position, 0)
+        n.apply(["Player State": "Stopped"], at: 700)
+        XCTAssertEqual(n.reading?.state, .stopped)
+        XCTAssertNil(n.reading?.track)
+    }
+}

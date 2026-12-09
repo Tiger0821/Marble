@@ -21,6 +21,14 @@ final class WallpaperController: NSObject {
     private var clickMonitor: Any?
     private var screensAsleep = false
 
+    /// The main screen's content view: the MTKView plus any sibling overlay (lyrics) above it.
+    /// Rebuilt with the windows; `onPrimaryContainerChange` reports each new one.
+    private(set) var primaryContainer: NSView?
+    var onPrimaryContainerChange: ((NSView?) -> Void)?
+    /// Whether the main screen's wallpaper is animating (not paused, covered or asleep).
+    private(set) var primaryVisible = true
+    var onPrimaryVisibilityChange: ((Bool) -> Void)?
+
     init(engine: Engine) {
         self.engine = engine
         super.init()
@@ -52,6 +60,7 @@ final class WallpaperController: NSObject {
             NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: e.window)
         }
         entries.removeAll()
+        primaryContainer = nil
 
         for screen in NSScreen.screens {
             let win = WallpaperWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -78,14 +87,21 @@ final class WallpaperController: NSObject {
             }
             let renderer = WallpaperRenderer(engine: engine)
             view.delegate = renderer
-            win.contentView = view
+            // A plain container, so overlays can sit above the Metal view as siblings.
+            let container = NSView(frame: view.frame)
+            container.wantsLayer = true
+            view.autoresizingMask = [.width, .height]
+            container.addSubview(view)
+            win.contentView = container
             win.orderFrontRegardless()
+            if screen == NSScreen.screens.first { primaryContainer = container }
 
             NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged(_:)),
                                                    name: NSWindow.didChangeOcclusionStateNotification, object: win)
             entries.append(Entry(window: win, view: view, renderer: renderer))
         }
         updatePaused()
+        onPrimaryContainerChange?(primaryContainer)
     }
 
     private func updatePaused() {
@@ -95,7 +111,18 @@ final class WallpaperController: NSObject {
             let paused = userPaused || screensAsleep || !visible
             if e.view.isPaused != paused { e.view.isPaused = paused }
             if paused && visible && !screensAsleep { e.view.draw() }   // show setting changes while paused
+            if e.view.superview === primaryContainer && primaryVisible == paused {
+                primaryVisible = !paused
+                onPrimaryVisibilityChange?(primaryVisible)
+            }
         }
+    }
+
+    /// A soft ring through the bust on the main screen, from `unit` (0…1, origin top-left).
+    func ripple(atUnit unit: CGPoint) {
+        guard let e = entries.first(where: { $0.view.superview === primaryContainer }), !e.view.isPaused else { return }
+        let size = e.view.drawableSize
+        e.renderer.addBurst(px: SIMD2(Float(unit.x * size.width), Float(unit.y * size.height)))
     }
 
     // MARK: Events

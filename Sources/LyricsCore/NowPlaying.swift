@@ -101,13 +101,68 @@ public struct NowPlaying: Equatable, Sendable {
     public var position: TimeInterval
     /// `Monotonic.now()` when the position was read.
     public var sampledAt: TimeInterval
+    /// True when the position is a guess (no Automation access: timed from track-change
+    /// notifications), so lyrics shouldn't be shown as precisely synced.
+    public var positionEstimated: Bool
 
-    public init(player: PlayerKind, state: PlaybackState, track: TrackInfo?, position: TimeInterval, sampledAt: TimeInterval) {
+    public init(player: PlayerKind, state: PlaybackState, track: TrackInfo?, position: TimeInterval, sampledAt: TimeInterval,
+                positionEstimated: Bool = false) {
         self.player = player
         self.state = state
         self.track = track
         self.position = position
         self.sampledAt = sampledAt
+        self.positionEstimated = positionEstimated
+    }
+}
+
+/// Follows a player from its distributed notifications alone, which need no Automation access.
+/// Spotify's include the playback position; Music's don't, so its position is estimated from
+/// when the track started (and frozen while paused).
+public struct NotifiedPlayback: Equatable, Sendable {
+    public let player: PlayerKind
+    public private(set) var reading: NowPlaying?
+
+    public init(player: PlayerKind) { self.player = player }
+
+    public mutating func apply(_ info: [String: Any], at now: TimeInterval) {
+        let state = PlaybackState(scriptValue: (info["Player State"] as? String) ?? "")
+        guard state != .stopped else {
+            reading = NowPlaying(player: player, state: .stopped, track: nil, position: 0, sampledAt: now)
+            return
+        }
+        let title = (info["Name"] as? String) ?? ""
+        let artist = (info["Artist"] as? String) ?? ""
+        let album = (info["Album"] as? String) ?? ""
+        let ms = Self.number(info[player == .music ? "Total Time" : "Duration"]) ?? 0
+        let rawID = info[player == .music ? "PersistentID" : "Track ID"]
+        let id = rawID.map { "\($0)" } ?? TrackInfo.key(artist: artist, title: title)
+        let track = title.isEmpty || id.hasPrefix("spotify:ad:")
+            ? nil : TrackInfo(id: id, title: title, artist: artist, album: album, duration: ms / 1000)
+
+        var position: TimeInterval = 0
+        var estimated = true
+        if let p = Self.number(info["Playback Position"]) {
+            position = p
+            estimated = false
+        } else if let prev = reading, prev.track?.id == track?.id, track != nil {
+            // Same song, paused or resumed: carry the estimate forward.
+            position = prev.state == .playing ? prev.position + (now - prev.sampledAt) : prev.position
+        }
+        reading = NowPlaying(player: player, state: state, track: track, position: position, sampledAt: now,
+                             positionEstimated: estimated)
+    }
+
+    public mutating func clear() { reading = nil }
+
+    private static func number(_ v: Any?) -> Double? {
+        switch v {
+        case let n as NSNumber: return n.doubleValue
+        case let d as Double: return d
+        case let i as Int: return Double(i)
+        case let s as String: return Double(s)
+        default: return nil
+        }
     }
 }
 

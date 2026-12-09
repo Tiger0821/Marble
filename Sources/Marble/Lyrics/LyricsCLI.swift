@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import LyricsCore
 
 /// Command-line tools for the lyrics feature.
@@ -9,8 +10,17 @@ import LyricsCore
 ///   Marble --lyrics "Artist" "Title" [--album A] [--duration 215] [--no-cache] [--summary]
 ///       Looks the song up on LRCLIB (through the on-disk cache) and prints the parsed lyrics
 ///       with their times. --summary prints only counts and times, no lyric text.
+///
+///   Marble --lyrics-snapshot <out.png> [--at 12.5,13.0] [--size 900x420] [--palette black|white|…]
+///          [--style <id>] [--lines 1-3] [--align leading|center|trailing]
+///       Renders the lyrics layer offscreen with the invented demo song at the given song times
+///       (several times → <out>-1.png, <out>-2.png, …).
 enum LyricsCLI {
     static func handle(_ args: [String]) -> Bool {
+        if let i = args.firstIndex(of: "--lyrics-snapshot"), i + 1 < args.count {
+            snapshot(out: args[i + 1], args: args)
+            return true
+        }
         if args.contains("--now-playing") {
             nowPlaying(watch: args.contains("--watch"))
             return true
@@ -30,6 +40,45 @@ enum LyricsCLI {
             return true
         }
         return false
+    }
+
+    private static func snapshot(out: String, args: [String]) {
+        func value(_ k: String) -> String? {
+            guard let j = args.firstIndex(of: k), j + 1 < args.count else { return nil }
+            return args[j + 1]
+        }
+        Settings.shared.volatile = true
+        if let p = value("--palette") { Settings.shared.selectPalette(named: p) }
+        let dims = (value("--size") ?? "900x420").split(separator: "x").compactMap { Double($0) }
+        let size = CGSize(width: dims.count == 2 ? dims[0] : 900, height: dims.count == 2 ? dims[1] : 420)
+        let times = (value("--at") ?? "12.5").split(separator: ",").compactMap { Double($0) }
+
+        var appearance = LyricsAppearance.resolve(.shared, palette: Settings.shared.palette)
+        if let l = value("--lines").flatMap(Int.init) { appearance.lines = min(max(l, 1), 3) }
+        if let a = value("--align").flatMap(LyricsAlignment.init) { appearance.alignment = a }
+        let lyrics = LRCParser.parse(DemoPlayback.lrc)
+        let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track,
+                                      timeline: LyricTimeline(lyrics, duration: DemoPlayback.track.duration),
+                                      appearance: appearance, playing: true)
+        let bg = Settings.shared.palette.bg
+        MainActor.assumeIsolated {
+            for (k, t) in times.enumerated() {
+                let view = LyricsFrame(state: state, time: t)
+                    .padding(24)
+                    .frame(width: size.width, height: size.height)
+                    .background(Color(red: Double(bg.x), green: Double(bg.y), blue: Double(bg.z)))
+                let r = ImageRenderer(content: view)
+                r.scale = 2
+                let path = times.count > 1 ? "\((out as NSString).deletingPathExtension)-\(k + 1).png" : out
+                guard let cg = r.cgImage,
+                      let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else {
+                    print("error: could not render")
+                    exit(1)
+                }
+                try? png.write(to: URL(fileURLWithPath: path))
+                print("wrote \(path) (t = \(t))")
+            }
+        }
     }
 
     static var cacheDirectory: URL {

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var engine: Engine!
     private var controller: WallpaperController!
+    private var lyrics: LyricsController!
     private var statusItem: NSStatusItem!
     private var actions: [MenuAction] = []
     private var building = false
@@ -22,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         controller = WallpaperController(engine: engine)
         controller.start()
+        lyrics = LyricsController(wallpaper: controller)
+        lyrics.start()
         setupStatusItem()
         loadInitialPhoto()
     }
@@ -136,12 +139,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(choice("Frame Rate", Settings.frameRates.map { "\($0) fps" },
                             Settings.frameRates.firstIndex(of: s.frameRate) ?? 1) { s.frameRate = Settings.frameRates[$0] })
         menu.addItem(.separator())
+        menu.addItem(lyricsMenu())
+        menu.addItem(.separator())
         menu.addItem(item(s.paused ? "Resume Animation" : "Pause Animation", checked: false) { s.paused.toggle() })
         menu.addItem(item("Launch at Login", checked: SMAppService.mainApp.status == .enabled) { [weak self] in
             self?.toggleLaunchAtLogin()
         })
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Marble", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    // MARK: Lyrics
+
+    private func lyricsMenu() -> NSMenuItem {
+        let ls = LyricsSettings.shared
+        let m = NSMenu()
+        m.addItem(item("Show Lyrics", checked: ls.enabled) { ls.enabled.toggle() })
+        if ls.enabled {
+            if let problem = lyrics.status.permissionProblems.first {
+                let note = NSMenuItem(title: "\(problem.key.displayName): \(problem.value.message)", action: nil, keyEquivalent: "")
+                note.isEnabled = false
+                m.addItem(note)
+                m.addItem(item("Allow Automation Access…", checked: false) { AutomationPermission.openSettings() })
+            }
+            m.addItem(.separator())
+            m.addItem(choice("Display", LyricsDisplayMode.allCases.map(\.title),
+                             LyricsDisplayMode.allCases.firstIndex(of: ls.mode) ?? 0) { ls.mode = LyricsDisplayMode.allCases[$0] })
+            if ls.mode == .floating {
+                let edit = item(lyrics.isEditing ? "Done Moving Lyrics" : "Move & Resize Lyrics", checked: false) { [weak self] in
+                    self?.lyrics.toggleEditing()
+                }
+                edit.keyEquivalent = "l"
+                edit.keyEquivalentModifierMask = [.control, .option, .command]
+                m.addItem(edit)
+            }
+        }
+        return submenu("Lyrics", m)
     }
 
     private func toggleLaunchAtLogin() {
