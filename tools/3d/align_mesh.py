@@ -18,7 +18,7 @@ import sys
 import numpy as np
 import trimesh
 from PIL import Image
-from skimage.morphology import binary_closing, disk
+from skimage.morphology import closing as binary_closing, disk
 
 mesh_path, relief_dir, out_path = sys.argv[1:4]
 prev_dir = sys.argv[4] if len(sys.argv) > 4 else None
@@ -33,15 +33,17 @@ print(f"mesh: {len(mesh.vertices)} verts, {len(mesh.faces)} faces")
 pts, _ = trimesh.sample.sample_surface(mesh, 1_500_000, seed=1)
 
 
-def rot(up, yaw_deg):
-    """Rotation taking the mesh's up axis to +y, then turning about y."""
+def rot(up, yaw_deg, pitch_deg=0.0):
+    """Rotation taking the mesh's up axis to +y, then turning about y, then tilting about x."""
     if up == "y":
         A = np.eye(3)
     else:  # z-up → y-up
         A = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], dtype=np.float64)
     a = np.radians(yaw_deg)
     Ry = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
-    return Ry @ A
+    b = np.radians(pitch_deg)
+    Rx = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]])
+    return Rx @ Ry @ A
 
 
 def splat(P, s, tx, ty, w, h, scale=1.0):
@@ -60,22 +62,22 @@ def iou(a, b):
     return (a & b).sum() / max(1, (a | b).sum())
 
 
-def fit(P, w, h, m):
-    """Scale/translate so the projected bbox top + width match the mask, then refine IoU."""
+def fit(P, w, h, m, stages=((0.06, 0.03), (0.02, 0.01), (0.007, 0.004))):
+    """Scale/translate so the projected head width + top match the mask, then refine IoU."""
     ys, xs = np.nonzero(m)
-    top, left, right = ys.min(), xs.min(), xs.max()
-    # Width at the head: use the top 35% of the mask height to avoid cropped shoulders.
+    top = ys.min()
     band = ys < top + 0.35 * (ys.max() - top)
     hl, hr = xs[band].min(), xs[band].max()
     py = P[:, 1]
     ptop = py.max()
-    head = py > ptop - 0.35 * (ptop - py.min()) * ((ys.max() - top) / max(1, ys.max() - top))
+    # Same fraction of the mesh height as the band is of the mask's visible height.
+    head = py > ptop - 0.35 * (ys.max() - top) / max(1, hr - hl) * (P[:, 0].max() - P[:, 0].min())
     px_l, px_r = P[head, 0].min(), P[head, 0].max()
     s = (hr - hl) / max(px_r - px_l, 1e-6)
     tx = hl - px_l * s
     ty = top + ptop * s
     best = (iou(splat(P, s, tx, ty, w, h)[0], m), s, tx, ty)
-    for step_s, step_t in [(0.06, 0.03), (0.02, 0.01), (0.007, 0.004)]:
+    for step_s, step_t in stages:
         improved = True
         while improved:
             improved = False
@@ -92,30 +94,50 @@ def fit(P, w, h, m):
     return best
 
 
-# Low-res search over orientations.
 q = 0.25
 wq, hq = int(W * q), int(H * q)
 mq = np.asarray(Image.fromarray((M * 255).astype(np.uint8)).resize((wq, hq), Image.BILINEAR)) > 127
-sub = pts[:: 6]
+dref = np.asarray(Image.fromarray((depth_ref * 255).astype(np.uint8)).resize((wq, hq))) / 255.0
+
+
+def score(P, stages):
+    sc, s, tx, ty = fit(P, wq, hq, mq, stages)
+    occ, zb = splat(P, s, tx, ty, wq, hq)
+    both = occ & mq & np.isfinite(zb)
+    corr = np.corrcoef(zb[both], dref[both])[0, 1] if both.sum() > 50 else 0.0
+    return sc + 0.15 * corr, sc, corr
+
+
+# Coarse search: both up axes, yaw every 15 degrees (sparse points, quick fit).
+coarse = pts[:: 25]
 results = []
 for up in ("y", "z"):
-    for yaw in (0, 90, 180, 270):
-        R = rot(up, yaw)
-        P = sub @ R.T
-        sc, s, tx, ty = fit(P, wq, hq, mq)
-        # Front/back check: the front view's depth should correlate with the learned depth.
-        occ, zb = splat(P, s, tx, ty, wq, hq)
-        dref = np.asarray(Image.fromarray((depth_ref * 255).astype(np.uint8)).resize((wq, hq))) / 255.0
-        both = occ & mq & np.isfinite(zb)
-        corr = np.corrcoef(zb[both], dref[both])[0, 1] if both.sum() > 50 else 0
-        results.append((sc + 0.15 * corr, sc, corr, up, yaw))
-        print(f"  up {up} yaw {yaw:3d}: IoU {sc:.3f}, depth corr {corr:+.2f}")
+    for yaw in range(0, 360, 15):
+        tot, sc, corr = score(coarse @ rot(up, yaw).T, ((0.05, 0.03),))
+        results.append((tot, sc, corr, up, yaw, 0.0))
 results.sort(reverse=True)
-_, sc, corr, up, yaw = results[0]
-print(f"chosen: up {up}, yaw {yaw} (IoU {sc:.3f}, depth corr {corr:+.2f})")
+print("coarse best:", ", ".join(f"{r[3]}/{r[4]}° IoU {r[1]:.3f} corr {r[2]:+.2f}" for r in results[:4]))
+
+# Fine search around the best few: yaw ±12° in 3° steps, pitch -12…+12°.
+fine = pts[:: 8]
+cands = []
+for _, _, _, up, yaw0, _ in results[:3]:
+    for dyaw in range(-12, 13, 3):
+        for pitch in (-12, -6, 0, 6, 12):
+            tot, sc, corr = score(fine @ rot(up, yaw0 + dyaw, pitch).T, ((0.05, 0.03), (0.02, 0.01)))
+            cands.append((tot, sc, corr, up, yaw0 + dyaw, pitch))
+cands.sort(reverse=True)
+_, sc, corr, up, yaw, pitch = cands[0]
+for dyaw in (-2, -1, 1, 2):
+    for dp in (-3, 0, 3):
+        tot, sc2, corr2 = score(fine @ rot(up, yaw + dyaw, pitch + dp).T, ((0.05, 0.03), (0.02, 0.01)))
+        if tot > cands[0][0]:
+            cands[0] = (tot, sc2, corr2, up, yaw + dyaw, pitch + dp)
+_, sc, corr, up, yaw, pitch = cands[0]
+print(f"chosen: up {up}, yaw {yaw}°, pitch {pitch}° (IoU {sc:.3f}, depth corr {corr:+.2f})")
 
 # Full-res refinement.
-R = rot(up, yaw)
+R = rot(up, yaw, pitch)
 P = pts @ R.T
 sc, s, tx, ty = fit(P, W, H, M)
 print(f"full-res IoU {sc:.3f}, scale {s:.1f} px/unit")

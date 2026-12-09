@@ -17,7 +17,7 @@ Marble draws a photo as a 2.5D relief unless a fitted 3D model sits next to it a
 mkdir -p ~/Developer/3d-tools && cd ~/Developer/3d-tools
 git clone --depth 1 https://github.com/Tencent/Hunyuan3D-2.git
 uv venv --python 3.11 .venv && source .venv/bin/activate
-uv pip install torch torchvision diffusers transformers einops omegaconf trimesh tqdm accelerate \
+uv pip install torch torchvision "diffusers>=0.32,<0.33" "transformers>=4.46,<4.50" "huggingface_hub>=0.28,<0.30" einops omegaconf trimesh tqdm accelerate \
   opencv-python-headless numpy scikit-image pyyaml safetensors huggingface_hub pillow pymeshlab
 cp /path/to/3DWallpaper/tools/3d/*.py .
 ```
@@ -35,3 +35,6 @@ scripts/build-app.sh --run
 ```
 
 Delete `Photos/<photo>.bust` to go back to the 2.5D relief for that photo.
+
+Note: transformers 5.x renamed the DINOv2 attention weights, so Hunyuan3D-2's checkpoint fails to
+load with "Missing key(s) … q_proj". That's why the setup pins transformers, plus the diffusers and huggingface_hub versions from the same period.
