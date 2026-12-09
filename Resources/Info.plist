@@ -20,6 +20,13 @@
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.utilities</string>
+    <!-- A full-screen Metal wallpaper is not a game: keep macOS Game Mode out of it. -->
+    <key>GCSupportsGameMode</key>
+    <false/>
+    <key>LSSupportsGameMode</key>
+    <false/>
     <key>LSUIElement</key>
     <true/>
     <key>NSHighResolutionCapable</key>

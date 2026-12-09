@@ -10,7 +10,10 @@ import simd
 ///
 ///   Marble --snapshot <out.png> [--photo <path>] [--size 1512x982] [--scale 1]
 ///          [--palette black|white|graphite|silver] [--time 4] [--mouse 0.7,0.3] [--swipe] [--click]
+///          [--clicks 10] [--frames 3]
 ///       Simulates a few seconds of the wallpaper offscreen and saves the last frame.
+///       --clicks fires that many clicks at 10/s ending just before the last frame;
+///       --frames saves the last N consecutive frames as <out>-1.png … (to measure flicker).
 enum CLI {
     static func handle() -> Bool {
         let args = CommandLine.arguments
@@ -93,6 +96,8 @@ enum CLI {
         renderer.restartReveal(at: t0)
         let size = SIMD2<Float>(Float(W), Float(H))
         let swipeFrom = SIMD2<Float>(0.15, 0.55)
+        let clicks = Int(value("--clicks") ?? "0") ?? 0
+        let keep = max(1, Int(value("--frames") ?? "1") ?? 1)
         var last: MTLCommandBuffer?
         for f in 0..<frames {
             let now = t0 + Double(f) / fps
@@ -103,13 +108,29 @@ enum CLI {
                 m = simd_mix(swipeFrom, mouse, SIMD2(repeating: t * t * (3 - 2 * t)))
             }
             if flag("--click") && f == frames - 30 { renderer.addBurst(px: mouse * size, at: now) }
+            if clicks > 0 {
+                let k = (frames - 12 - f)
+                if k >= 0 && k % 6 == 0 && k / 6 < clicks {
+                    let jitter = SIMD2<Float>(Float(k % 5) - 2, Float(k % 3) - 1) * 6
+                    renderer.addBurst(px: mouse * size + jitter, at: now)
+                }
+            }
             guard let cb = engine.queue.makeCommandBuffer() else { continue }
             renderer.encode(cb, target: tex, now: now, dt: Float(1 / fps), mousePx: m * size, pointScale: scale)
             cb.commit()
             last = cb
+            let fromEnd = frames - 1 - f
+            if keep > 1 && fromEnd < keep {
+                cb.waitUntilCompleted()
+                let base = (out as NSString).deletingPathExtension
+                save(tex, W, H, to: "\(base)-\(keep - fromEnd).png")
+            }
         }
         last?.waitUntilCompleted()
+        save(tex, W, H, to: out)
+    }
 
+    private static func save(_ tex: MTLTexture, _ W: Int, _ H: Int, to out: String) {
         var bgra = [UInt8](repeating: 0, count: W * H * 4)
         tex.getBytes(&bgra, bytesPerRow: W * 4, from: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0)
         var rgba = [UInt8](repeating: 255, count: W * H * 4)

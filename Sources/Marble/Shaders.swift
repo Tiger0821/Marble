@@ -64,12 +64,21 @@ struct SceneU {
     float4 pivot;   // head u, head v, neck v, pivot depth
     float4 light;   // key light xyz, relight amount
     float4 tone;    // black point, white point, gamma, side fade width (uv)
+    float4 shade;   // unseen albedo head, body; form light; rim light
+};
+
+struct MeshV {
+    float4 pos;     // u, v (photo projection), depth, back-ness
+    float4 nrm;     // normal (x right, y up, z toward the photo's camera), body weight
 };
 
 struct SceneOut {
     float4 position [[position]];
     float2 uv;
     float2 ang;     // effective yaw / pitch at this vertex
+    float3 n0;      // rest-pose normal
+    float back;
+    float body;
 };
 
 static inline float3 turn(float3 p, float yaw, float pitch) {
@@ -80,16 +89,15 @@ static inline float3 turn(float3 p, float yaw, float pitch) {
 }
 
 vertex SceneOut sceneVert(uint vid [[vertex_id]],
-                          const device float2* grid [[buffer(0)]],
-                          constant SceneU& u [[buffer(1)]],
-                          texture2d<float> relief [[texture(0)]]) {
-    float2 uv = grid[vid];
-    float4 r = relief.sample(linS, uv, level(0.0));
+                          const device MeshV* verts [[buffer(0)]],
+                          constant SceneU& u [[buffer(1)]]) {
+    MeshV m = verts[vid];
+    float2 uv = m.pos.xy;
     float aspect = u.rect.w;
     float D = u.view.z;
 
     // Model space in image-height units, origin at the head; +y up, +z toward the viewer.
-    float3 p = float3((uv.x - u.pivot.x) * aspect, u.pivot.y - uv.y, r.g * u.view.w - u.pivot.w);
+    float3 p = float3((uv.x - u.pivot.x) * aspect, u.pivot.y - uv.y, m.pos.z * u.view.w - u.pivot.w);
     // Undo perspective magnification at rest so the photo lines up exactly when facing us.
     p.xy *= (D - p.z) / D;
 
@@ -104,12 +112,15 @@ vertex SceneOut sceneVert(uint vid [[vertex_id]],
     float2 px = u.rect.xy + float2(u.pivot.x * aspect + s.x, u.pivot.y - s.y) * u.rect.z;
     float2 ndc = float2(px.x / u.view.x * 2.0 - 1.0, 1.0 - px.y / u.view.y * 2.0);
     float w = (D - q.z) / D;
-    float z = clamp(0.5 - q.z * 0.5, 0.0, 1.0);
+    float z = clamp(0.5 - q.z * 0.25, 0.0, 1.0);
 
     SceneOut o;
     o.position = float4(ndc * w, z * w, w);
     o.uv = uv;
     o.ang = float2(yaw, pitch);
+    o.n0 = m.nrm.xyz;
+    o.back = m.pos.w;
+    o.body = m.nrm.w;
     return o;
 }
 
@@ -117,27 +128,48 @@ fragment float4 sceneFrag(SceneOut in [[stage_in]],
                           constant SceneU& u [[buffer(1)]],
                           texture2d<float> relief [[texture(0)]],
                           texture2d<float> normals [[texture(1)]]) {
-    float4 r = relief.sample(linS, in.uv);
-    if (r.b < 0.5) discard_fragment();
-    // A single photo has nothing behind its silhouette: when a steep edge turns toward us
-    // its few pixels get smeared across the screen. Measure that magnification (screen area
-    // per texel versus at rest) and drop the worst of it.
+    float4 r = relief.sample(linS, in.uv);            // lum, depth, mask, unseen albedo
+    float3 nm = normalize(in.n0);
+
+    // Whether the photo has real pixels for this bit of surface as it is now seen. At rest
+    // everything is exactly the photo. As the bust turns, surfaces the camera only grazed
+    // swing toward us and their few pixels get magnified on screen — measured as screen
+    // area per photo texel versus at rest — and those, like the back, are sculpted instead.
     float2 ux = dfdx(in.uv), uy = dfdy(in.uv);
     float J = abs(ux.x * uy.y - ux.y * uy.x);
     float J0 = 1.0 / (u.rect.z * u.rect.z * u.rect.w);
     float stretch = J0 / max(J, 1e-14);
-    if (stretch > 6.0) discard_fragment();
-    float smeared = smoothstep(1.3, 3.2, stretch);   // thinned out in the composite
-    float3 n0 = normalize(normals.sample(linS, in.uv).xyz * 2.0 - 1.0);
+    float seen = smoothstep(0.3, 0.6, r.b) * smoothstep(-0.05, 0.12, nm.z)
+               * (1.0 - smoothstep(1.35, 2.4, stretch)) * (1.0 - smoothstep(0.15, 0.5, in.back));
+
+    if (u.rot.w > 0.5) return float4(u.rot.w > 1.5 ? nm.z : seen, 0.0, 0.0, 1.0);   // debug views
+    float3 nt = normalize(normals.sample(linS, in.uv).xyz * 2.0 - 1.0);
+    float3 n0 = normalize(mix(nm, nt, seen * 0.85));
     float3 n1 = turn(n0, in.ang.x, in.ang.y);
     float3 L = normalize(u.light.xyz);
-    // The photo carries its own lighting; shade only by how much each surface turned.
+
+    // Seen: the photo carries its own lighting, so shade only by how much it turned.
     float delta = dot(n1, L) - dot(n0, L);
-    float l = pow(smoothstep(u.tone.x, u.tone.y, r.r), u.tone.z);
-    l = clamp(l * (1.0 + u.light.w * delta) + u.light.w * 0.15 * delta, 0.0, 1.0);
+    float lp = pow(smoothstep(u.tone.x, u.tone.y, r.r), u.tone.z);
+    lp = clamp(lp * (1.0 + u.light.w * delta) + u.light.w * 0.15 * delta, 0.0, 1.0);
+
+    // Unseen (sides, back, under the jaw): sculpted — soft albedo lit by the key light.
+    float albedo = mix(r.a, mix(u.shade.x, u.shade.y, in.body), smoothstep(0.2, 0.8, in.back));
+    float lam = max(0.0, dot(n1, L));
+    float lf = clamp(albedo * (0.40 + 0.85 * lam), 0.0, 1.0);
+    float l = mix(lf, lp, seen);
+
+    // Form light (high and to the front) so dark clothing still reads as shoulders and chest.
+    float3 top = normalize(float3(-0.3, 0.5, 0.8));
+    float form = pow(max(0.0, dot(n1, top)), 2.0) * u.shade.z * mix(0.12, 1.0, in.body);
+    l += (1.0 - l) * form;
+    // Rim light along every silhouette, like light wrapping round a sculpture.
+    float rim = pow(1.0 - clamp(abs(n1.z), 0.0, 1.0), 3.0) * u.shade.w * step(0.0, n1.z);
+    l += (1.0 - l) * rim;
+
     // Soften the vertical cut where the photo ends at its left/right edge.
     l *= smoothstep(0.0, u.tone.w, min(in.uv.x, 1.0 - in.uv.x));
-    return float4(l, r.g, smeared, 1.0);
+    return float4(l, 0.0, 0.0, 1.0);
 }
 
 // ------------------------------------------------------------------- field ---
@@ -187,10 +219,13 @@ struct CompU {
     float4 mid;
     float4 distort;  // displacement (height units), noise frequency, noise strength, density loss
     float4 density;  // particle density, ground fade length, ground fade strength, shadow floor
-    float4 revealC;  // reveal centre uv (xy)
-    float4 bursts[4];// click shockwaves: x, y (px), age (s), strength
+    float4 revealC;  // reveal centre uv (xy), ripple amplitude (height units), ring life (s)
+    float4 bursts[8];// click ripples: x, y (px), age (s), strength
 };
 
+// Everything below is a smooth function of time and position. Each dither cell and each
+// particle keeps one fixed random identity forever, so nothing re-rolls from frame to
+// frame — motion comes only from continuous displacement, never from fresh noise.
 fragment float4 compositeFrag(FullOut in [[stage_in]],
                               constant CompU& u [[buffer(0)]],
                               texture2d<float> scene [[texture(0)]],
@@ -206,37 +241,49 @@ fragment float4 compositeFrag(FullOut in [[stage_in]],
     float disturbed = smoothstep(0.02, 0.8, f.r);
     float2 dir = f.gb * 2.0 - 1.0;
 
-    for (int i = 0; i < 4; i++) {
+    // Click ripples: a travelling wave that bends the image outward and back, like a drop
+    // in water. Each ring fades in, spreads, and fades out completely before it's recycled.
+    float2 ripple = float2(0.0);
+    float crest = 0.0;
+    float life = u.revealC.w;
+    for (int i = 0; i < 8; i++) {
         float4 b = u.bursts[i];
-        if (b.w <= 0.0) continue;
+        if (b.w <= 0.0 || b.z >= life) continue;
         float2 d = (frag - b.xy) / res.y;
         float dist = length(d);
-        float radius = 0.04 + b.z * 0.55;
-        float width = 0.045 + b.z * 0.06;
+        float radius = 0.02 + b.z * 0.42;
+        float width = 0.03 + b.z * 0.05;
         float x = (dist - radius) / width;
-        float ring = exp(-x * x) * b.w * exp(-b.z * 1.7);
-        if (ring > 0.002) {
-            disturbed = max(disturbed, ring);
-            dir = mix(dir, d / max(dist, 1e-4), clamp(ring * 1.5, 0.0, 1.0));
-        }
+        if (abs(x) > 3.5) continue;
+        float env = b.w * smoothstep(0.0, 0.08, b.z) * (1.0 - smoothstep(life * 0.45, life, b.z)) * exp(-b.z * 1.0);
+        float g = exp(-x * x);
+        ripple += (d / max(dist, 1e-4)) * (-x * g) * env;
+        crest += g * env;
     }
+    float rl = length(ripple);
+    // One ring peaks at exactly the ripple amplitude; overlapping rings never pile up.
+    ripple *= u.revealC.z * (1.0 / 0.43) * min(1.0, 0.52 / max(rl, 1e-4));
+    crest = min(crest, 1.0);
+    disturbed = max(disturbed, crest * 0.3);
+    float glow = crest * 0.14;                     // the crest catches a little light
+    float2 warp = ripple * toUv;
 
     float reveal = u.timing.y;
     float ground = mix(1.0, smoothstep(0.0, u.density.y, 1.0 - uv.y), u.density.z);
     float2 cell = floor(frag / u.res.z);
     float2 cellUv = (cell + 0.5) * u.res.z / res;
 
-    // Calm fast path: plain ordered dither.
+    // Calm fast path: plain ordered dither (bent by any ripple passing through).
     if (disturbed < 0.004 && reveal >= 1.0) {
-        float4 sc = scene.sample(linS, cellUv);
+        float4 sc = scene.sample(linS, cellUv - warp);
         if (sc.a < 0.5) return float4(u.bg.rgb, 1.0);
-        float v = mix(u.density.w, 1.0, mix(sc.r, 1.0 - sc.r, ink)) * (1.0 - sc.b);
+        float v = min(1.0, mix(u.density.w, 1.0, mix(sc.r, 1.0 - sc.r, ink)) + glow * sc.a);
         float on = step(bayer4(cell), v * ground);
         float3 col = mix(u.mid.rgb, u.hi.rgb, smoothstep(0.08, 0.5, v));
         return float4(mix(u.bg.rgb, col, on), 1.0);
     }
 
-    // Layered turbulence that streams with the stroke.
+    // Layered turbulence that streams with the stroke (continuous in time).
     float2 np = float2(uv.x * aspect, uv.y) * u.distort.y;
     float t = u.timing.x * 0.4 * u.timing.z;
     float n1 = fbm(float2(np.x * 0.7 - t * 2.0 * dir.x, np.y * 1.8 - t * 2.0 * dir.y + t * 0.5));
@@ -251,28 +298,30 @@ fragment float4 compositeFrag(FullOut in [[stage_in]],
 
     // Structured layer: the engraving leans into the stroke.
     float2 smear = (dir * (0.025 + 0.03 * n1) + turb * u.distort.z * 0.6) * disturbed;
-    float4 sS = scene.sample(linS, cellUv - smear * toUv);
-    float vS = mix(u.density.w, 1.0, mix(sS.r, 1.0 - sS.r, ink)) * (1.0 - sS.b);
+    float4 sS = scene.sample(linS, cellUv - smear * toUv - warp);
+    float vS = min(1.0, mix(u.density.w, 1.0, mix(sS.r, 1.0 - sS.r, ink)) + glow * sS.a);
     float onS = step(bayer4(cell), vS * ground) * step(0.5, sS.a);
 
-    // Particle layer: fine grid, each particle samples the bust from a displaced spot.
+    // Particle layer: every particle has a fixed identity (no hopping between cells). It
+    // drifts downstream along the wake on its own slow cycle and fades out before it
+    // wraps, so the wake streams without any frame-to-frame sparkle.
     float2 pcell = floor(frag / u.res.w);
-    float2 axis = abs(dir.x) >= abs(dir.y) ? float2(sign(dir.x), 0.0) : float2(0.0, sign(dir.y));
-    float lane = axis.x != 0.0 ? pcell.y : pcell.x;
-    float speed = 0.35 + 0.65 * hash2(float2(lane, 3.0), 11u);
-    float slide = floor(u.timing.x * 26.0 * speed * u.timing.z) * step(0.001, disturbed);
-    float2 pid = pcell - axis * slide;
-    float h1 = hash2(pid, 1u);
-    float h2 = hash2(pid, 2u);
+    float h1 = hash2(pcell, 1u);
+    float h2 = hash2(pcell, 2u);
     float h3 = hash2(pcell, 3u);
+    float h4 = hash2(pcell, 5u);
+    float cyc = fract(u.timing.x * u.timing.z * (0.35 + 0.4 * h4) + h1 * 7.0);
+    float flow = cyc * (0.04 + 0.08 * h1) * disturbed;
+    float fadeCyc = smoothstep(0.0, 0.15, cyc) * (1.0 - smoothstep(0.8, 1.0, cyc));
+    float fade = mix(1.0, fadeCyc, disturbed);
 
     float reach = h1 * h1;                       // most stay close, a few fly far
-    float2 offset = (dir * reach * u.distort.x + turb * 2.0 * u.distort.z) * disturbed;
+    float2 offset = (dir * (reach * u.distort.x + flow) + turb * 2.0 * u.distort.z) * disturbed;
     offset += float2((h1 - 0.5) * 0.20, (h2 - 0.5) * 0.08) * loose;
-    float2 pUv = (pcell + 0.5) * u.res.w / res - offset * toUv;
+    float2 pUv = (pcell + 0.5) * u.res.w / res - offset * toUv - warp;
     float4 sP = scene.sample(linS, pUv);
-    float vP = mix(sP.r, 1.0 - sP.r, ink) * (1.0 - sP.b);
-    float lumP = (vP * 0.85 + 0.15) * sP.a * ground;
+    float vP = mix(sP.r, 1.0 - sP.r, ink);
+    float lumP = (vP * 0.85 + 0.15) * sP.a * ground * fade;
     float thin = 1.0 - u.distort.w * disturbed * disturbed;
     float dens = u.density.x * thin * (0.6 + 0.8 * n1) * mix(1.0, 0.75, loose);
     float onP = (lumP * dens > h2) ? 1.0 : 0.0;
