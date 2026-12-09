@@ -4,6 +4,8 @@ extension Notification.Name {
     /// Lyrics settings changed. Deliberately separate from `.marbleSettingsChanged`, which makes
     /// the wallpaper redraw.
     static let marbleLyricsSettingsChanged = Notification.Name("marbleLyricsSettingsChanged")
+    /// The song, lyrics, offset or permission state changed (for the settings window).
+    static let marbleLyricsStatusChanged = Notification.Name("marbleLyricsStatusChanged")
 }
 
 enum LyricsDisplayMode: String, CaseIterable {
@@ -111,5 +113,20 @@ final class LyricsSettings {
     var highlightColor: String? {
         get { value("highlightColor") as? String }
         set { store("highlightColor", newValue) }
+    }
+    /// Highlight taken from the album art (Apple Music). Off by default.
+    var autoColor: Bool {
+        get { (value("autoColor") as? Bool) ?? false }
+        set { store("autoColor", newValue) }
+    }
+
+    /// Back to the defaults, keeping on/off, display mode and the floating position.
+    func resetLook() {
+        batch {
+            for key in ["style", "react", "fontName", "fontSize", "weight", "alignment", "lines", "opacity", "glow",
+                        "textColor", "highlightColor", "autoColor"] {
+                store(key, nil)
+            }
+        }
     }
 }

@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var engine: Engine!
     private var controller: WallpaperController!
     private var lyrics: LyricsController!
+    private lazy var lyricsSettings = LyricsSettingsWindowController(lyrics: lyrics)
     private var statusItem: NSStatusItem!
     private var actions: [MenuAction] = []
     private var building = false
@@ -25,6 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.start()
         lyrics = LyricsController(wallpaper: controller)
         lyrics.start()
+        if ProcessInfo.processInfo.environment["MARBLE_LYRICS_DEBUG_SETTINGS"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.lyricsSettings.show(activate: false) }
+        }
         setupStatusItem()
         loadInitialPhoto()
     }
@@ -151,15 +155,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Lyrics
 
+    /// Show/hide, status, display mode, style, timing, "React to lyrics" and the settings window.
     private func lyricsMenu() -> NSMenuItem {
         let ls = LyricsSettings.shared
         let m = NSMenu()
         m.addItem(item("Show Lyrics", checked: ls.enabled) { ls.enabled.toggle() })
         if ls.enabled {
-            if let problem = lyrics.status.permissionProblems.first {
-                let note = NSMenuItem(title: "\(problem.key.displayName): \(problem.value.message)", action: nil, keyEquivalent: "")
-                note.isEnabled = false
-                m.addItem(note)
+            let note = NSMenuItem(title: lyrics.statusLine, action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            m.addItem(note)
+            if !lyrics.status.permissionProblems.isEmpty {
                 m.addItem(item("Allow Automation Access…", checked: false) { AutomationPermission.openSettings() })
             }
             m.addItem(.separator())
@@ -173,7 +178,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 edit.keyEquivalentModifierMask = [.control, .option, .command]
                 m.addItem(edit)
             }
+            m.addItem(choice("Style", LyricStyleID.allCases.map(\.title),
+                             LyricStyleID.allCases.firstIndex(of: ls.style) ?? 0) { ls.style = LyricStyleID.allCases[$0] })
+
+            let timing = NSMenu()
+            let hasSong = lyrics.currentTrack != nil
+            let current = NSMenuItem(title: hasSong ? String(format: "This song: %+.1f s", lyrics.currentOffset) : "No song playing",
+                                     action: nil, keyEquivalent: "")
+            current.isEnabled = false
+            timing.addItem(current)
+            for (title, steps) in [("Lyrics Earlier (−0.5 s)", -1), ("Lyrics Later (+0.5 s)", 1)] {
+                let i = item(title, checked: false) { [weak self] in self?.lyrics.nudgeOffset(steps: steps) }
+                i.isEnabled = hasSong
+                timing.addItem(i)
+            }
+            let reset = item("Reset", checked: false) { [weak self] in self?.lyrics.resetOffset() }
+            reset.isEnabled = hasSong && lyrics.currentOffset != 0
+            timing.addItem(reset)
+            m.addItem(submenu("Timing", timing))
+
+            m.addItem(item("React to Lyrics", checked: ls.reactToLyrics) { ls.reactToLyrics.toggle() })
         }
+        m.addItem(.separator())
+        let settings = item("Lyrics Settings…", checked: false) { [weak self] in self?.lyricsSettings.show() }
+        settings.keyEquivalent = ","
+        m.addItem(settings)
         return submenu("Lyrics", m)
     }
 

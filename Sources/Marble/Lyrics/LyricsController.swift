@@ -28,6 +28,9 @@ final class LyricsController {
     private var demo: DemoPlayback?
     /// Fires when the style next starts or stops moving.
     private var motionTimer: Timer?
+    /// Accent from the current song's artwork ("Auto color from album art").
+    private var accent: NSColor?
+    private var accentFor: String?
     // "React to lyrics"
     private var reactTimer: Timer?
     private var reactLine: Int?
@@ -123,6 +126,7 @@ final class LyricsController {
         updateVisibility()
         updateReact()
         updateMotion()
+        updateAccent()
     }
 
     private func stopEverything() {
@@ -144,8 +148,8 @@ final class LyricsController {
         model.state = LyricsRenderState(appearance: model.state.appearance)
     }
 
-    private func updateAppearance(accent: NSColor? = nil) {
-        let a = LyricsAppearance.resolve(settings, palette: Settings.shared.palette, accent: accent)
+    private func updateAppearance() {
+        let a = LyricsAppearance.resolve(settings, palette: Settings.shared.palette, accent: settings.autoColor ? accent : nil)
         if a != model.state.appearance { model.state.appearance = a }
         if settings.style != model.state.style { model.state.style = settings.style }
         if let h = wallpaperHost, let c = h.superview { h.frame = Self.wallpaperFrame(in: c.bounds, fontSize: a.fontSize) }
@@ -243,7 +247,9 @@ final class LyricsController {
     // MARK: Playback → lyrics
 
     private func handle(_ s: NowPlayingStatus) {
+        let before = Set(status.permissionProblems.keys)
         status = s
+        if before != Set(s.permissionProblems.keys) && s.current?.track == nil { postStatus() }
         var st = model.state
         guard let np = s.current, let track = np.track else {
             st.track = nil
@@ -263,6 +269,7 @@ final class LyricsController {
 
         let playing = np.state == .playing
         var lookUp = false
+        let hadProblems = before
         if track.id != fetchedID {
             // New song: a fresh clock, its own offset, and a lookup.
             model.clock = PlaybackClock(position: np.position, playing: playing, at: np.sampledAt)
@@ -289,18 +296,45 @@ final class LyricsController {
         }
         commit(st)
         // After the commit: a lookup that finishes at once (cache, demo) must not be overwritten.
-        if lookUp { load(track) }
+        if lookUp {
+            accent = nil
+            accentFor = nil
+            if settings.autoColor { updateAppearance() }
+            load(track)
+        }
         updateReact()
         updateMotion()
+        updateAccent()
+        if hadProblems != Set(s.permissionProblems.keys) { postStatus() }
     }
 
     private func commit(_ st: LyricsRenderState) {
         guard st != model.state else { return }
-        if st.phase != model.state.phase || st.track?.id != model.state.track?.id || st.playing != model.state.playing {
+        let coarse = st.phase != model.state.phase || st.track?.id != model.state.track?.id || st.playing != model.state.playing
+        if coarse {
             log("phase \(st.phase), track \(st.track?.id ?? "none"), playing \(st.playing), "
                 + "\(st.timeline?.lines.count ?? 0) lines, estimated \(st.estimated)")
         }
         model.state = st
+        if coarse { postStatus() }
+    }
+
+    private func postStatus() {
+        NotificationCenter.default.post(name: .marbleLyricsStatusChanged, object: nil)
+    }
+
+    /// Reads the artwork once per song while "Auto color from album art" is on (Apple Music).
+    private func updateAccent() {
+        guard settings.enabled, settings.autoColor, demo == nil, let track = model.state.track,
+              status.current?.player == .music, !status.permissionProblems.keys.contains(.music) else { return }
+        guard accentFor != track.id else { return }
+        accentFor = track.id
+        ArtworkColor.musicArtwork { [weak self] image in
+            guard let self, self.accentFor == track.id else { return }
+            self.accent = image.flatMap { ArtworkColor.accent(from: $0, darkBackground: !Settings.shared.palette.ink) }
+            self.log("artwork accent: \(self.accent.map { "\($0)" } ?? "none")")
+            self.updateAppearance()
+        }
     }
 
     private func load(_ track: TrackInfo) {
@@ -417,6 +451,7 @@ final class LyricsController {
         guard let t = model.state.track else { return }
         model.offset = offsets.nudge(t.key, steps: steps)
         updateMotion()
+        postStatus()
     }
 
     func resetOffset() {
@@ -424,5 +459,25 @@ final class LyricsController {
         offsets.setOffset(0, for: t.key)
         model.offset = 0
         updateMotion()
+        postStatus()
+    }
+
+    /// A one-line description of what the lyrics layer is doing, for the menu and settings.
+    var statusLine: String {
+        if let (player, e) = status.permissionProblems.first(where: { _ in true }), status.current?.positionEstimated ?? true {
+            return "\(player.displayName): \(e.message)"
+        }
+        guard let t = model.state.track else {
+            return status.running.isEmpty ? "No music app is open" : "Nothing playing"
+        }
+        let song = "\(t.title) — \(t.artist)"
+        switch model.state.phase {
+        case .loading: return "Looking up \(song)…"
+        case .notFound: return "No lyrics found: \(song)"
+        case .instrumental: return "Instrumental: \(song)"
+        case .failed(let m): return m
+        case .needsPermission(let m): return m
+        case .idle, .lyrics: return model.state.estimated ? "\(song) (not synced)" : song
+        }
     }
 }
