@@ -10,6 +10,12 @@ Marble draws a photo as a 2.5D relief unless a fitted 3D model sits next to it a
    renders a turntable preview.
 3. **Fit**: the mesh is posed and scaled so its front silhouette matches Marble's own crop of
    the photo. Each vertex gets photo coordinates, a depth, and whether the photo saw it.
+4. **Face alignment**: the outline alone can't tell where the face sits inside it, and generated
+   faces are often shorter or shifted (tim-wired's chin came out ~30 px too high, so the photo's
+   chin was painted on the neck and smeared when the head turned). Apple Vision finds 76 face
+   landmarks on the photo and on a shaded render of the mesh. A robust affine fit then moves the
+   mesh's face onto the photo's, fading to zero toward the silhouette so the outline and the rest
+   view stay put. It repeats until the landmarks agree (tim-wired: 12.6% → 2.2% of face height).
 
 ## Setup (once, ~6 GB including weights)
 
@@ -17,9 +23,10 @@ Marble draws a photo as a 2.5D relief unless a fitted 3D model sits next to it a
 mkdir -p ~/Developer/3d-tools && cd ~/Developer/3d-tools
 git clone --depth 1 https://github.com/Tencent/Hunyuan3D-2.git
 uv venv --python 3.11 .venv && source .venv/bin/activate
-uv pip install torch torchvision diffusers transformers einops omegaconf trimesh tqdm accelerate \
+uv pip install scipy torch torchvision "diffusers>=0.32,<0.33" "transformers>=4.46,<4.50" "huggingface_hub>=0.28,<0.30" einops omegaconf trimesh tqdm accelerate \
   opencv-python-headless numpy scikit-image pyyaml safetensors huggingface_hub pillow pymeshlab
-cp /path/to/3DWallpaper/tools/3d/*.py .
+cp /path/to/3DWallpaper/tools/3d/*.py /path/to/3DWallpaper/tools/3d/landmarks.swift .
+swiftc -O landmarks.swift -o landmarks       # Apple Vision face landmarks, used by refine_landmarks.py
 ```
 
 ## Per photo
@@ -30,8 +37,12 @@ P=tim-wired; T=~/Developer/3d-tools; W=$T/work/$P
 ffmpeg -i $W/lum.png -i $W/mask.png -filter_complex "[0]format=rgb24[c];[1]format=gray[a];[c][a]alphamerge" $W/cutout.png
 python $T/gen_shape.py $W/cutout.png $W/raw.obj 30 320 1234     # ~minutes on an M2 Pro
 /Applications/Blender.app/Contents/MacOS/Blender -b -P $T/blender_clean.py -- $W/raw.obj $W/clean.obj $W/turntable
-python $T/align_mesh.py $W/clean.obj $W Photos/$P.bust $W/fit     # writes the model next to the photo
+python $T/align_mesh.py $W/clean.obj $W $W/fit.bust $W/fit         # silhouette fit
+python $T/refine_landmarks.py $W/fit.bust $W Photos/$P.bust $W/lm   # face alignment; writes the model next to the photo
 scripts/build-app.sh --run
 ```
 
 Delete `Photos/<photo>.bust` to go back to the 2.5D relief for that photo.
+
+Note: transformers 5.x renamed the DINOv2 attention weights, so Hunyuan3D-2's checkpoint fails to
+load with "Missing key(s) … q_proj". That's why the setup pins transformers, plus the diffusers and huggingface_hub versions from the same period.
