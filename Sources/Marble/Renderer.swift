@@ -4,7 +4,7 @@ import QuartzCore
 import simd
 
 // Uniform blocks — layouts mirror the structs in Shaders.swift (float4 members only).
-struct SceneU { var rect, view, rot, pivot, light, tone, shade: SIMD4<Float> }
+struct SceneU { var rect, view, rot, pivot, light, tone: SIMD4<Float> }
 struct FieldU { var ptr, stroke, params, texel: SIMD4<Float> }
 struct CompU {
     var res, timing, bg, hi, mid, distort, density, revealC: SIMD4<Float>
@@ -32,10 +32,8 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
     private var revealStart = CACurrentMediaTime()
     private var bursts: [(pos: SIMD2<Float>, start: Double, strength: Float)] = []
     static let maxBursts = 8
-    static let burstLife = 1.4          // seconds; a ring has fully faded by then
-    static let burstSpacing = 0.15      // faster clicks are folded into the last ring
-    /// 0 normal, 1 shows where the photo is used, 2 shows facing (MARBLE_DEBUG=seen|facing).
-    static let debugView: Float = ["seen": 1, "facing": 2][ProcessInfo.processInfo.environment["MARBLE_DEBUG"] ?? ""] ?? 0
+    static let burstLife = 2.0          // seconds; a ring has fully faded by then
+    static let burstSpacing = 0.08      // clicks faster than this fold into the previous ring
     private let epoch = CACurrentMediaTime()
     private var lastTime: Double?
     private var lastActivity = CACurrentMediaTime()
@@ -52,10 +50,11 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
 
     func addBurst(px: SIMD2<Float>, at t: Double = CACurrentMediaTime()) {
         lastActivity = t
-        // Rapid clicking makes gentler, rate-limited rings instead of a pile of full ones.
         let gap = bursts.last.map { t - $0.start } ?? 10
         guard gap >= Self.burstSpacing else { return }
-        let strength = Float(0.45 + 0.55 * min(1, gap / 0.6))
+        // Full bounce for a normal click; rapid-fire clicks bounce a bit softer so a burst of
+        // them doesn't dissolve the whole face.
+        let strength = Float(0.55 + 0.45 * min(1, gap / 0.4))
         bursts.removeAll { t - $0.start >= Self.burstLife }
         if bursts.count >= Self.maxBursts { bursts.removeFirst() }
         bursts.append((px, t, strength))
@@ -130,8 +129,8 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
         let dx = (look.x - headPx.x) / (0.5 * size.x)
         let dy = (headPx.y - look.y) / (0.5 * size.y)
         let k = 1 - exp(-dt * 3.2)
-        yaw += (tanh(dx * 1.3) * 0.42 - yaw) * k
-        pitch += (-tanh(dy * 1.3) * 0.22 - pitch) * k
+        yaw += (tanh(dx * 1.3) * 0.25 - yaw) * k
+        pitch += (-tanh(dy * 1.3) * 0.14 - pitch) * k
         phase += dt * 0.3
         let yawF = yaw + sin(phase) * 0.03
         let pitchF = pitch + sin(phase * 0.53 + 1.1) * 0.012
@@ -141,11 +140,10 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
         var su = SceneU(
             rect: SIMD4(rect.x * ss, rect.y * ss, rect.z * ss, assets.aspect),
             view: SIMD4(Float(sceneTex.width), Float(sceneTex.height), 3.2, 1.0),
-            rot: SIMD4(yawF, pitchF, 0.35, Self.debugView),
-            pivot: SIMD4(assets.headUV.x, assets.headUV.y, assets.neckV, 0.02),
+            rot: SIMD4(yawF, pitchF, 0.35, 0),
+            pivot: SIMD4(assets.headUV.x, assets.headUV.y, assets.neckV, 0.04),
             light: SIMD4(ReliefBuilder.keyLight, 0.9),
-            tone: SIMD4(0.02, 0.98, 1.0, 0.035),
-            shade: SIMD4(assets.headFill, assets.bodyFill, 0.38, 0.22))
+            tone: SIMD4(0.02, 0.98, 1.0, 0.035))
         let sp = MTLRenderPassDescriptor()
         sp.colorAttachments[0].texture = sceneTex
         sp.colorAttachments[0].loadAction = .clear
@@ -158,8 +156,9 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
         if let enc = cb.makeRenderCommandEncoder(descriptor: sp) {
             enc.setRenderPipelineState(engine.scenePSO)
             enc.setDepthStencilState(engine.depthState)
-            enc.setVertexBuffer(assets.vertices, offset: 0, index: 0)
+            enc.setVertexBuffer(assets.grid, offset: 0, index: 0)
             enc.setVertexBytes(&su, length: MemoryLayout<SceneU>.stride, index: 1)
+            enc.setVertexTexture(assets.reliefTex, index: 0)
             enc.setFragmentBytes(&su, length: MemoryLayout<SceneU>.stride, index: 1)
             enc.setFragmentTexture(assets.reliefTex, index: 0)
             enc.setFragmentTexture(assets.normalTex, index: 1)
@@ -206,7 +205,7 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
             bg: SIMD4(pal.bg, 1), hi: SIMD4(pal.hi, 1), mid: SIMD4(pal.mid, 1),
             distort: SIMD4(0.24 * min(1.4, settings.intensity), 3.2, 0.04, 0.6),
             density: SIMD4(1.3, 0.08, 0.5, pal.ink ? 0 : 0.07),
-            revealC: SIMD4(headPx.x / size.x, headPx.y / size.y, 0.024, Float(Self.burstLife)),
+            revealC: SIMD4(headPx.x / size.x, headPx.y / size.y, 0, Float(Self.burstLife)),
             b0: b[0], b1: b[1], b2: b[2], b3: b[3], b4: b[4], b5: b[5], b6: b[6], b7: b[7])
         let cp = MTLRenderPassDescriptor()
         cp.colorAttachments[0].texture = target

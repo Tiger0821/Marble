@@ -2,31 +2,27 @@ import Foundation
 import Metal
 import simd
 
-/// GPU copies of a `Relief` plus the closed 3D bust mesh built from it.
+/// GPU copies of a `Relief` plus the subdivided grid it is draped over.
 final class ReliefAssets {
-    let reliefTex: MTLTexture       // R luminance · G depth · B mask · A unseen-surface albedo
+    let reliefTex: MTLTexture       // R luminance · G depth · B mask
     let normalTex: MTLTexture
-    let vertices: MTLBuffer         // BustMesh.Vertex
+    let grid: MTLBuffer
     let indices: MTLBuffer
     let indexCount: Int
     let aspect: Float
     let headUV: SIMD2<Float>
     let neckV: Float
     let faceHeight: Float
-    let headFill: Float
-    let bodyFill: Float
 
     init?(device: MTLDevice, relief r: Relief) {
         let w = r.width, h = r.height
-        let mesh = BustMesh.build(r)
-        guard !mesh.indices.isEmpty else { return nil }
         var rel = [Float16](repeating: 0, count: w * h * 4)
         var nor = [Float16](repeating: 0, count: w * h * 4)
         for i in 0..<(w * h) {
             rel[i * 4] = Float16(r.lum[i])
             rel[i * 4 + 1] = Float16(r.depth[i])
             rel[i * 4 + 2] = Float16(r.mask[i])
-            rel[i * 4 + 3] = Float16(mesh.fill[i])
+            rel[i * 4 + 3] = 1
             let n = r.normals[i] * 0.5 + 0.5
             nor[i * 4] = Float16(n.x)
             nor[i * 4 + 1] = Float16(n.y)
@@ -41,20 +37,35 @@ final class ReliefAssets {
         rel.withUnsafeBytes { t1.replace(region: region, mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 8) }
         nor.withUnsafeBytes { t2.replace(region: region, mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: w * 8) }
 
-        guard let vb = device.makeBuffer(bytes: mesh.vertices, length: mesh.vertices.count * MemoryLayout<BustMesh.Vertex>.stride),
-              let ib = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt32>.stride) else { return nil }
+        let aspect = Float(w) / Float(h)
+        let rows = 360
+        let cols = max(16, Int((Float(rows) * aspect).rounded()))
+        var uvs: [SIMD2<Float>] = []
+        uvs.reserveCapacity((cols + 1) * (rows + 1))
+        for y in 0...rows {
+            for x in 0...cols { uvs.append(SIMD2(Float(x) / Float(cols), Float(y) / Float(rows))) }
+        }
+        var idx: [UInt32] = []
+        idx.reserveCapacity(cols * rows * 6)
+        for y in 0..<rows {
+            for x in 0..<cols {
+                let a = UInt32(y * (cols + 1) + x), b = a + 1
+                let c = a + UInt32(cols + 1), d = c + 1
+                idx.append(contentsOf: [a, c, b, b, c, d])
+            }
+        }
+        guard let g = device.makeBuffer(bytes: uvs, length: uvs.count * MemoryLayout<SIMD2<Float>>.stride),
+              let ib = device.makeBuffer(bytes: idx, length: idx.count * MemoryLayout<UInt32>.stride) else { return nil }
 
         reliefTex = t1
         normalTex = t2
-        vertices = vb
+        grid = g
         indices = ib
-        indexCount = mesh.indices.count
-        aspect = Float(w) / Float(h)
+        indexCount = idx.count
+        self.aspect = aspect
         headUV = r.headUV
         neckV = r.neckV
         faceHeight = r.faceHeight
-        headFill = mesh.headFill
-        bodyFill = mesh.bodyFill
     }
 }
 
