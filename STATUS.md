@@ -14,8 +14,8 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it and pushed.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.7 (build 7), with Big Words (Calm, Wild and Flight) and Edge Light
-  flowing and swelling on the beat; a v1.7 release can be made with `scripts/package.sh`.
+  fixed lyrics design and deleting photos. The app is now 1.8 (build 8), with Big Words (Calm, Wild and Flight) and Edge Light
+  flowing and swelling on the beat; a v1.8 release can be made with `scripts/package.sh`.
 - `swift test`: 146 tests, all passing.
 
 ## In progress
