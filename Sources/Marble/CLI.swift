@@ -101,9 +101,6 @@ enum CLI {
     private static func snapshot(out: String, value: (String) -> String?, flag: (String) -> Bool) {
         Settings.shared.volatile = true
         if let p = value("--palette") { Settings.shared.selectPalette(named: p) }
-        if let g = value("--grain"), let i = Settings.grains.firstIndex(where: { $0.name.lowercased() == g.lowercased() }) {
-            Settings.shared.grainIndex = i
-        }
         let dims = (value("--size") ?? "1512x982").split(separator: "x").compactMap { Int($0) }
         let W = dims.count == 2 ? dims[0] : 1512, H = dims.count == 2 ? dims[1] : 982
         let scale = Float(value("--scale") ?? "1") ?? 1

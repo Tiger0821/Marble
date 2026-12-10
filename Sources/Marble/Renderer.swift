@@ -201,7 +201,7 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
         fieldIdx = 1 - fieldIdx
 
         // 3 · Composite: dither + particles → screen.
-        let grain = Settings.grains[settings.grainIndex]
+        let grain = Settings.grain
         var b = [SIMD4<Float>](repeating: .zero, count: Self.maxBursts)
         for (i, burst) in bursts.prefix(Self.maxBursts).enumerated() {
             b[i] = SIMD4(burst.pos.x, burst.pos.y, Float(now - burst.start), burst.strength)

@@ -142,7 +142,6 @@ struct WallpaperSettingsView: View {
                     section("Background") { backgrounds }
                     section("Size") { sizes }
                     section("Position") { positions }
-                    section("Grain") { grains }
                     section("Click Bounce") { bounces }
                 }
             }
@@ -349,14 +348,6 @@ struct WallpaperSettingsView: View {
         ForEach(Settings.positions.indices, id: \.self) { i in
             OptionTile(title: Settings.positions[i].name, selected: s.positionIndex == i) { s.positionIndex = i } content: {
                 MiniScreen(palette: s.palette, sizeIndex: s.sizeIndex, positionIndex: i)
-            }
-        }
-    }
-
-    private var grains: some View {
-        ForEach(Settings.grains.indices, id: \.self) { i in
-            OptionTile(title: Settings.grains[i].name, selected: s.grainIndex == i) { s.grainIndex = i } content: {
-                DitherSample(palette: s.palette, cell: CGFloat(Settings.grains[i].cell))
             }
         }
     }
