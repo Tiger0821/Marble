@@ -181,7 +181,8 @@ final class LyricsController {
         guard want != (client.backup != nil) else { return }
         client.backup = want ? netEase : nil
         log("backup lyrics \(want ? "on" : "off")")
-        guard want, demo == nil, let track = model.state.track, let r = result, LRCLIBClient.wantsBackup(r) else { return }
+        guard want, demo == nil, let track = model.state.track, let r = result,
+              LRCLIBClient.wantsBackup(r, for: LyricsQuery(track)) else { return }
         load(track)
     }
 

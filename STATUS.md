@@ -16,7 +16,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
   fixed lyrics design and deleting photos. The app is now 1.7 (build 7), with Big Words (Calm, Wild and Flight) and Edge Light
   flowing and swelling on the beat; a v1.7 release can be made with `scripts/package.sh`.
-- `swift test`: 139 tests, all passing.
+- `swift test`: 144 tests, all passing.
 
 ## In progress
 
@@ -36,6 +36,15 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Word-by-word Chinese lyrics from NetEase**: NetEase has its own word-by-word lyrics (逐字, the
+  `yrc` field) for many songs, timed far more closely than the line-by-line ones listeners upload
+  (on one song the line timing was about 0.6 s early and uneven). Marble now asks for them and
+  turns them into enhanced LRC (`<mm:ss.xxx>` word tags), so every word has its own time and Big
+  Words builds each word as it's sung. For a song with a Chinese, Japanese or Korean title or
+  artist, NetEase is now asked even when LRCLIB has line-timed lyrics, and its word-by-word
+  lyrics win; line-timed NetEase lyrics never replace LRCLIB's. Answers cached before this are
+  asked again once (`LRCLIBClient.backupVersion` 2). Credit lines with longer labels
+  ("制作人/编曲 Producer : …") are dropped too. English songs are asked as before.
 - **Big Words Flight, and Wild bigger** (version 1.7; see the end of
   `BIG_WORDS_PLAN.md`). A third Motion, Flight: a camera flies forward
   through the words laid out along a winding path; the word being sung in focus, the next few
