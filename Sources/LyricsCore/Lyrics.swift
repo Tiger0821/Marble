@@ -132,6 +132,19 @@ public struct LyricTimeline: Equatable, Sendable {
         max(minLine, Double(weight(text)) / charsPerSecond)
     }
 
+    /// How long a line without word times is sung, with `room` seconds until the next line:
+    /// most of that time (singers fill their lines, a breath short of the next), but at least
+    /// `fastestSyllables` and at most `slowestSyllables` a second (a Chinese character is one
+    /// syllable, other words about one per three letters), and at least a second.
+    static func singing(_ text: String, room: TimeInterval) -> TimeInterval {
+        let n = max(1, LyricAligner.syllables(text))
+        let natural = min(n / slowestSyllables, max(n / fastestSyllables, 0.85 * room))
+        return max(0, min(room, max(minLine, natural)))
+    }
+
+    static let fastestSyllables = 8.0
+    static let slowestSyllables = 2.5
+
     static func weight(_ s: String) -> Int {
         s.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.count
     }
@@ -148,7 +161,7 @@ public struct LyricTimeline: Equatable, Sendable {
                              words: tw, exactWords: true)
         }
         let tokens = tokenize(line.text)
-        let sungEnd = min(end, start + estimate(line.text))
+        let sungEnd = start + singing(line.text, room: end - start)
         let total = tokens.reduce(0) { $0 + max(1, weight($1)) }
         var t = start
         var tw: [TimedWord] = []

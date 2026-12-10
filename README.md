@@ -48,8 +48,9 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   (作词, 作曲 …) and 【…】 notices are dropped. For Chinese, Japanese and Korean songs NetEase is
   asked even when LRCLIB has lyrics, and its word-by-word lyrics (each word timed) are used when
   it has them. **Line up by listening** (on by default) listens to
-  the player while lyrics show, measuring only how much singing there is, and moves the lyrics to
-  match: a check every second until 5 agree, then every 30 s for 5 more, then that song is done.
+  the player while lyrics show, measuring only how much singing there is, and fine-tunes the
+  lyrics to match (by up to 2 s): a check every second until 5 agree, then every 30 s for 5 more,
+  then that song is done.
   Your own −0.5 s / +0.5 s nudge wins.
 - **About**: version, photo, model, GPU, shortcuts and credits.
 

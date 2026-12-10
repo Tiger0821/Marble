@@ -82,25 +82,35 @@ final class SyncByListeningTests: XCTestCase {
     func testFindsHowLateTheSingingIs() throws {
         // Within a quarter second: only the first moments of each line are sure to be sung, so
         // offsets a little later fit about as well here (well inside the calibrator's 0.3 s).
-        for late in [0.0, 1.5, -2.25, 4.0, -9.0] {
+        for late in [0.0, 0.6, 1.5, -1.25, -1.9] {
             let est = try XCTUnwrap(LyricAligner.estimate(heard(late: late, from: 10, to: 100), timeline: timeline()), "late \(late)")
             XCTAssertEqual(est.offset, late, accuracy: 0.25, "late \(late)")
         }
     }
 
-    func testABigMoveNeedsAClearLead() {
-        // The same singing, judged from lyrics already 9 s off: still found (it's clear here).
-        XCTAssertNotNil(LyricAligner.estimate(heard(late: 9, from: 10, to: 100), timeline: timeline(), current: 0))
-        // Something far off and only faintly better than the rest isn't taken.
-        var noise = Noise(state: 5)
-        let tl = timeline()
-        let faint = stride(from: 10.0, to: 100, by: 0.05).map { p -> LyricAligner.Heard in
-            let sung = tl.lines.contains { !$0.isBreak && p - 9 >= $0.start && p - 9 < $0.start + 2 }
-            return LyricAligner.Heard(position: p, voice: (sung ? 0.3 : 0.25) + (noise.next() - 0.5) * 0.6)
+    func testNeverMovesFurtherThanItMay() {
+        // Lines every 5 s: listening moves at most 2 s. Singing 3 s or a whole line late is
+        // beyond that: it says nothing, or stays near the lyrics' own timing.
+        XCTAssertEqual(LyricAligner.maxMove(for: timeline()), 2)
+        for late in [3.0, -3.5, 5.0, 10.0] {
+            if let est = LyricAligner.estimate(heard(late: late, from: 10, to: 100), timeline: timeline()) {
+                XCTAssertLessThanOrEqual(abs(est.offset), 2, "late \(late)")
+                XCTAssertNotEqual(est.offset, late, accuracy: 0.5, "late \(late)")
+            }
         }
-        if let est = LyricAligner.estimate(faint, timeline: tl, current: 0) {
-            XCTAssertGreaterThanOrEqual(est.lead, 0.1)
+    }
+
+    func testTheLimitFollowsThePaceOfTheLines() {
+        func lines(every gap: Double) -> LyricTimeline {
+            let lrc = (0..<20).map { i -> String in
+                let t = 10 + Double(i) * gap
+                return String(format: "[%02d:%05.2f]Paper lanterns %d", Int(t) / 60, t.truncatingRemainder(dividingBy: 60), i)
+            }.joined(separator: "\n")
+            return LyricTimeline(LRCParser.parse(lrc), duration: 200)
         }
+        XCTAssertEqual(LyricAligner.maxMove(for: lines(every: 2.9)), 1.74, accuracy: 0.01)
+        XCTAssertEqual(LyricAligner.maxMove(for: lines(every: 6)), 2)
+        XCTAssertEqual(LyricAligner.maxMove(for: lines(every: 0.6)), 0.5)
     }
 
     func testSaysNothingBeforeFourLinesHaveStarted() {

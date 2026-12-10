@@ -559,6 +559,15 @@ final class LyricsController {
         if syncStore.state(for: track.key) == nil, offsets.offset(for: track.key) != 0 {
             syncStore.set(.manual, for: track.key)
         }
+        // Listening used to move lyrics further than it may now (once a whole line, in a fast
+        // song): undo such a move and listen again.
+        if let state = syncStore.state(for: track.key), state != .manual,
+           abs(offsets.offset(for: track.key)) > LyricAligner.limit {
+            offsets.setOffset(0, for: track.key)
+            model.offset = 0
+            syncStore.set(nil, for: track.key)
+            log("sync: undid an old move of more than \(LyricAligner.limit) s")
+        }
         calibrator = SyncCalibrator(phase: syncStore.phase(for: track.key), now: Monotonic.now())
     }
 
