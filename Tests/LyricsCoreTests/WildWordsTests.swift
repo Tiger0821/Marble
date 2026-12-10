@@ -13,7 +13,7 @@ final class WildWordsTests: XCTestCase {
         [00:13.00]<00:13.00>Tin <00:13.05>moon<00:14.00>
         """)
         let g = WildWords.groups(tl, 0)
-        // "I was so" come within 0.18 s of "I"; then "far", then "away".
+        // "I was so" come within 0.25 s of "I"; then "far", then "away".
         XCTAssertEqual(g.map(\.words), [0..<3, 3..<4, 4..<5])
         XCTAssertEqual(g.map(\.start), [10.0, 10.6, 11.3])
         XCTAssertEqual(WildWords.groups(tl, 1).map(\.words), [0..<2])

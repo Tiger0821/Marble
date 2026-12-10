@@ -11,7 +11,8 @@ import LyricsCore
 /// `--lyrics-at` the invented demo song's lyrics in their column at that song time (which also sets
 /// the swell). `--bounce` adds the beat's throw: `--beat`, or the demo song's pretend beat.
 /// `--big-words` hides the bust behind the background colour and draws Big Words instead of the
-/// column (the sung word in the cover's accent, swelling with the same beat).
+/// column (the sung word in the cover's accent, swelling with the same beat); `--wild` uses its
+/// Wild motion.
 enum EdgeLightSnapshot {
     static func overlay(file: String, column: NSRect, pointScale: Double, value: (String) -> String?, flag: (String) -> Bool) {
         guard let data = FileManager.default.contents(atPath: file),
@@ -82,7 +83,7 @@ enum EdgeLightSnapshot {
             let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: timeline, playing: true)
             let frame = BigWordsFrame.make(state: state, time: t, size: CGSize(width: W, height: H),
                                            look: BigWordsLook.resolve(palette: palette, cover: colors),
-                                           beat: beat(0), reduceMotion: false)
+                                           beat: beat(0), wild: flag("--wild"), reduceMotion: false)
             let image: CGImage? = MainActor.assumeIsolated {
                 let r = ImageRenderer(content: frame)
                 r.scale = 1
@@ -98,7 +99,11 @@ enum EdgeLightSnapshot {
                 "line \(s.line.index) \(s.line.words.filter { $0.appear > 0 }.count)/\(s.words.count) words"
                     + (s.line.leaving > 0 ? " leaving" : "")
             }
-            print("big words: \(shown.joined(separator: ", ")), dots \(String(format: "%.2f", frame.dots)), "
+            let slams = frame.slams.map { s in
+                "\"\(s.words.joined().trimmingCharacters(in: .whitespaces))\" age \(String(format: "%.2f", s.hit.age))"
+                    + (s.hit.gone.map { " gone \(String(format: "%.2f", $0))" } ?? "")
+            }
+            print("big words: \((shown + slams).joined(separator: ", ")), dots \(String(format: "%.2f", frame.dots)), "
                   + "beat \(String(format: "%.2f", frame.beat))")
         } else if let t = songTime, column.width > 0 {
             var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette)

@@ -55,8 +55,8 @@ curves, style names or branding from it.
   colour, instead of the dots.
 - **Wild**, a second Big Words motion next to **Calm** (Settings › Lyrics, under Where), which stays
   as it is. The user asked for big, exaggerated motion like their reference clip; this is our own:
-  - One word at a time, as big as the screen allows. Words sung less than 0.18 s apart land
-    together (at most 3), so fast lines don't strobe.
+  - One word at a time, as big as the screen allows. Words sung less than 0.25 s apart land
+    together (at most 3), so fast lines don't strobe (CJK lines land 2–3 characters at a time).
   - Each word slams in from close to the camera in 0.12 s, accelerating, blurred, with zoom trails
     and from a slight angle; it squashes on impact and springs back over about half a second.
   - Every word has its own small tilt and way in. The next word knocks the old one away: it flies

@@ -5,8 +5,9 @@ import Foundation
 /// Words sung less than `minGap` apart share a slam, so fast lines don't strobe. The title intro,
 /// the dots and the fade after a long gap are the same as Calm's (`BigWords`).
 public enum WildWords {
-    /// Words closer together than this land together.
-    public static let minGap = 0.18
+    /// Words closer together than this land together (CJK lines, a character per word, land
+    /// two or three characters at a time).
+    public static let minGap = 0.25
     /// At most this many words land together.
     public static let maxGroup = 3
     /// Seconds a word takes to fly in.
@@ -58,7 +59,7 @@ public enum WildWords {
         var out: [Group] = []
         var first = 0
         func close(_ end: Int) {
-            out.append(Group(line: i, words: first..<end, start: words[first].start, seed: i * 31 + out.count))
+            out.append(Group(line: i, words: first..<end, start: words[first].start, seed: i * 1009 + out.count))
             first = end
         }
         for j in 1..<words.count where words[j].start - words[first].start >= minGap || j - first >= maxGroup {

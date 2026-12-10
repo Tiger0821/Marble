@@ -200,6 +200,8 @@ final class LyricsController {
         if settings.style != model.state.style { model.state.style = settings.style }
         let look = BigWordsLook.resolve(cover: model.coverColors)
         if look != model.bigWordsLook { model.bigWordsLook = look }
+        let wild = settings.bigWordsMotion == .wild
+        if wild != model.bigWordsWild { model.bigWordsWild = wild }
         curtain?.layer?.backgroundColor = Self.background.cgColor
         layoutWallpaperHost()
     }

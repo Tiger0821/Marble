@@ -114,6 +114,8 @@ final class LyricsModel: ObservableObject {
     @Published var pausedLong = true
     /// Big Words' colours: the wallpaper's ink, and the cover's most vivid colour.
     @Published var bigWordsLook = BigWordsLook.resolve(cover: [])
+    /// Big Words moves Wild (one word at a time, slamming in) instead of Calm.
+    @Published var bigWordsWild = false
     /// Not published: how much the sung word swells on the beat at a monotonic time (Bounce
     /// included), read every Big Words frame; nil when there's no beat.
     var beat: ((TimeInterval) -> Double)?

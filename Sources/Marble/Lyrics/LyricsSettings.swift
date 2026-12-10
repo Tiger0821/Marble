@@ -25,6 +25,12 @@ enum LyricsDisplayMode: String, CaseIterable {
     }
 }
 
+/// How Big Words moves: Calm builds the line word by word; Wild slams one word at a time.
+enum BigWordsMotion: String, CaseIterable {
+    case calm, wild
+    var title: String { rawValue.capitalized }
+}
+
 enum LyricsAlignment: String, CaseIterable {
     case leading, center, trailing
     var title: String { rawValue.capitalized }
@@ -84,6 +90,11 @@ final class LyricsSettings {
     var bounce: Double {
         get { (value("bounce") as? Double) ?? 0.8 }
         set { store("bounce", min(1, max(0, newValue))) }
+    }
+    /// Big Words' motion (Calm unless picked).
+    var bigWordsMotion: BigWordsMotion {
+        get { (value("bigWordsMotion") as? String).flatMap(BigWordsMotion.init) ?? .calm }
+        set { store("bigWordsMotion", newValue.rawValue) }
     }
     /// Each new line sends a soft ripple through the bust. Off by default.
     var reactToLyrics: Bool {

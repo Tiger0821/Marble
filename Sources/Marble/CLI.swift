@@ -19,7 +19,7 @@ import simd
 ///          [--picture small|medium|large] [--position left|center|right]
 ///       (also prints where the lyrics column would go, top-left origin, in pixels)
 ///          [--edge-light [--cover <image> | --colors #hex,#hex] [--light-time 7]] [--lyrics-at 12.3]
-///          [--big-words] [--bounce 0.8 [--beat 1]]
+///          [--big-words [--wild]] [--bounce 0.8 [--beat 1]]
 ///       adds the edge light and/or the demo song's lyrics (Lyrics/EdgeLightSnapshot.swift);
 ///       --big-words shows them as Big Words, with the bust hidden
 ///   Marble --backdrop <out.png> [--photo <path>] [--size 3024x1964] [--scale 2] [--palette black]
