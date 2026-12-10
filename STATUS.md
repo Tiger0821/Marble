@@ -20,13 +20,6 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## In progress
 
-- **Big Words** (version 1.5, branch `claude/lyrics-screen-5f237b`, plan in `BIG_WORDS_PLAN.md`). A third Where tile in Settings › Lyrics: the current line, huge and centred on the
-  main screen, each word landing in place as it's sung, the sung word in the cover's most vivid
-  colour and swelling on the beat. While a song with lyrics plays, the bust fades away behind a
-  cover in the background colour and stops drawing; it comes back 1.5 s after the music stops.
-  The edge light stays behind the words. Checked with snapshots and a clip of the demo song; not
-  yet seen live in the app.
-
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
   a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.
@@ -37,6 +30,12 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Big Words** (version 1.5, plan in `BIG_WORDS_PLAN.md`). A third Where tile in Settings › Lyrics: the current line, huge and centred on the
+  main screen, each word landing in place as it's sung, the sung word in the cover's most vivid
+  colour and swelling on the beat. While a song with lyrics plays, the bust fades away behind a
+  cover in the background colour and stops drawing; it comes back 1.5 s after the music stops.
+  The edge light stays behind the words. Checked with snapshots and a clip of the demo song; not
+  yet seen live in the app.
 - **Edge Light flows like water, with a gentler beat** (version 1.4). The user found 1.3's punch too flashy. Now each beat swells the
   light softly (rises in 0.12 s, eases down, about 18% bigger at 80%, barely brighter), rolling up
   from the bottom of the screen to the top in 0.2 s. The patches travel round the edges in a slow
