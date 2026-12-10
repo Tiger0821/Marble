@@ -46,3 +46,22 @@ curves, style names or branding from it.
    the Where tile and its preview in Settings, beats and cover colours in this mode, and
    `--big-words` for `--snapshot`.
 3. Pictures and a clip of the demo song, then `STATUS.md`.
+
+## After 1.5: pauses, the title, and Wild
+
+- After 5 s of pause the lyrics fade away in every mode; in Big Words the bust comes back with them
+  (before, it came back after 1.5 s under words that stayed). They return when the music plays.
+- Before the first sung line, Big Words shows the song's title, with the artist in the accent
+  colour, instead of the dots.
+- **Wild**, a second Big Words motion next to **Calm** (Settings › Lyrics, under Where), which stays
+  as it is. The user asked for big, exaggerated motion like their reference clip; this is our own:
+  - One word at a time, as big as the screen allows. Words sung less than 0.18 s apart land
+    together (at most 3), so fast lines don't strobe.
+  - Each word slams in from close to the camera in 0.12 s, accelerating, blurred, with zoom trails
+    and from a slight angle; it squashes on impact and springs back over about half a second.
+  - Every word has its own small tilt and way in. The next word knocks the old one away: it flies
+    off, growing and blurring, in the direction the new one pushes it.
+  - Colours take turns through the cover's colours, each made readable on the background.
+  - The word kicks and shakes on the beat (Bounce sets how hard).
+  - Reduce Motion uses Calm. The intro title, the dots, the long-gap fade and the pause fade are
+    shared.

@@ -176,14 +176,26 @@ extension CoverColors {
     /// dark background) or darkened (on a light one) until it reads. Nil for a grey cover.
     public static func accent(_ colors: [RGB], darkBackground: Bool) -> RGB? {
         guard let best = colors.max(by: { $0.hsv.s * $0.hsv.v < $1.hsv.s * $1.hsv.v }), best.hsv.s >= 0.2 else { return nil }
-        var c = best
+        return readable(best, darkBackground: darkBackground)
+    }
+
+    /// Every colourful colour of the cover, each made readable, most vivid first; [] for a grey one.
+    public static func accents(_ colors: [RGB], darkBackground: Bool) -> [RGB] {
+        colors.filter { $0.hsv.s >= 0.2 }
+            .sorted { $0.hsv.s * $0.hsv.v > $1.hsv.s * $1.hsv.v }
+            .map { readable($0, darkBackground: darkBackground) }
+    }
+
+    /// Lightens a colour (on a dark background) or darkens it (on a light one) until it reads.
+    public static func readable(_ c: RGB, darkBackground: Bool) -> RGB {
+        var out = c
         for k in stride(from: 0.0, through: 1.0, by: 0.05) {
-            c = darkBackground
-                ? RGB(best.r + (1 - best.r) * k, best.g + (1 - best.g) * k, best.b + (1 - best.b) * k)
-                : RGB(best.r * (1 - k), best.g * (1 - k), best.b * (1 - k))
-            if darkBackground ? c.luma >= 0.5 : c.luma <= 0.35 { break }
+            out = darkBackground
+                ? RGB(c.r + (1 - c.r) * k, c.g + (1 - c.g) * k, c.b + (1 - c.b) * k)
+                : RGB(c.r * (1 - k), c.g * (1 - k), c.b * (1 - k))
+            if darkBackground ? out.luma >= 0.5 : out.luma <= 0.35 { break }
         }
-        return c
+        return out
     }
 }
 
