@@ -25,9 +25,10 @@ enum LyricsDisplayMode: String, CaseIterable {
     }
 }
 
-/// How Big Words moves: Calm builds the line word by word; Wild slams one word at a time.
+/// How Big Words moves: Calm builds the line word by word; Wild slams one word at a time;
+/// Flight flies the camera forward through the words.
 enum BigWordsMotion: String, CaseIterable {
-    case calm, wild
+    case calm, wild, flight
     var title: String { rawValue.capitalized }
 }
 

@@ -66,7 +66,7 @@ final class FlightWordsTests: XCTestCase {
         for (a, b) in zip(s.items.map(\.ahead), [3.6, 2.6, 1.6, 0]) { XCTAssertEqual(a, b, accuracy: 1e-9) }
         XCTAssertEqual(s.items.last?.opacity, 1)
         // The furthest is fading into the distance.
-        XCTAssertEqual(s.items[0].opacity, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(s.items[0].opacity, 0.2, accuracy: 1e-9)
         // Everything fades in as the song starts.
         XCTAssertEqual(FlightWords.scene(timeline(song), at: 0.3).items.last?.opacity ?? 0, 0.5, accuracy: 1e-9)
     }
@@ -131,7 +131,7 @@ final class FlightWordsTests: XCTestCase {
 
     func testDepth() {
         XCTAssertEqual(FlightWords.scale(ahead: 0), 1)
-        XCTAssertEqual(FlightWords.scale(ahead: 1), 1 / 2.4, accuracy: 1e-9)
+        XCTAssertEqual(FlightWords.scale(ahead: 1), 1 / (1 + FlightWords.perspective), accuracy: 1e-9)
         XCTAssertGreaterThan(FlightWords.scale(ahead: -0.3), 1)
         XCTAssertEqual(FlightWords.drop(ahead: 0), 0)
         XCTAssertLessThan(FlightWords.drop(ahead: 1), 0)

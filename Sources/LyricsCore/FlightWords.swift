@@ -40,9 +40,9 @@ public enum FlightWords {
     /// as it's sung and settles just after.
     public static let lead = 0.55
     /// How far the path winds sideways, as a share of the screen width.
-    public static let wind = 0.1
+    public static let wind = 0.16
     /// Stops this far ahead start fading; from `far` on they're hidden.
-    public static let farFade = 3.0, far = 4.0
+    public static let farFade = 2.8, far = 3.8
     /// A stop passed by this much has gone.
     public static let passed = 0.5
     /// Stops kept ahead of the camera.
@@ -162,16 +162,21 @@ public enum FlightWords {
     // MARK: Depth
 
     /// How quickly things shrink with distance.
-    public static let perspective = 1.4
+    public static let perspective = 0.9
     /// The point the path recedes to, above the focus point, as a share of the screen height.
-    public static let horizon = 0.26
+    public static let horizon = 0.36
+    /// How steeply the path climbs as it recedes (so the stops ahead stack up, not on each other).
+    public static let climb = 0.12
 
     /// The size of a stop `ahead` stops in front of the camera, relative to the one in focus.
     public static func scale(ahead d: Double) -> Double { 1 / max(0.1, 1 + perspective * d) }
 
     /// How far below the focus point a stop sits, as a share of the screen height: negative
     /// (above, towards the horizon) ahead, positive (dropping away) once passed.
-    public static func drop(ahead d: Double) -> Double { horizon * (scale(ahead: d) - 1) }
+    public static func drop(ahead d: Double) -> Double {
+        let s = scale(ahead: d)
+        return horizon * (s - 1) - climb * d * s
+    }
 
     /// 0…1: how far the distance has faded a stop `ahead` stops in front.
     public static func haze(ahead d: Double) -> Double { 1 - exp(-0.6 * max(0, d)) }
