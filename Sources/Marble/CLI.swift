@@ -7,7 +7,7 @@ import simd
 /// Command-line tools for checking the output without touching the desktop.
 ///
 ///   Marble --dump-relief <photo> <out-dir>
-///       Writes the intermediate planes (luminance, depth, mask, normals, shaded depth).
+///       Writes the intermediate planes (luminance, colour, depth, mask, normals, shaded depth).
 ///
 ///   Marble --snapshot <out.png> [--photo <path>] [--size 1512x982] [--scale 1]
 ///          [--palette black|white|graphite|silver] [--time 4] [--mouse 0.7,0.3] [--swipe] [--click]
@@ -69,6 +69,9 @@ enum CLI {
         ImageOps.writeGrayPNG(r.lum, w, h, to: dir.appendingPathComponent("lum.png"))
         ImageOps.writeGrayPNG(r.depth, w, h, to: dir.appendingPathComponent("depth.png"), normalize: true)
         ImageOps.writeGrayPNG(r.mask, w, h, to: dir.appendingPathComponent("mask.png"))
+        if let rgba = ReliefBuilder.colorPlane(r) {
+            ImageOps.writePNG(bytes: rgba, w, h, channels: 4, to: dir.appendingPathComponent("color.png"))
+        }
         var nb = [UInt8](repeating: 255, count: w * h * 4)
         var shaded = [Float](repeating: 0, count: w * h)
         for i in 0..<(w * h) {

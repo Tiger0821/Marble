@@ -20,6 +20,8 @@ struct Relief {
     var faceHeight: Float = 0      // detected face height as a fraction of the relief height (0 = none)
     var notes: [String] = []       // diagnostics for --dump-relief
     var bustModel: URL? = nil      // a real 3D mesh fitted to this photo (`<photo>.bust`), if any
+    var source: URL? = nil         // the photo this was built from
+    var crop: CGRect? = nil        // the part of the (≤2048 px) photo it covers, top-left origin
 }
 
 /// Facial landmarks in output pixels (top-left origin).
@@ -163,6 +165,8 @@ enum ReliefBuilder {
         var relief = assemble(lum: lum0, mask: mask, w: outW, h: outH, face: face,
                               disparity: disparity, shadeFromDepth: false)
         relief.notes = notes + relief.notes
+        relief.source = url
+        relief.crop = crop
         relief.bustModel = BustModel.url(forPhoto: url)
         if let m = relief.bustModel { relief.notes.append("3D model \(m.lastPathComponent)") }
         return relief
@@ -360,6 +364,24 @@ enum ReliefBuilder {
         var c = 0
         for v in m where v > 0.5 { c += 1 }
         return Float(c) / Float(m.count)
+    }
+
+    /// The photo in colour, cropped and scaled exactly like the relief's planes (for offline tools
+    /// such as tools/3d, so their output lines up pixel for pixel with `lum.png`).
+    static func colorPlane(_ r: Relief) -> [UInt8]? {
+        guard let url = r.source, let crop = r.crop,
+              let sub = (try? loadImage(url, maxPixel: 2048))?.cropping(to: crop) else { return nil }
+        let w = r.width, h = r.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let ok = px.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .high
+            ctx.draw(sub, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        return ok ? px : nil
     }
 
     static func loadImage(_ url: URL, maxPixel: Int) throws -> CGImage {
