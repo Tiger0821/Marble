@@ -118,7 +118,7 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
         bursts.removeAll { now - $0.start >= Self.burstLife }
 
         guard let assets = engine.assets, let sceneTex, let depthTex else {
-            clear(cb, target: target, color: pal.bg)
+            clear(cb, target: target, color: pal.bg, alpha: engine.assets == nil ? 0 : 1)
             return
         }
 
@@ -266,11 +266,11 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
         fieldNeedsClear = true
     }
 
-    private func clear(_ cb: MTLCommandBuffer, target: MTLTexture, color: SIMD3<Float>) {
+    private func clear(_ cb: MTLCommandBuffer, target: MTLTexture, color: SIMD3<Float>, alpha: Double = 1) {
         let p = MTLRenderPassDescriptor()
         p.colorAttachments[0].texture = target
         p.colorAttachments[0].loadAction = .clear
-        p.colorAttachments[0].clearColor = MTLClearColorMake(Double(color.x), Double(color.y), Double(color.z), 1)
+        p.colorAttachments[0].clearColor = MTLClearColorMake(Double(color.x) * alpha, Double(color.y) * alpha, Double(color.z) * alpha, alpha)
         p.colorAttachments[0].storeAction = .store
         cb.makeRenderCommandEncoder(descriptor: p)?.endEncoding()
     }

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Metal
 import QuartzCore
@@ -11,6 +12,11 @@ import simd
 ///   Marble --snapshot <out.png> [--photo <path>] [--size 1512x982] [--scale 1]
 ///          [--palette black|white|graphite|silver] [--time 4] [--mouse 0.7,0.3] [--swipe] [--click]
 ///          [--clicks 10] [--frames 3]
+///   Marble --backdrop <out.png> [--photo <path>] [--size 3024x1964] [--scale 2] [--palette black]
+///       Renders the static backup still (head at rest), as bundled in the app.
+///   Marble --apply-backdrop | --restore-backdrop
+///       Renders stills for every screen and sets them as the desktop picture / puts the
+///       user's own wallpaper back (tests the backup without opening wallpaper windows).
 ///       Simulates a few seconds of the wallpaper offscreen and saves the last frame.
 ///       --clicks fires that many clicks at 10/s ending just before the last frame;
 ///       --frames saves the last N consecutive frames as <out>-1.png … (to measure flicker).
@@ -23,6 +29,14 @@ enum CLI {
         }
         if let i = args.firstIndex(of: "--dump-relief"), i + 2 < args.count {
             dumpRelief(photo: args[i + 1], outDir: args[i + 2])
+            return true
+        }
+        if let out = value("--backdrop") {
+            backdrop(out: out, value: value)
+            return true
+        }
+        if args.contains("--apply-backdrop") || args.contains("--restore-backdrop") {
+            applyBackdrop(restore: args.contains("--restore-backdrop"), photo: value("--photo"))
             return true
         }
         if let out = value("--snapshot") {
@@ -128,6 +142,50 @@ enum CLI {
         }
         last?.waitUntilCompleted()
         save(tex, W, H, to: out)
+    }
+
+    private static func backdrop(out: String, value: (String) -> String?) {
+        Settings.shared.volatile = true
+        if let p = value("--palette") { Settings.shared.selectPalette(named: p) }
+        let dims = (value("--size") ?? "3024x1964").split(separator: "x").compactMap { Int($0) }
+        let W = dims.count == 2 ? dims[0] : 3024, H = dims.count == 2 ? dims[1] : 1964
+        let engine: Engine
+        do { engine = try Engine() } catch { print("error: \(error)"); exit(1) }
+        engine.setRelief(relief(for: value("--photo")))
+        guard let img = StaticBackdrop.renderStill(engine: engine, width: W, height: H,
+                                                   pointScale: Float(value("--scale") ?? "2") ?? 2) else { exit(1) }
+        ImageOps.writePNG(bytes: img.bytes, img.w, img.h, channels: 4, to: URL(fileURLWithPath: out))
+        print("wrote \(out)")
+    }
+
+    private static func applyBackdrop(restore: Bool, photo: String?) {
+        _ = NSApplication.shared
+        let b = StaticBackdrop.shared
+        if restore {
+            b.restoreOriginals()
+            print("restored the original wallpaper where the backup was showing")
+            return
+        }
+        let engine: Engine
+        do { engine = try Engine() } catch { print("error: \(error)"); b.applyFallback(); exit(1) }
+        let ref = Settings.shared.photoRef.flatMap(PhotoLibrary.resolve)?.path
+        engine.setRelief(relief(for: photo ?? ref))
+        b.start(engine: engine)
+        b.scheduleRefresh(after: 0)
+        // Let the render finish and the desktop pictures update, then report.
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+            let ws = NSWorkspace.shared
+            let done = NSScreen.screens.allSatisfy {
+                guard let p = ws.desktopImageURL(for: $0)?.path else { return false }
+                return p.hasPrefix(b.directory.path) && !p.contains("bundled_")   // the screen's own still
+            }
+            if done { break }
+        }
+        for screen in NSScreen.screens {
+            print("\(screen.localizedName): \(NSWorkspace.shared.desktopImageURL(for: screen)?.path ?? "none")")
+        }
     }
 
     private static func save(_ tex: MTLTexture, _ W: Int, _ H: Int, to out: String) {

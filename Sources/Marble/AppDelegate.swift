@@ -16,10 +16,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             engine = try Engine()
         } catch {
-            alert("Marble can't start", error.localizedDescription)
+            // No GPU path: leave the static still on every screen instead of a blank desktop.
+            NSLog("Marble can't render (\(error.localizedDescription)); showing the static backup wallpaper.")
+            StaticBackdrop.shared.applyFallback()
             NSApp.terminate(nil)
             return
         }
+        StaticBackdrop.shared.start(engine: engine)
         controller = WallpaperController(engine: engine)
         controller.start()
         setupStatusItem()
@@ -140,6 +143,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Launch at Login", checked: SMAppService.mainApp.status == .enabled) { [weak self] in
             self?.toggleLaunchAtLogin()
         })
+        let backup = item("Static Backup Wallpaper", checked: s.backdropEnabled) { s.backdropEnabled.toggle() }
+        backup.toolTip = "Keeps a still of Tim as your Mac's wallpaper on every screen, so he's still there if Marble quits or can't run. Turn off to get your own wallpaper back."
+        menu.addItem(backup)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Marble", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }

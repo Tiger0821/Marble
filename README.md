@@ -33,6 +33,16 @@ Frame Rate, Pause, Launch at Login, Quit.
    free tools (Hunyuan3D-2mini on the Mac GPU, then Blender cleanup, then a silhouette fit; see
    `tools/3d/README.md`). Delete it to go back to the 2.5D relief.
 
+## Static backup wallpaper (`StaticBackdrop.swift`)
+
+Marble renders a still of the wallpaper (head at rest, exact pixel size of each screen) and sets
+it as the real macOS desktop picture on every screen. Marble's window covers it while running, so
+if Marble quits, crashes, is still loading, or can't get a GPU, Tim is still on screen. Stills are
+re-rendered when the photo, colour, size, position or grain changes, and re-applied on every Space
+you visit. The app also bundles a still (`Backdrop.png`) for the very first run. Your own
+wallpaper is remembered; turning off **Static Backup Wallpaper** in the menu puts it back. Stills
+live in `~/Library/Application Support/Marble/Backdrop/`.
+
 ## Rendering (`Shaders.swift`, three passes per frame)
 
 1. **Scene**: the depth map displaces a 360-row grid mesh, rotated toward the cursor (head fully,
@@ -50,6 +60,7 @@ and drops to half frame rate when idle.
 
 ```bash
 .build/release/Marble --dump-relief Photos/tim-wired.png /tmp/relief    # depth/mask/normal PNGs
+.build/release/Marble --backdrop /tmp/still.png --photo Photos/tim-wired.png   # the backup still
 .build/release/Marble --snapshot /tmp/frame.png --mouse 0.9,0.2 --swipe --click --palette white
 .build/release/Marble --snapshot /tmp/f.png --clicks 12 --frames 8   # consecutive frames, for flicker
 ```

@@ -23,6 +23,10 @@ cp "$BIN" "$APP/Contents/MacOS/Marble"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 [ -d "$MODEL" ] && cp -R "$MODEL" "$APP/Contents/Resources/"
 [ -d Photos ] && cp -R Photos "$APP/Contents/Resources/Photos"
+# The static backup wallpaper bundled with the app (used until Marble renders stills for the
+# actual screens, or if it can't render at all).
+"$BIN" --backdrop "$APP/Contents/Resources/Backdrop.png" --photo Photos/tim-wired.png >/dev/null 2>&1 \
+    || echo "warning: couldn't render the bundled backup wallpaper" >&2
 
 xattr -cr "$APP"
 codesign --force --deep --sign - "$APP"

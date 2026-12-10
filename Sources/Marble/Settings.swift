@@ -79,6 +79,12 @@ final class Settings {
         get { (value("paused") as? Bool) ?? false }
         set { store("paused", newValue) }
     }
+    /// Keep a still of the wallpaper as the macOS desktop picture, so Tim stays on screen if
+    /// Marble quits, crashes or can't render (see StaticBackdrop).
+    var backdropEnabled: Bool {
+        get { (value("backdrop") as? Bool) ?? true }
+        set { store("backdrop", newValue) }
+    }
     /// "bundle:<file name>" for a bundled photo, otherwise an absolute path.
     var photoRef: String? {
         get { value("photoRef") as? String }

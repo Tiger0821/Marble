@@ -61,9 +61,11 @@ final class WallpaperController: NSObject {
             win.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) - 1)
             win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
             win.ignoresMouseEvents = true
-            win.isOpaque = true
+            // See-through until the bust is ready, so the static backup shows instead of black.
+            let ready = engine.assets != nil
+            win.isOpaque = ready
             win.hasShadow = false
-            win.backgroundColor = .black
+            win.backgroundColor = ready ? .black : .clear
             win.isReleasedWhenClosed = false
             win.animationBehavior = .none
 
@@ -74,7 +76,7 @@ final class WallpaperController: NSObject {
             view.preferredFramesPerSecond = Settings.shared.frameRate
             if let layer = view.layer as? CAMetalLayer {
                 layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-                layer.isOpaque = true
+                layer.isOpaque = ready
             }
             let renderer = WallpaperRenderer(engine: engine)
             view.delegate = renderer
@@ -106,7 +108,14 @@ final class WallpaperController: NSObject {
     @objc private func sleep() { screensAsleep = true; updatePaused() }
     @objc private func wake() { screensAsleep = false; updatePaused() }
     @objc private func reliefChanged() {
-        for e in entries { e.renderer.restartReveal() }
+        for e in entries {
+            e.renderer.restartReveal()
+            if !e.window.isOpaque {
+                e.window.isOpaque = true
+                e.window.backgroundColor = .black
+                (e.view.layer as? CAMetalLayer)?.isOpaque = true
+            }
+        }
         updatePaused()
     }
 
