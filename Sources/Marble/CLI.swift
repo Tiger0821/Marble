@@ -16,6 +16,8 @@ import simd
 ///   Marble --snapshot <out.png> [--photo <path>] [--size 1512x982] [--scale 1]
 ///          [--palette black|white|graphite|silver] [--time 4] [--mouse 0.7,0.3] [--swipe] [--click]
 ///          [--clicks 10] [--frames 3] [--morph-to <photo> --at 1] [--strip 0.25]
+///          [--picture small|medium|large] [--position left|center|right]
+///       (also prints where the lyrics column would go, top-left origin, in pixels)
 ///   Marble --backdrop <out.png> [--photo <path>] [--size 3024x1964] [--scale 2] [--palette black]
 ///       Renders the static backup still (head at rest), as bundled in the app.
 ///   Marble --apply-backdrop | --restore-backdrop
@@ -113,6 +115,12 @@ enum CLI {
     private static func snapshot(out: String, value: (String) -> String?, flag: (String) -> Bool) {
         Settings.shared.volatile = true
         if let p = value("--palette") { Settings.shared.selectPalette(named: p) }
+        if let v = value("--picture"), let i = Settings.sizes.firstIndex(where: { $0.name.lowercased() == v.lowercased() }) {
+            Settings.shared.sizeIndex = i
+        }
+        if let v = value("--position"), let i = Settings.positions.firstIndex(where: { $0.name.lowercased() == v.lowercased() }) {
+            Settings.shared.positionIndex = i
+        }
         let dims = (value("--size") ?? "1512x982").split(separator: "x").compactMap { Int($0) }
         let W = dims.count == 2 ? dims[0] : 1512, H = dims.count == 2 ? dims[1] : 982
         let scale = Float(value("--scale") ?? "1") ?? 1
@@ -179,6 +187,10 @@ enum CLI {
         }
         last?.waitUntilCompleted()
         save(tex, W, H, to: out)
+        let b = NSRect(x: 0, y: 0, width: W, height: H)
+        let col = LyricsController.wallpaperFrame(in: b, fontSize: LyricsAppearance().fontSize * Double(scale),
+                                                  outline: engine.assets?.outline)
+        print("lyrics column: \(Int(col.minX)) \(Int(b.height - col.maxY)) \(Int(col.width)) \(Int(col.height))")
     }
 
     private static func backdrop(out: String, value: (String) -> String?) {

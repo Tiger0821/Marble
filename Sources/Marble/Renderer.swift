@@ -295,17 +295,7 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
 
     /// Bust image rectangle on the target: x, y (top-left, px) and height (px).
     private func bustRect(size: SIMD2<Float>, assets: ReliefAssets) -> SIMD3<Float> {
-        let s = Settings.shared
-        let preset = Settings.sizes[s.sizeIndex]
-        var h = assets.faceHeight > 0.05 ? size.y * preset.face / assets.faceHeight : size.y * preset.bust
-        h = min(h, size.y * 1.05)
-        if h * assets.aspect > size.x * 0.98 { h = size.x * 0.98 / assets.aspect }
-        let w = h * assets.aspect
-        // Put the head (not the photo's centre) on the chosen column.
-        var x = Settings.positions[s.positionIndex].x * size.x - assets.headUV.x * w
-        x = min(max(x, -w * 0.25), size.x - w * 0.75)
-        let y = size.y - h + size.y * 0.02
-        return SIMD3(x, y, h)
+        PictureLayout.rect(size: size, aspect: assets.aspect, faceHeight: assets.faceHeight, headUV: assets.headUV)
     }
 
     private func ensureTargets(_ W: Int, _ H: Int) {

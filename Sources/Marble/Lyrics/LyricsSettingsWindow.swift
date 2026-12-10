@@ -87,7 +87,7 @@ struct LyricsSettingsView: View {
         switch s.mode {
         case .wallpaper:
             let screen = NSScreen.screens.first?.frame ?? NSRect(x: 0, y: 0, width: 1512, height: 982)
-            return LyricsController.wallpaperFrame(in: screen, fontSize: font).width
+            return LyricsController.wallpaperColumnWidth ?? LyricsController.wallpaperFrame(in: screen, fontSize: font).width
         case .floating:
             return (s.floatingFrame ?? LyricsController.defaultFloatingFrame(fontSize: font)).width
         }

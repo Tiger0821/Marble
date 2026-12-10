@@ -45,6 +45,8 @@ final class LyricsController {
             self?.updateAppearance()
             self?.layoutWallpaperHost()
         }
+        // A new picture has a new outline to keep clear of.
+        nc.addObserver(forName: .marbleReliefChanged, object: nil, queue: .main) { [weak self] _ in self?.layoutWallpaperHost() }
         nc.addObserver(forName: .marbleLyricsEndEditing, object: nil, queue: .main) { [weak self] n in
             self?.setEditing(false, keep: (n.userInfo?["keep"] as? Bool) ?? true)
         }
@@ -150,7 +152,7 @@ final class LyricsController {
         let a = LyricsAppearance.resolve(palette: Settings.shared.palette)
         if a != model.state.appearance { model.state.appearance = a }
         if settings.style != model.state.style { model.state.style = settings.style }
-        if let h = wallpaperHost, let c = h.superview { h.frame = Self.wallpaperFrame(in: c.bounds, fontSize: a.fontSize) }
+        layoutWallpaperHost()
     }
 
     private func updateVisibility() {
@@ -185,21 +187,59 @@ final class LyricsController {
 
     private func layoutWallpaperHost() {
         guard let host = wallpaperHost, let c = host.superview else { return }
-        host.frame = Self.wallpaperFrame(in: c.bounds, fontSize: model.state.appearance.fontSize)
+        let f = Self.wallpaperFrame(in: c.bounds, fontSize: model.state.appearance.fontSize,
+                                    outline: wallpaper.engine.assets?.outline)
+        Self.wallpaperColumnWidth = f.width
+        if f != host.frame { host.frame = f; log("lyrics column: \(f)") }
     }
 
+    /// The column's width on the wallpaper right now (it depends on the picture), for previews.
+    private(set) static var wallpaperColumnWidth: CGFloat?
+
     /// The column opposite the bust: right of a bust on the left, left of one on the right,
-    /// and the right margin for a centred bust. Vertically centred.
-    static func wallpaperFrame(in b: NSRect, fontSize: Double, bustPosition: Int = Settings.shared.positionIndex) -> NSRect {
+    /// and the right margin for a centred bust, vertically centred.
+    ///
+    /// With the picture's `outline`, the column keeps clear of the subject: it starts past the
+    /// subject's edge, widens into the screen margin if that leaves it narrow, and if it's still
+    /// too narrow tries the other side, then a little higher or lower, where the subject is slimmer
+    /// (a head is narrower than shoulders). If nothing is wide enough, the widest place wins.
+    static func wallpaperFrame(in b: NSRect, fontSize: Double, bustPosition: Int = Settings.shared.positionIndex,
+                               outline: PictureOutline? = nil) -> NSRect {
         let w = b.width, h = b.height
-        let x: CGFloat, width: CGFloat
-        switch bustPosition {
-        case 0: x = w * 0.53; width = w * 0.41
-        case 2: x = w * 0.06; width = w * 0.41
-        default: x = w * 0.71; width = w * 0.26
-        }
+        // The usual column on the right side and on the left (a mirror image), in screen widths.
+        let right: (CGFloat, CGFloat) = bustPosition == 1 ? (0.71, 0.97) : (0.53, 0.94)
+        let left: (CGFloat, CGFloat) = (1 - right.1, 1 - right.0)
+        let sides = bustPosition == 2 ? [false, true] : [true, false]  // true = right side; the usual one first
         let height = min(h * 0.6, max(h * 0.32, CGFloat(fontSize) * 7))
-        return NSRect(x: b.minX + x, y: b.minY + (h - height) / 2, width: width, height: height).integral
+        func frame(_ x0: CGFloat, _ x1: CGFloat, top: CGFloat) -> NSRect {
+            NSRect(x: b.minX + x0, y: b.minY + h - top - height, width: max(0, x1 - x0), height: height).integral
+        }
+        let usual = sides[0] ? right : left
+        guard let outline, w > 0, h > 0 else { return frame(w * usual.0, w * usual.1, top: (h - height) / 2) }
+
+        let gap = max(w * 0.03, CGFloat(fontSize) * 0.8)
+        let margin = w * 0.03
+        let enough = min(w * (usual.1 - usual.0), max(w * 0.22, CGFloat(fontSize) * 7))
+        var best: (width: CGFloat, rect: NSRect)?
+        for centre: CGFloat in [0.5, 0.42, 0.58, 0.34, 0.66] {
+            let top = min(max(h * centre - height / 2, h * 0.04), h * 0.96 - height)
+            let span = outline.span(size: SIMD2(Float(w), Float(h)), y0: Float(top), y1: Float(top + height),
+                                    positionIndex: bustPosition).map { (CGFloat($0.0) - gap, CGFloat($0.1) + gap) }
+            for onRight in sides {
+                let (s0, s1) = onRight ? right : left
+                var x0 = w * s0, x1 = w * s1
+                if let (lo, hi) = span, lo < x1, hi > x0 {
+                    if onRight { x0 = max(x0, hi) } else { x1 = min(x1, lo) }
+                    if x1 - x0 < enough {
+                        if onRight { x1 = max(x1, w - margin) } else { x0 = min(x0, margin) }
+                    }
+                }
+                let width = x1 - x0
+                if width >= enough { return frame(x0, x1, top: top) }
+                if width > (best?.width ?? 0) { best = (width, frame(x0, x1, top: top)) }
+            }
+        }
+        return best?.rect ?? frame(w * usual.0, w * usual.1, top: (h - height) / 2)
     }
 
     // MARK: Floating panel

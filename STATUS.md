@@ -29,11 +29,18 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Lyrics keep clear of the picture** (`PictureLayout.swift`): each picture gets a coarse outline
+  of its subject; the lyrics column starts past the subject's edge, widens into the screen margin,
+  and if it's still narrow tries the other side, then a little higher or lower. Only a picture that
+  covers the whole screen width (a wide one at Large, Center) still sits under the lyrics.
+  `Marble --snapshot … --picture large --position left` prints where the column goes.
+- **Size always gives three sizes**: when Large wouldn't fit (a close-up face, a wide picture),
+  Small, Medium and Large shrink together instead of all stopping at the same limit.
 - **SHARP for every photo, by itself** (`SharpAuto.swift`): on a Mac with SHARP set up
   (tools/3d/README.md), Marble makes each photo's local SHARP version in the background, one at a
   time, the wallpaper's photo first. Settings › Wallpaper › Face is always shown: greyed out with
-  "Making the SHARP version…", "No SHARP version yet" or "SHARP isn't set up on this Mac" when the
-  photo has none. Released copies never run it.
+  a short reason ("Making…", "Queued", "Not made yet", "SHARP isn't set up") when the photo has
+  none; the full reason is the tooltip. Released copies never run it.
 - **Restore Original Wallpaper** (Settings > Wallpaper): one click hides Marble and puts back the
   desktop picture you had before it (or macOS's default if that file is gone). macOS only changes
   the current Space, so the others switch back as you visit them while Marble is in the menu bar.
@@ -110,7 +117,7 @@ signature (then macOS may ask for Automation permission again after each build).
 
 | Path | What |
 |---|---|
-| `Sources/Marble/` | The app: `AppDelegate`, `Engine`, `Renderer`, `Shaders`, `ReliefBuilder` (photo → relief), `BustModel` (the `.bust` mesh), `SettingsWindow`, `StaticBackdrop`, `PhotoLibrary` |
+| `Sources/Marble/` | The app: `AppDelegate`, `Engine`, `Renderer`, `Shaders`, `ReliefBuilder` (photo → relief), `PictureLayout` (where the picture and lyrics go), `BustModel` (the `.bust` mesh), `SettingsWindow`, `StaticBackdrop`, `PhotoLibrary` |
 | `Sources/Marble/Lyrics/` | Lyrics: now playing, controller, styles, floating panel, settings |
 | `Sources/LyricsCore/` | LRC parser, timeline and LRCLIB client (covered by `Tests/LyricsCoreTests`) |
 | `Photos/` | Built-in photos, and `tim-wired.bust` (the 3D model) |
