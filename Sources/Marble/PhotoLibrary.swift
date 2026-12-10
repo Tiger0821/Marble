@@ -10,6 +10,9 @@ enum PhotoLibrary {
         return base.appendingPathComponent("Marble", isDirectory: true)
     }
 
+    /// Generate's pictures: on the wallpaper, but not among the photos (see AppDelegate.generatePhoto).
+    static var generatedDir: URL { supportDir.appendingPathComponent("Generated", isDirectory: true) }
+
     /// Bundled photos (app Resources/Photos, or ./Photos during development), sorted by name.
     static func bundled() -> [URL] {
         var dirs: [URL] = []

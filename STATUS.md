@@ -44,7 +44,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - **A new picture every minute** (Settings › Wallpaper): the Generate picture of the current minute,
   hashed as UTC `yyyy-MM-ddTHH:mmZ` (`TimeArt.swift`); the next one is made ~10 s early.
 - **Grain option removed**: dithering is always Medium.
-- **Generate a photo** (Settings › Wallpaper › Photo › Generate…): type anything. Its SHA-256 sets a
+- **Generate a photo** (Settings › Wallpaper › Photo › Generate…, **Apply** puts it on the wallpaper
+  without adding it to the photos; it's kept in `Application Support/Marble/Generated`, only the one
+  on the wallpaper and the newest): type anything. Its SHA-256 sets a
   strange attractor and walks the drunken bishop (OpenSSH's randomart, 17×9 board, 2 bits per move);
   as the attractor is drawn its a and b follow the bishop (`HashArt.swift`). Depth is the bishop's
   step (S back, E front), saved beside the picture as `<photo>.depth`, so the layers separate when

@@ -21,7 +21,7 @@ protocol PhotoActions: AnyObject {
     func usePhoto(_ url: URL, ref: String)
     /// Builds the current photo's bust again (after Settings › Face changes).
     func reloadPhoto()
-    /// Draws the text's SHA-256 picture (HashArt), adds it to the photos and puts it on the wallpaper.
+    /// Draws the text's SHA-256 picture (HashArt) and puts it on the wallpaper, without adding it to the photos.
     func generatePhoto(_ text: String)
     func importPhoto(_ url: URL)
     func showPhotoPanel()
@@ -440,7 +440,7 @@ struct WallpaperSettingsView: View {
 /// Type anything: its SHA-256 sets a strange attractor and walks the drunken bishop, which steers
 /// the attractor; previewed as you type.
 struct GeneratePhotoView: View {
-    let add: (String) -> Void
+    let apply: (String) -> Void
     @State private var text = ""
     @State private var preview: CGImage?
     @State private var info = ""
@@ -455,7 +455,7 @@ struct GeneratePhotoView: View {
                 .fixedSize(horizontal: false, vertical: true)
             TextField("Anything at all", text: $text)
                 .textFieldStyle(.roundedBorder)
-                .onSubmit { add(text) }
+                .onSubmit { apply(text) }
             ZStack {
                 Color.black
                 if let preview { Image(decorative: preview, scale: 1).resizable().interpolation(.high).scaledToFit() }
@@ -479,8 +479,9 @@ struct GeneratePhotoView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Add to Photos") { add(text) }
+                Button("Apply") { apply(text) }
                     .keyboardShortcut(.defaultAction)
+                    .help("Puts this picture on the wallpaper. It isn't added to your photos; the same text makes it again any time.")
             }
         }
         .padding(16)

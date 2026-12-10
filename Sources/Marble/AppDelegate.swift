@@ -105,18 +105,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     func generatePhoto(_ text: String) {
         guard !building else { NSSound.beep(); return }
         leaveTimeMode()
+        let current = Settings.shared.photoRef
         buildQueue.async { [weak self] in
             let pic = HashArt.render(text)
-            let dir = PhotoLibrary.supportDir.appendingPathComponent("Photos", isDirectory: true)
+            // Not added to the photos (there would soon be too many): kept in their own folder, only
+            // the one on the wallpaper and this one. The same text makes the same picture again.
+            let dir = PhotoLibrary.generatedDir
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let url = dir.appendingPathComponent(HashArt.fileName(for: text, hex: HashArt.hex(text)))
+            let keep = Set([url, current.map { URL(fileURLWithPath: $0) }].compactMap { $0?.deletingPathExtension().lastPathComponent })
+            for f in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            where !keep.contains(f.deletingPathExtension().lastPathComponent) {
+                try? FileManager.default.removeItem(at: f)
+            }
             let ok = HashArt.writePNG(pic, to: url)
                 && HashArt.writeDepth(pic, to: url.deletingPathExtension().appendingPathExtension("depth"))
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard ok else { self.alert("Couldn't save the generated photo", url.path); return }
-                Thumbnails.forget(url)
-                NotificationCenter.default.post(name: .marblePhotosChanged, object: nil)
                 self.loadPhoto(url, ref: url.path)
             }
         }
