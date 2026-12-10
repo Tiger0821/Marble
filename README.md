@@ -23,7 +23,8 @@ The menu bar icon shows what Marble is doing, **Settings… (⌘,)** and Quit. S
 
 - **Wallpaper**: a live preview using the real renderer (the head follows your mouse, and a click
   sends a bounce); a photo grid (drop a photo on the preview to add it; right-click a photo you
-  added to delete it, or manage them all under "Your Photos"; deleted photos go to the Trash, and
+  added to delete it, or manage them all under "Your Photos"; deleted photos go to the Trash with
+  their `.bust` 3D model if they have one, and
   if it was on the wallpaper Marble goes back to Tim Wired); picture tiles for
   Background, Size, Position, Grain and Click Bounce; Pause, Launch at Login, Frame Rate and the
   static backup wallpaper.

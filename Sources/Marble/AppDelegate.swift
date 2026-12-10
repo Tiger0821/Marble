@@ -101,12 +101,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         photosDeleted(mine)
     }
 
-    /// Moves Marble's copies to the Trash, so a mistake can be put back from there.
+    /// Moves Marble's copies to the Trash, so a mistake can be put back from there. A photo's
+    /// 3D model (`<name>.bust` beside it) goes too, or a later photo with that name would wear it.
     private func trash(_ urls: [URL]) -> Bool {
         if let ref = buildingPhoto, urls.contains(where: { $0.path == ref }) { NSSound.beep(); return false }
         for url in urls {
             do {
                 try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                if let bust = BustModel.url(forPhoto: url) {
+                    try? FileManager.default.trashItem(at: bust, resultingItemURL: nil)
+                }
             } catch {
                 alert("Couldn't delete \(PhotoLibrary.displayName(url))", error.localizedDescription)
                 return false
