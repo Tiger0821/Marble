@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreAudio
 import Foundation
 import LyricsCore
 
@@ -7,13 +8,71 @@ import LyricsCore
 ///   Marble --beats <audio file> [--summary]
 ///       Runs the beat detector over a file and prints the beats it finds, with their strength,
 ///       and the tempo they add up to.
+///
+///   Marble --listen [music|spotify] [--seconds 30]
+///       Listens to the player's sound the way the edge light does and prints each beat as it's
+///       heard. Without a player named, it picks whichever is playing. Only loudness is measured;
+///       nothing is saved. Run it from the app bundle (Marble.app/Contents/MacOS/Marble) so macOS
+///       asks for the audio permission in Marble's name.
 enum BeatCLI {
     static func handle(_ args: [String]) -> Bool {
         if let i = args.firstIndex(of: "--beats"), i + 1 < args.count {
             beats(file: args[i + 1], summary: args.contains("--summary"))
             return true
         }
+        if let i = args.firstIndex(of: "--listen") {
+            let named = i + 1 < args.count ? PlayerKind(rawValue: args[i + 1].lowercased()) : nil
+            let seconds = args.firstIndex(of: "--seconds").flatMap { $0 + 1 < args.count ? Double(args[$0 + 1]) : nil } ?? 30
+            listen(named, seconds: seconds)
+            return true
+        }
         return false
+    }
+
+    private static func listen(_ named: PlayerKind?, seconds: Double) {
+        guard #available(macOS 14.2, *) else {
+            print("error: listening needs macOS 14.2 or later")
+            exit(1)
+        }
+        let playing = PlayerKind.allCases.first { p in
+            BeatListener.processObjects(bundlePrefix: p.bundleID).contains { isPlaying($0) }
+        }
+        let player = named ?? playing ?? .music
+        let listener = BeatListener()
+        var heard: [Beat] = []
+        let started = Monotonic.now()
+        listener.onBeat = { b in
+            heard.append(b)
+            let bar = String(repeating: "▮", count: Int((b.strength * 10).rounded()))
+            let bpm = tempo(heard).map { String(format: "  ~%.0f BPM", $0) } ?? ""
+            print(String(format: "  %6.2f  %.2f  %@%@", b.time - started, b.strength, bar, bpm))
+        }
+        listener.onHearingChange = { print($0 ? "hearing sound" : "sound stopped") }
+        guard listener.listen(to: player) else {
+            print("\(player.displayName) isn't making sound yet (no audio process). Start a song, then run this again.")
+            exit(1)
+        }
+        print("Listening to \(player.displayName) for \(Int(seconds)) s. Only loudness is measured; nothing is saved.")
+        print(String(format: "Output latency: %.0f ms", (BeatListener.defaultOutputDevice().map(BeatListener.outputLatency) ?? 0) * 1000))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            if !listener.hearing {
+                print("Hearing nothing. Is a song playing, and is Marble allowed under System Settings ›")
+                print("Privacy & Security › Screen & System Audio Recording?")
+            }
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+        listener.stop()
+        print(String(format: "%d beats in %.0f s%@", heard.count, Monotonic.now() - started,
+                     tempo(heard).map { String(format: ", about %.0f BPM", $0) } ?? ""))
+    }
+
+    @available(macOS 14.2, *)
+    private static func isPlaying(_ process: AudioObjectID) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningOutput,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var running: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(process, &address, 0, nil, &size, &running) == noErr && running != 0
     }
 
     private static func beats(file: String, summary: Bool) {
