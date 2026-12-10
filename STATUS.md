@@ -20,12 +20,6 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## In progress
 
-- **Edge Light flows like water, with a gentler beat** (version 1.4, branch
-  `claude/lyrics-screen-5f237b`). The user found 1.3's punch too flashy. Now each beat swells the
-  light softly (rises in 0.12 s, eases down, about 18% bigger at 80%, barely brighter), rolling up
-  from the bottom of the screen to the top in 0.2 s. The patches travel round the edges in a slow
-  current (some each way, a lap in 2–3 minutes), drawn out along the edge and wobbling.
-
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
   a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.
@@ -36,6 +30,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Edge Light flows like water, with a gentler beat** (version 1.4). The user found 1.3's punch too flashy. Now each beat swells the
+  light softly (rises in 0.12 s, eases down, about 18% bigger at 80%, barely brighter), rolling up
+  from the bottom of the screen to the top in 0.2 s. The patches travel round the edges in a slow
+  current (some each way, a lap in 2–3 minutes), drawn out along the edge and wobbling.
 - **Edge Light bounces on the beat** (version 1.3; plan at the end of `EDGE_LIGHT_PLAN.md`). A Bounce slider (Off … Wild,
   starts at 80%) under Settings › Lyrics › Edge light. Marble listens only to Music or Spotify, with
   Core Audio's public process taps (macOS 14.2+, one-time permission), measures only the bass
