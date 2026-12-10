@@ -9,6 +9,9 @@ import simd
 ///   Marble --dump-relief <photo> <out-dir>
 ///       Writes the intermediate planes (luminance, colour, depth, mask, normals, shaded depth).
 ///
+///   Marble --hash-art <text> <out.png> [--size 1024]
+///       Draws the picture Settings › Generate makes for <text> (SHA-256 → strange attractor).
+///
 ///   Marble --snapshot <out.png> [--photo <path>] [--size 1512x982] [--scale 1]
 ///          [--palette black|white|graphite|silver] [--time 4] [--mouse 0.7,0.3] [--swipe] [--click]
 ///          [--clicks 10] [--frames 3]
@@ -29,6 +32,15 @@ enum CLI {
         func value(_ key: String) -> String? {
             guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
             return args[i + 1]
+        }
+        if let i = args.firstIndex(of: "--hash-art"), i + 2 < args.count {
+            let pic = HashArt.render(args[i + 1], size: Int(value("--size") ?? "") ?? 1024)
+            let p = pic.params
+            HashArt.writePNG(pic, to: URL(fileURLWithPath: args[i + 2]))
+            print("sha256 \(HashArt.hex(args[i + 1]))")
+            print(String(format: "a %.3f b %.3f c %.3f d %.3f, symmetry %d, gamma %.2f, re-hashes %d", p.a, p.b, p.c, p.d, p.symmetry, p.gamma, p.tries))
+            print("wrote \(args[i + 2])")
+            return true
         }
         if let i = args.firstIndex(of: "--dump-relief"), i + 2 < args.count {
             dumpRelief(photo: args[i + 1], outDir: args[i + 2])

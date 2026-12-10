@@ -80,6 +80,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     var isBuildingBust: Bool { building }
     var buildingRef: String? { buildingPhoto }
     func usePhoto(_ url: URL, ref: String) { loadPhoto(url, ref: ref) }
+    func generatePhoto(_ text: String) {
+        guard !building else { NSSound.beep(); return }
+        buildQueue.async { [weak self] in
+            let pic = HashArt.render(text)
+            let dir = PhotoLibrary.supportDir.appendingPathComponent("Photos", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent(HashArt.fileName(for: text, hex: HashArt.hex(text)))
+            let ok = HashArt.writePNG(pic, to: url)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard ok else { self.alert("Couldn't save the generated photo", url.path); return }
+                Thumbnails.forget(url)
+                NotificationCenter.default.post(name: .marblePhotosChanged, object: nil)
+                self.loadPhoto(url, ref: url.path)
+            }
+        }
+    }
+
     func reloadPhoto() {
         guard let ref = Settings.shared.photoRef, let url = PhotoLibrary.resolve(ref) else { return }
         loadPhoto(url, ref: ref)

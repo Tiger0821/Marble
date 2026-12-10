@@ -21,6 +21,8 @@ protocol PhotoActions: AnyObject {
     func usePhoto(_ url: URL, ref: String)
     /// Builds the current photo's bust again (after Settings › Face changes).
     func reloadPhoto()
+    /// Draws the text's SHA-256 picture (HashArt), adds it to the photos and puts it on the wallpaper.
+    func generatePhoto(_ text: String)
     func importPhoto(_ url: URL)
     func showPhotoPanel()
     /// Moves Marble's copy of a photo the user added to the Trash.
@@ -118,6 +120,7 @@ struct WallpaperSettingsView: View {
     @ObservedObject var bridge: SettingsBridge
     @State private var dropTargeted = false
     @State private var showList = false
+    @State private var showGenerate = false
     private var s: Settings { .shared }
 
     private static let screenAspect: CGFloat = {
@@ -197,6 +200,15 @@ struct WallpaperSettingsView: View {
             HStack {
                 Text("Photo").font(.headline)
                 Spacer()
+                Button { showGenerate.toggle() } label: { Label("Generate…", systemImage: "number") }
+                    .controlSize(.small)
+                    .disabled(photos.isBuildingBust)
+                    .popover(isPresented: $showGenerate, arrowEdge: .bottom) {
+                        GeneratePhotoView { text in
+                            showGenerate = false
+                            photos.generatePhoto(text)
+                        }
+                    }
                 Button { showList.toggle() } label: { Label("Your Photos (\(mine))", systemImage: "list.bullet") }
                     .controlSize(.small)
                     .disabled(mine == 0)
@@ -383,6 +395,59 @@ struct WallpaperSettingsView: View {
                     .foregroundStyle(.secondary)
                     .gridCellColumns(2)
             }
+        }
+    }
+}
+
+/// Type anything: its SHA-256 picks the numbers of a strange attractor, previewed as you type.
+struct GeneratePhotoView: View {
+    let add: (String) -> Void
+    @State private var text = ""
+    @State private var preview: CGImage?
+    @State private var info = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Generate a photo").font(.headline)
+            Text("Type anything. Its SHA-256 hash picks the numbers of a strange attractor, so the same text always draws the same picture.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("Anything at all", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { add(text) }
+            ZStack {
+                Color.black
+                if let preview { Image(decorative: preview, scale: 1).resizable().interpolation(.high).scaledToFit() }
+            }
+            .frame(width: 300, height: 300)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            Text(HashArt.hex(text))
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(info).font(.caption2).foregroundStyle(.tertiary)
+            HStack {
+                Spacer()
+                Button("Add to Photos") { add(text) }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 332)
+        .task(id: text) {
+            let t = text
+            try? await Task.sleep(nanoseconds: 120_000_000)      // wait for a pause in typing
+            guard !Task.isCancelled else { return }
+            let pic = await Task.detached(priority: .userInitiated) {
+                HashArt.render(t, size: 360, iterations: 500_000)
+            }.value
+            guard !Task.isCancelled else { return }
+            preview = HashArt.cgImage(pic)
+            let p = pic.params
+            info = String(format: "a %.3f  b %.3f  c %.3f  d %.3f  ·  %d-fold", p.a, p.b, p.c, p.d, p.symmetry)
+                + (p.tries > 0 ? "  ·  re-hashed \(p.tries)×" : "")
         }
     }
 }

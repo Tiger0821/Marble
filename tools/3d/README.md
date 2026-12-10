@@ -69,5 +69,9 @@ python $R/tools/3d/sharp_face.py $R/Photos/$P.bust $W $W/depth \
     ~/Library/Application\ Support/Marble/Busts/$P.bust $W/prev
 ```
 
+Or all of that in one go, for any photo: `tools/3d/sharp_photo.sh <photo>`. A photo with a
+`.bust` beside it gets a bust with a SHARP face; any other photo (drawn as a 2.5D relief) gets
+`Busts/<photo>.depth`, SHARP's depth, used instead of Depth Anything.
+
 Then Settings › Wallpaper › Face switches between With SHARP and Without SHARP. Builds ignore
 local busts (`MARBLE_NO_LOCAL_BUSTS`), so nothing made from them ends up inside the app.

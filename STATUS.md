@@ -20,12 +20,17 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 ## In progress
 
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
-  switch (With / Without SHARP) for photos with a local bust in `Application Support/Marble/Busts/`.
+  switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
+  a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.
+  `tools/3d/sharp_photo.sh <photo>` makes either one.
   First result on Tim Wired: the 3D shape is clearly closer to the photo, but in the dithered wallpaper
   the difference is small. Not merged yet.
 
 ## Done recently (newest first)
 
+- **Generate a photo** (Settings › Wallpaper › Photo › Generate…): type anything; its SHA-256 picks
+  the numbers of a strange attractor (`HashArt.swift`), previewed as you type. Same text, same picture.
+  `Marble --hash-art <text> <out.png>` draws it from the command line.
 - **Delete your own photos**: right-click a photo you added, or use the "Your Photos" list. They go
   to the Trash with their `.bust` model; deleting the wallpaper's photo goes back to Tim Wired.
 - **Settings preview** draws at the screen's resolution and scales down, so it isn't pixelated.
