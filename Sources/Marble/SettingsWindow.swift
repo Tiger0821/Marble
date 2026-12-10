@@ -36,7 +36,7 @@ enum SettingsTab: String, CaseIterable {
 
 /// The Settings window (⌘,): Wallpaper with a live preview, Lyrics, About. One instance, reused.
 final class SettingsWindowController {
-    static let contentSize = NSSize(width: 780, height: 640)
+    static let contentSize = NSSize(width: 780, height: 720)
 
     private let engine: Engine
     private unowned let lyrics: LyricsController
