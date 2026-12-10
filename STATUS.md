@@ -20,14 +20,6 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## In progress
 
-- **Big Words Wild, the intro title, and hiding lyrics on pause** (version 1.6, branch
-  `claude/lyrics-screen-5f237b`; see the end of `BIG_WORDS_PLAN.md`). Lyrics fade away after
-  5 s of pause in every mode, and Big Words gives the bust back at that moment (in 1.5 the words
-  stayed over the bust). Big Words shows the song's title in the intro. A Motion choice (Calm /
-  Wild) under Where: Wild slams in one word at a time from close to the camera with zoom trails,
-  squashes on impact, kicks on the beat, and the next word knocks it away; colours take turns
-  through the cover's. Checked with snapshots and a demo clip; not yet seen live.
-
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
   a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.
@@ -38,6 +30,13 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Big Words Wild, the intro title, and hiding lyrics on pause** (version 1.6; see the end of
+  `BIG_WORDS_PLAN.md`). Lyrics fade away after
+  5 s of pause in every mode, and Big Words gives the bust back at that moment (in 1.5 the words
+  stayed over the bust). Big Words shows the song's title in the intro. A Motion choice (Calm /
+  Wild) under Where: Wild slams in one word at a time from close to the camera with zoom trails,
+  squashes on impact, kicks on the beat, and the next word knocks it away; colours take turns
+  through the cover's. Checked with snapshots and a demo clip; not yet seen live.
 - **Big Words** (version 1.5, plan in `BIG_WORDS_PLAN.md`). A third Where tile in Settings › Lyrics: the current line, huge and centred on the
   main screen, each word landing in place as it's sung, the sung word in the cover's most vivid
   colour and swelling on the beat. While a song with lyrics plays, the bust fades away behind a
