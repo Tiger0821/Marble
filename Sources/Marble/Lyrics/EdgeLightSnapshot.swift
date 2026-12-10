@@ -57,11 +57,14 @@ enum EdgeLightSnapshot {
             let swell = songTime.map { timeline.swell(at: $0) } ?? 0
             let time = Double(value("--light-time") ?? "") ?? 7
             let bounce = Double(value("--bounce") ?? "") ?? 0
-            let beat = Double(value("--beat") ?? "")
-                ?? songTime.map { BeatBounce.metronome(at: $0, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat) } ?? 0
-            let thrown = beat * bounce
+            let fixed = Double(value("--beat") ?? "")
+            let beat: (TimeInterval) -> Double = { delay in
+                let b = fixed ?? songTime.map { BeatBounce.metronome(at: $0 - delay, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat) } ?? 0
+                return b * bounce
+            }
+            let thrown = beat(0)
             light.show(EdgeLightScene.patches(width: Double(W), height: Double(H), colors: light.colorCount,
-                                              time: time, swell: swell, level: 1, punch: thrown, flash: max(0, thrown)), step: 0)
+                                              time: time, swell: swell, level: 1, beat: beat), step: 0)
             root.addSublayer(light)
             print("edge light: \(colors.map(\.hex).joined(separator: " ")), swell \(String(format: "%.2f", swell)), "
                   + "throw \(String(format: "%.2f", thrown)), \(light.dark ? "screen" : "multiply")")

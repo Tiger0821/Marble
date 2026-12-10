@@ -131,14 +131,16 @@ struct Biquad {
     }
 }
 
-/// How far the edge light is thrown by the beats: a quick punch up to the beat's strength, then a
-/// springy fall that dips a little below rest before it settles, like a bounce. Beats can be
-/// added before they're due (the listener moves them later by the speakers' delay).
+/// How far the edge light is thrown by the beats: a soft swell up to the beat's strength in about
+/// a tenth of a second, then an easy fall that sinks a little below rest before it settles, like
+/// a slow bounce. At a usual tempo it hasn't quite settled before the next beat, so the light
+/// breathes with the music rather than blinking. Beats can be added before they're due (the
+/// listener moves them later by the speakers' delay).
 public struct BeatBounce {
     /// Seconds to reach the top, how quickly the bounce dies away (1/e), and the spring's period.
-    public static let attack = 0.03
-    public static let decay = 0.15
-    public static let period = 0.5
+    public static let attack = 0.12
+    public static let decay = 0.3
+    public static let period = 1.0
 
     private var beats: [Beat] = []
 

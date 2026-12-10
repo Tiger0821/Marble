@@ -42,9 +42,12 @@ final class EdgeLightTests: XCTestCase {
                 // The centre is outside the screen (or on its edge), never in the middle.
                 let inside = p.x > 1 && p.x < w - 1 && p.y > 1 && p.y < h - 1
                 XCTAssertFalse(inside, "patch centre (\(p.x), \(p.y)) is on the screen at t = \(t)")
-                // It reaches into the screen, but doesn't cover the centre.
+                // It reaches into the screen, but doesn't cover the centre: its reach toward the
+                // centre (stretched along the edge, not inward) stays short of it.
                 let toCentre = ((p.x - w / 2) * (p.x - w / 2) + (p.y - h / 2) * (p.y - h / 2)).squareRoot()
-                XCTAssertGreaterThan(toCentre, p.radius * 0.9)
+                let ux = (w / 2 - p.x) / toCentre, uy = (h / 2 - p.y) / toCentre
+                let reach = p.radius * ((p.stretchX * ux) * (p.stretchX * ux) + (p.stretchY * uy) * (p.stretchY * uy)).squareRoot()
+                XCTAssertGreaterThan(toCentre, reach * 0.9, "at t = \(t)")
             }
         }
     }
@@ -77,20 +80,47 @@ final class EdgeLightTests: XCTestCase {
         XCTAssertTrue(EdgeLightScene.point(at: -10, w, h) == (0, 10), "wraps backwards")
     }
 
-    func testABeatThrowsTheLightBiggerFurtherInAndBrighter() {
+    func testABeatSwellsTheLightSoftlyAndALittleFurtherIn() {
         let w = 1512.0, h = 982.0
         let rest = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1)
-        XCTAssertEqual(rest, EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1, punch: 0, flash: 0))
-        let hit = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1, punch: 1, flash: 1)
+        XCTAssertEqual(rest, EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1, beat: { _ in 0 }))
+        let hit = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1, beat: { _ in 1 })
         for (a, b) in zip(rest, hit) {
-            XCTAssertGreaterThan(b.radius, a.radius * 1.3)
+            XCTAssertGreaterThan(b.radius, a.radius * 1.1)
+            XCTAssertLessThan(b.radius, a.radius * 1.25, "a swell, not a jump")
             XCTAssertGreaterThanOrEqual(b.opacity, a.opacity)
+            XCTAssertLessThanOrEqual(b.opacity - a.opacity, 0.13, "barely brighter: no flash")
             let dist = { (p: EdgeLightPatch) in hypot(p.x - w / 2, p.y - h / 2) }
             XCTAssertLessThan(dist(b), dist(a), "moves in toward the middle")
         }
-        let dip = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1, punch: -0.15, flash: 0)
-        XCTAssertLessThan(dip[0].radius, rest[0].radius, "springs back a little past rest")
-        let off = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 0, punch: 1, flash: 1)
+        let dip = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1, beat: { _ in -0.2 })
+        XCTAssertLessThan(dip[0].radius, rest[0].radius, "sinks a little past rest")
+        let off = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 0, beat: { _ in 1 })
         XCTAssertTrue(off.allSatisfy { $0.opacity == 0 }, "no beat shows while paused")
+        let still = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 0, swell: 0, level: 1, beat: { _ in 1 }, still: true)
+        let stillRest = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 0, swell: 0, level: 1, still: true)
+        XCTAssertEqual(still.map(\.radius), stillRest.map(\.radius), "Reduce Motion: nothing grows")
+    }
+
+    func testTheBeatRollsUpFromTheBottom() {
+        let w = 1512.0, h = 982.0
+        // A beat that is only "on" for delays under 0.1 s: patches near the bottom have it, the top ones not yet.
+        let scene = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1,
+                                           beat: { $0 < EdgeLightScene.rollDelay / 2 ? 1 : 0 })
+        let rest = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1)
+        let grown = zip(scene, rest).map { $0.radius > $1.radius * 1.01 }
+        let low = zip(grown, rest).filter { $1.y > h * 0.6 }.map(\.0)
+        let high = zip(grown, rest).filter { $1.y < h * 0.3 }.map(\.0)
+        XCTAssertTrue(low.contains(true), "the bottom swells first")
+        XCTAssertFalse(high.contains(true), "the top hasn't yet")
+    }
+
+    func testTheLightFlowsRoundTheEdges() {
+        let w = 1512.0, h = 982.0
+        let a = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 10, swell: 0, level: 1)
+        let b = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 40, swell: 0, level: 1)
+        let moved = zip(a, b).map { hypot($0.x - $1.x, $0.y - $1.y) }
+        XCTAssertGreaterThan(moved.min() ?? 0, 200, "every patch travels, not just sways")
+        XCTAssertTrue(a.contains { $0.stretchX > 1.1 || $0.stretchY > 1.1 }, "drawn out along the edge")
     }
 }
