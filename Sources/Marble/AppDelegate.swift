@@ -219,8 +219,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         if building { lines = ["Building the 3D bust…"] }
         else if s.paused { lines = ["\(photo) · paused"] }
         else { lines = ["\(photo) · live on \(screens) screen\(screens == 1 ? "" : "s")"] }
-        if let url = s.photoRef.flatMap(PhotoLibrary.resolve), BustModel.localURL(forPhoto: url) != nil {
-            lines.append("Face: SHARP (local bust)")
+        if let url = s.photoRef.flatMap(PhotoLibrary.resolve) {
+            if BustModel.localURL(forPhoto: url) != nil { lines.append("Face: SHARP (local bust)") }
+            else if LocalDepth.url(forPhoto: url) != nil { lines.append("Depth: SHARP (local)") }
         }
         if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
         return lines

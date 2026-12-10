@@ -33,10 +33,11 @@ struct BustModel {
         return FileManager.default.fileExists(atPath: u.path) ? u : nil
     }
 
-    /// Every bust file for this photo (local one first), whatever the setting says.
+    /// Every bust and local depth file for this photo (local ones first), whatever the setting says.
     static func urls(forPhoto photo: URL) -> [URL] {
         let beside = photo.deletingPathExtension().appendingPathExtension("bust")
-        return [localFile(forPhoto: photo), FileManager.default.fileExists(atPath: beside.path) ? beside : nil]
+        return [localFile(forPhoto: photo), LocalDepth.file(forPhoto: photo),
+                FileManager.default.fileExists(atPath: beside.path) ? beside : nil]
             .compactMap { $0 }
     }
 
@@ -91,5 +92,36 @@ struct BustModel {
         guard !vals.isEmpty else { return head ? 0.55 : 0.15 }
         vals.sort()
         return vals[min(vals.count - 1, Int(Float(vals.count) * (head ? 0.6 : 0.5)))]
+    }
+}
+
+/// A depth map made on this Mac only (e.g. with SHARP; tools/3d/sharp_photo.sh), for photos drawn as
+/// a 2.5D relief. Saved as `Application Support/Marble/Busts/<photo>.depth`, next to local busts,
+/// and used instead of Depth Anything when Settings › Face is "With SHARP".
+/// Format: "MDEP", UInt32 version 1, width, height, then width×height Float32 disparity
+/// (larger = nearer, any scale), row-major, top-left origin, covering the relief's crop.
+enum LocalDepth {
+    static func file(forPhoto photo: URL) -> URL? {
+        if ProcessInfo.processInfo.environment["MARBLE_NO_LOCAL_BUSTS"] != nil { return nil }
+        let u = BustModel.localDir.appendingPathComponent(photo.deletingPathExtension().lastPathComponent + ".depth")
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
+    /// The photo's local depth, if it has one and Settings › Face allows it.
+    static func url(forPhoto photo: URL) -> URL? {
+        Settings.shared.useLocalBust ? file(forPhoto: photo) : nil
+    }
+
+    static func load(_ url: URL) -> (values: [Float], width: Int, height: Int)? {
+        guard let data = try? Data(contentsOf: url), data.count >= 16, data.prefix(4) == Data("MDEP".utf8) else { return nil }
+        func u32(_ o: Int) -> Int { Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt32.self) }) }
+        let version = u32(4), w = u32(8), h = u32(12)
+        guard version == 1, w > 0, h > 0, data.count >= 16 + w * h * 4 else { return nil }
+        var values = [Float](repeating: 0, count: w * h)
+        values.withUnsafeMutableBytes { dst in
+            data.withUnsafeBytes { src in dst.copyMemory(from: UnsafeRawBufferPointer(rebasing: src[16..<(16 + w * h * 4)])) }
+        }
+        guard values.allSatisfy({ $0.isFinite }) else { return nil }
+        return (values, w, h)
     }
 }

@@ -148,9 +148,13 @@ enum ReliefBuilder {
             notes.append("face: not found")
         }
 
-        // Depth: Depth Anything V2 when the model is available, otherwise a geometric prior.
+        // Depth: a local SHARP depth map when there is one (and Settings › Face allows it), else
+        // Depth Anything V2 when the model is available, otherwise a geometric prior.
         var disparity: [Float]?
-        if let model = DepthModel.shared, let sub = image.cropping(to: crop) {
+        if let u = LocalDepth.url(forPhoto: url), let d = LocalDepth.load(u) {
+            disparity = ImageOps.resample(d.values, d.width, d.height, outW, outH)
+            notes.append("depth: SHARP, local (\(d.width)×\(d.height))")
+        } else if let model = DepthModel.shared, let sub = image.cropping(to: crop) {
             do {
                 let d = try model.predict(sub)
                 disparity = ImageOps.resample(d.values, d.width, d.height, outW, outH)

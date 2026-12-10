@@ -285,7 +285,7 @@ struct WallpaperSettingsView: View {
     /// The current photo has a local bust (Application Support/Marble/Busts, e.g. a SHARP face).
     private var currentHasLocalBust: Bool {
         guard let url = s.photoRef.flatMap(PhotoLibrary.resolve) else { return false }
-        return BustModel.localFile(forPhoto: url) != nil
+        return BustModel.localFile(forPhoto: url) != nil || LocalDepth.file(forPhoto: url) != nil
     }
 
     private var faceChoice: some View {
@@ -305,7 +305,7 @@ struct WallpaperSettingsView: View {
             .disabled(photos.isBuildingBust)
             Spacer()
         }
-        .help("With SHARP uses this photo's local bust, whose face was made with Apple's SHARP model on this Mac. Without SHARP uses the regular bust.")
+        .help("With SHARP uses this photo's local SHARP result (a bust with a SHARP face, or a SHARP depth map), made with Apple's SHARP model on this Mac. Without SHARP uses the regular bust or depth.")
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
@@ -825,9 +825,11 @@ struct AboutView: View {
     }
 
     private var modelName: String {
-        guard engine.assets?.model != nil else { return "Depth relief from the photo" }
-        let local = Settings.shared.photoRef.flatMap(PhotoLibrary.resolve).flatMap(BustModel.localURL) != nil
-        return local ? "Real 3D bust, SHARP face (local)" : "Real 3D bust"
+        let photo = Settings.shared.photoRef.flatMap(PhotoLibrary.resolve)
+        guard engine.assets?.model != nil else {
+            return photo.flatMap(LocalDepth.url) != nil ? "Depth relief, SHARP depth (local)" : "Depth relief from the photo"
+        }
+        return photo.flatMap(BustModel.localURL) != nil ? "Real 3D bust, SHARP face (local)" : "Real 3D bust"
     }
 
     private func row(_ label: String, _ value: String) -> some View {
