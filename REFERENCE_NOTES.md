@@ -73,5 +73,9 @@ separate app.
 - Windows support, importing your own timed lyrics, and a different style per display.
 - Album-glow edge lighting in color. The wallpaper is monochrome for V1, so the lyrics default to
   the wallpaper's black/white palette. Color pickers are available but off by default.
+  - **Update 2026-12-10:** Marble now has its own take on edge lighting, **Edge Light**
+    ([EDGE_LIGHT_PLAN.md](EDGE_LIGHT_PLAN.md)): soft light in the cover's colours, off by default.
+    It's a deliberate exception to "V1 is monochrome". It shares no names, code or visuals with
+    VoxelVerse (no brightness/width/particle controls, no presets).
 - The private MediaRemote framework, which only an AppleScript polling approach avoids.
 - Any of VoxelVerse's style names, fonts or visuals.

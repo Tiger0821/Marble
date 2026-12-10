@@ -146,7 +146,7 @@ final class PlayerScriptsTests: XCTestCase {
     /// Compiling reads Music's scripting dictionary from its bundle; it sends Music nothing.
     func testMusicScriptsCompile() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: "/System/Applications/Music.app"), "Music isn't installed")
-        for source in [PlayerScripts.nowPlaying(.music), PlayerScripts.consent(.music)] {
+        for source in [PlayerScripts.nowPlaying(.music), PlayerScripts.consent(.music), PlayerScripts.artwork(.music)] {
             let script = try XCTUnwrap(NSAppleScript(source: source))
             var error: NSDictionary?
             XCTAssertTrue(script.compileAndReturnError(&error), "\(error ?? [:])")

@@ -65,6 +65,12 @@ final class LyricsSettings {
 
     /// The one lyrics design (see `FocusFillStyle`).
     var style: LyricStyleID { .focusFill }
+    /// Soft light from the wallpaper's edges in the song's cover colours (`EdgeLight`). Off by
+    /// default: colour is an exception to the black-and-white wallpaper.
+    var edgeLight: Bool {
+        get { (value("edgeLight") as? Bool) ?? false }
+        set { store("edgeLight", newValue) }
+    }
     /// Each new line sends a soft ripple through the bust. Off by default.
     var reactToLyrics: Bool {
         get { (value("react") as? Bool) ?? false }

@@ -1,0 +1,110 @@
+import AppKit
+import ImageIO
+import Metal
+import QuartzCore
+import SwiftUI
+import LyricsCore
+
+/// `Marble --snapshot <out.png> … --edge-light [--cover <image> | --colors #hex,#hex] [--light-time 7]
+/// [--lyrics-at 12.3]`: after the wallpaper is rendered, draws the edge light over it with the
+/// same Core Animation layer the app uses (through `CARenderer`), and with `--lyrics-at` the
+/// invented demo song's lyrics in their column at that song time (which also sets the swell).
+enum EdgeLightSnapshot {
+    static func overlay(file: String, column: NSRect, pointScale: Double, value: (String) -> String?, flag: (String) -> Bool) {
+        guard let data = FileManager.default.contents(atPath: file),
+              let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let wallpaper = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+            print("error: can't read \(file)")
+            exit(1)
+        }
+        let W = wallpaper.width, H = wallpaper.height
+        let bounds = CGRect(x: 0, y: 0, width: W, height: H)
+        let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
+        let songTime = value("--lyrics-at").flatMap(Double.init)
+
+        // The renderer only sees layer changes committed after it is given the root layer.
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { exit(1) }
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false)
+        desc.usage = [.renderTarget, .shaderRead]
+        desc.storageMode = .shared
+        guard let tex = device.makeTexture(descriptor: desc) else { exit(1) }
+        let renderer = CARenderer(mtlTexture: tex, options: [kCARendererMetalCommandQueue: queue])
+        let root = CALayer()
+        renderer.layer = root
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        root.frame = bounds
+        root.contents = wallpaper
+        if flag("--edge-light") {
+            let palette = Settings.shared.palette
+            var colors = DemoPlayback.coverColors
+            if let path = value("--cover") {
+                guard let d = FileManager.default.contents(atPath: path), let image = CoverArt.decode(d) else {
+                    print("error: can't read \(path)")
+                    exit(1)
+                }
+                colors = CoverArt.colors(of: image)
+            } else if let list = value("--colors") {
+                colors = list.split(separator: ",").compactMap { RGB(hex: String($0)) }
+            }
+            if colors.isEmpty { colors = EdgeLightLayer.fallback(palette) }
+            let light = EdgeLightLayer()
+            light.frame = bounds
+            light.dark = !palette.ink
+            light.setColors(colors, fade: 0)
+            let swell = songTime.map { timeline.swell(at: $0) } ?? 0
+            let time = Double(value("--light-time") ?? "") ?? 7
+            light.show(EdgeLightScene.patches(width: Double(W), height: Double(H), colors: light.colorCount,
+                                              time: time, swell: swell, level: 1), step: 0)
+            root.addSublayer(light)
+            print("edge light: \(colors.map(\.hex).joined(separator: " ")), swell \(String(format: "%.2f", swell)), "
+                  + "\(light.dark ? "screen" : "multiply")")
+        }
+        if let t = songTime, column.width > 0 {
+            var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette)
+            appearance.fontSize *= pointScale
+            let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: timeline,
+                                          appearance: appearance, style: LyricsSettings.shared.style, playing: true)
+            let image: CGImage? = MainActor.assumeIsolated {
+                let r = ImageRenderer(content: LyricsFrame(state: state, time: t).frame(width: column.width, height: column.height))
+                r.scale = 1
+                return r.cgImage
+            }
+            if let image {
+                let lyrics = CALayer()
+                lyrics.frame = column      // bottom-left origin, like the wallpaper container
+                lyrics.contents = image
+                root.addSublayer(lyrics)
+            }
+        }
+        CATransaction.commit()
+        CATransaction.flush()
+
+        renderer.bounds = bounds
+        renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
+        renderer.addUpdate(bounds)
+        renderer.render()
+        renderer.endFrame()
+        if let cb = queue.makeCommandBuffer() {
+            cb.commit()
+            cb.waitUntilCompleted()
+        }
+
+        var bgra = [UInt8](repeating: 0, count: W * H * 4)
+        tex.getBytes(&bgra, bytesPerRow: W * 4, from: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0)
+        // The renderer's first row is the layer's bottom edge: flip while swapping to RGBA.
+        var rgba = [UInt8](repeating: 255, count: W * H * 4)
+        for y in 0..<H {
+            for x in 0..<W {
+                let i = ((H - 1 - y) * W + x) * 4, o = (y * W + x) * 4
+                rgba[o] = bgra[i + 2]
+                rgba[o + 1] = bgra[i + 1]
+                rgba[o + 2] = bgra[i]
+            }
+        }
+        ImageOps.writePNG(bytes: rgba, W, H, channels: 4, to: URL(fileURLWithPath: file))
+        let added = [flag("--edge-light") ? "the edge light" : nil, songTime != nil ? "lyrics" : nil].compactMap { $0 }
+        print("wrote \(file) with \(added.joined(separator: " and "))")
+    }
+}

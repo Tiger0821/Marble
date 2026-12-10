@@ -15,8 +15,27 @@ import LyricsCore
 ///          [--style karaoke|fadeSlide|pop|blurFocus|typewriter] [--lines 1-3] [--align leading|center|trailing]
 ///       Renders the lyrics layer offscreen with the invented demo song at the given song times
 ///       (several times → <out>-1.png, <out>-2.png, …).
+///
+///   Marble --cover-colors <image>
+///       Prints the edge light's colours for a cover picture.
+///
+///   Marble --cover-search "Artist" "Album" [--title T]
+///       Finds a cover through iTunes Search (artist and album only) and prints its colours.
 enum LyricsCLI {
     static func handle(_ args: [String]) -> Bool {
+        if let i = args.firstIndex(of: "--cover-colors"), i + 1 < args.count {
+            guard let data = FileManager.default.contents(atPath: args[i + 1]), let image = CoverArt.decode(data) else {
+                print("error: can't read \(args[i + 1])")
+                exit(1)
+            }
+            printColors(CoverArt.colors(of: image))
+            return true
+        }
+        if let i = args.firstIndex(of: "--cover-search"), i + 2 < args.count {
+            let title = args.firstIndex(of: "--title").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? ""
+            coverSearch(artist: args[i + 1], album: args[i + 2], title: title)
+            return true
+        }
         if let i = args.firstIndex(of: "--lyrics-snapshot"), i + 1 < args.count {
             snapshot(out: args[i + 1], args: args)
             return true
@@ -80,6 +99,35 @@ enum LyricsCLI {
                 print("wrote \(path) (t = \(t))")
             }
         }
+    }
+
+    private static func printColors(_ colors: [RGB]) {
+        print(colors.isEmpty ? "no colours (black and white): the wallpaper's ink" : colors.map(\.hex).joined(separator: " "))
+    }
+
+    private static func coverSearch(artist: String, album: String, title: String) {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        Task {
+            do {
+                print(CoverSearch.url(artist: artist, album: album, title: title).absoluteString)
+                guard let url = try await CoverSearch().artworkURL(artist: artist, album: album, title: title) else {
+                    print("no cover by this artist")
+                    exit(0)
+                }
+                print(url.absoluteString)
+                let (data, status) = try await URLSessionHTTPClient().get(URLRequest(url: url))
+                guard status == 200, let image = CoverArt.decode(data) else {
+                    print("error: download failed (\(status))")
+                    exit(1)
+                }
+                printColors(CoverArt.colors(of: image))
+                exit(0)
+            } catch {
+                print("error: \(error)")
+                exit(1)
+            }
+        }
+        RunLoop.main.run()
     }
 
     static var cacheDirectory: URL {

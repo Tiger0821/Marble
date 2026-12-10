@@ -84,6 +84,8 @@ and drops to half frame rate when idle.
 .build/release/Marble --backdrop /tmp/still.png --photo Photos/tim-wired.png   # the backup still
 .build/release/Marble --snapshot /tmp/frame.png --mouse 0.9,0.2 --swipe --click --palette white
 .build/release/Marble --snapshot /tmp/f.png --clicks 12 --frames 8   # consecutive frames, for flicker
+.build/release/Marble --snapshot /tmp/l.png --edge-light --lyrics-at 12.3   # edge light + demo lyrics
+.build/release/Marble --cover-colors cover.png    # the edge light's colours for a picture
 ```
 
 Marble opts out of macOS Game Mode (`GCSupportsGameMode` / `LSSupportsGameMode` = false).
