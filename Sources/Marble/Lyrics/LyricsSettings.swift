@@ -13,8 +13,16 @@ enum LyricsDisplayMode: String, CaseIterable {
     case wallpaper
     /// A click-through panel above windows.
     case floating
+    /// The current line, huge and centred on the main screen; the bust hides while it plays.
+    case bigWords
 
-    var title: String { self == .wallpaper ? "On Wallpaper" : "Floating" }
+    var title: String {
+        switch self {
+        case .wallpaper: return "On Wallpaper"
+        case .floating: return "Floating"
+        case .bigWords: return "Big Words"
+        }
+    }
 }
 
 enum LyricsAlignment: String, CaseIterable {

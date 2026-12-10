@@ -19,7 +19,9 @@ import simd
 ///          [--picture small|medium|large] [--position left|center|right]
 ///       (also prints where the lyrics column would go, top-left origin, in pixels)
 ///          [--edge-light [--cover <image> | --colors #hex,#hex] [--light-time 7]] [--lyrics-at 12.3]
-///       adds the edge light and/or the demo song's lyrics (Lyrics/EdgeLightSnapshot.swift)
+///          [--big-words] [--bounce 0.8 [--beat 1]]
+///       adds the edge light and/or the demo song's lyrics (Lyrics/EdgeLightSnapshot.swift);
+///       --big-words shows them as Big Words, with the bust hidden
 ///   Marble --backdrop <out.png> [--photo <path>] [--size 3024x1964] [--scale 2] [--palette black]
 ///       Renders the static backup still (head at rest), as bundled in the app.
 ///   Marble --apply-backdrop | --restore-backdrop
@@ -193,7 +195,7 @@ enum CLI {
         let col = LyricsController.wallpaperFrame(in: b, fontSize: LyricsAppearance().fontSize * Double(scale),
                                                   outline: engine.assets?.outline)
         print("lyrics column: \(Int(col.minX)) \(Int(b.height - col.maxY)) \(Int(col.width)) \(Int(col.height))")
-        if flag("--edge-light") || value("--lyrics-at") != nil {
+        if flag("--edge-light") || flag("--big-words") || value("--lyrics-at") != nil {
             EdgeLightSnapshot.overlay(file: out, column: col, pointScale: Double(scale), value: value, flag: flag)
         }
     }

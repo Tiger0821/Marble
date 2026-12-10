@@ -10,6 +10,8 @@ import LyricsCore
 /// light over it with the same Core Animation layer the app uses (through `CARenderer`), and with
 /// `--lyrics-at` the invented demo song's lyrics in their column at that song time (which also sets
 /// the swell). `--bounce` adds the beat's throw: `--beat`, or the demo song's pretend beat.
+/// `--big-words` hides the bust behind the background colour and draws Big Words instead of the
+/// column (the sung word in the cover's accent, swelling with the same beat).
 enum EdgeLightSnapshot {
     static func overlay(file: String, column: NSRect, pointScale: Double, value: (String) -> String?, flag: (String) -> Bool) {
         guard let data = FileManager.default.contents(atPath: file),
@@ -33,35 +35,42 @@ enum EdgeLightSnapshot {
         let root = CALayer()
         renderer.layer = root
 
+        let palette = Settings.shared.palette
+        var colors = DemoPlayback.coverColors
+        if let path = value("--cover") {
+            guard let d = FileManager.default.contents(atPath: path), let image = CoverArt.decode(d) else {
+                print("error: can't read \(path)")
+                exit(1)
+            }
+            colors = CoverArt.colors(of: image)
+        } else if let list = value("--colors") {
+            colors = list.split(separator: ",").compactMap { RGB(hex: String($0)) }
+        }
+        let bounce = Double(value("--bounce") ?? "") ?? 0
+        let fixed = Double(value("--beat") ?? "")
+        let beat: (TimeInterval) -> Double = { delay in
+            let b = fixed ?? songTime.map { BeatBounce.metronome(at: $0 - delay, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat) } ?? 0
+            return b * bounce
+        }
+        let bigWords = flag("--big-words")
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         root.frame = bounds
-        root.contents = wallpaper
+        if bigWords {
+            let bg = palette.bg
+            root.backgroundColor = CGColor(srgbRed: CGFloat(bg.x), green: CGFloat(bg.y), blue: CGFloat(bg.z), alpha: 1)
+        } else {
+            root.contents = wallpaper
+        }
         if flag("--edge-light") {
-            let palette = Settings.shared.palette
-            var colors = DemoPlayback.coverColors
-            if let path = value("--cover") {
-                guard let d = FileManager.default.contents(atPath: path), let image = CoverArt.decode(d) else {
-                    print("error: can't read \(path)")
-                    exit(1)
-                }
-                colors = CoverArt.colors(of: image)
-            } else if let list = value("--colors") {
-                colors = list.split(separator: ",").compactMap { RGB(hex: String($0)) }
-            }
-            if colors.isEmpty { colors = EdgeLightLayer.fallback(palette) }
+            let colors = colors.isEmpty ? EdgeLightLayer.fallback(palette) : colors
             let light = EdgeLightLayer()
             light.frame = bounds
             light.dark = !palette.ink
             light.setColors(colors, fade: 0)
             let swell = songTime.map { timeline.swell(at: $0) } ?? 0
             let time = Double(value("--light-time") ?? "") ?? 7
-            let bounce = Double(value("--bounce") ?? "") ?? 0
-            let fixed = Double(value("--beat") ?? "")
-            let beat: (TimeInterval) -> Double = { delay in
-                let b = fixed ?? songTime.map { BeatBounce.metronome(at: $0 - delay, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat) } ?? 0
-                return b * bounce
-            }
             let thrown = beat(0)
             light.show(EdgeLightScene.patches(width: Double(W), height: Double(H), colors: light.colorCount,
                                               time: time, swell: swell, level: 1, beat: beat), step: 0)
@@ -69,7 +78,29 @@ enum EdgeLightSnapshot {
             print("edge light: \(colors.map(\.hex).joined(separator: " ")), swell \(String(format: "%.2f", swell)), "
                   + "throw \(String(format: "%.2f", thrown)), \(light.dark ? "screen" : "multiply")")
         }
-        if let t = songTime, column.width > 0 {
+        if let t = songTime, bigWords {
+            let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: timeline, playing: true)
+            let frame = BigWordsFrame.make(state: state, time: t, size: CGSize(width: W, height: H),
+                                           look: BigWordsLook.resolve(palette: palette, cover: colors),
+                                           beat: beat(0), reduceMotion: false)
+            let image: CGImage? = MainActor.assumeIsolated {
+                let r = ImageRenderer(content: frame)
+                r.scale = 1
+                return r.cgImage
+            }
+            if let image {
+                let layer = CALayer()
+                layer.frame = bounds
+                layer.contents = image
+                root.addSublayer(layer)
+            }
+            let shown = frame.shown.map { s in
+                "line \(s.line.index) \(s.line.words.filter { $0.appear > 0 }.count)/\(s.words.count) words"
+                    + (s.line.leaving > 0 ? " leaving" : "")
+            }
+            print("big words: \(shown.joined(separator: ", ")), dots \(String(format: "%.2f", frame.dots)), "
+                  + "beat \(String(format: "%.2f", frame.beat))")
+        } else if let t = songTime, column.width > 0 {
             var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette)
             appearance.fontSize *= pointScale
             let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: timeline,
@@ -112,7 +143,8 @@ enum EdgeLightSnapshot {
             }
         }
         ImageOps.writePNG(bytes: rgba, W, H, channels: 4, to: URL(fileURLWithPath: file))
-        let added = [flag("--edge-light") ? "the edge light" : nil, songTime != nil ? "lyrics" : nil].compactMap { $0 }
+        let added = [flag("--edge-light") ? "the edge light" : nil,
+                     songTime != nil ? (bigWords ? "Big Words" : "lyrics") : nil].compactMap { $0 }
         print("wrote \(file) with \(added.joined(separator: " and "))")
     }
 }
