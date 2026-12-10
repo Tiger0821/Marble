@@ -14,3 +14,6 @@ dist/
 *.ply
 sharp_depth*.png
 Busts/
+
+# Built from tools/3d/landmarks.swift
+tools/3d/landmarks
