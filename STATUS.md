@@ -29,6 +29,13 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **No more dark gaps with SHARP**: SHARP's depth has real cliffs (a cheek dropping to the hair
+  behind it). A photo has only a few pixels on a cliff, so when the head turned they were stretched
+  and thinned out, which read as a dark band down the side of the face. Learned depth is now capped
+  at slope 1.5 (`ReliefBuilder.limitSlope`), so a full turn stretches nothing past where thinning starts.
+- **Generated pictures sit in the middle of the screen** (Generate, A new picture every minute):
+  objects are centred vertically; people still stand on the bottom edge. Position still picks
+  left, centre or right.
 - **Lyrics keep clear of the picture** (`PictureLayout.swift`): each picture gets a coarse outline
   of its subject; the lyrics column starts past the subject's edge, widens into the screen margin,
   and if it's still narrow tries the other side, then a little higher or lower. Only a picture that

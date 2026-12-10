@@ -295,7 +295,8 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
 
     /// Bust image rectangle on the target: x, y (top-left, px) and height (px).
     private func bustRect(size: SIMD2<Float>, assets: ReliefAssets) -> SIMD3<Float> {
-        PictureLayout.rect(size: size, aspect: assets.aspect, faceHeight: assets.faceHeight, headUV: assets.headUV)
+        PictureLayout.rect(size: size, aspect: assets.aspect, faceHeight: assets.faceHeight, headUV: assets.headUV,
+                           centered: assets.centered)
     }
 
     private func ensureTargets(_ W: Int, _ H: Int) {

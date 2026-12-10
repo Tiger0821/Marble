@@ -15,6 +15,8 @@ final class ReliefAssets {
     let faceHeight: Float
     /// The subject's shape, so the lyrics can keep clear of it.
     let outline: PictureOutline
+    /// Drawn in the middle of the screen (an object), not standing on the bottom edge (a person).
+    let centered: Bool
     // Real 3D model (nil → the photo's 2.5D relief grid is drawn instead).
     let model: MTLBuffer?
     let modelIndices: MTLBuffer?
@@ -76,7 +78,9 @@ final class ReliefAssets {
         headUV = r.headUV
         neckV = r.neckV
         faceHeight = r.faceHeight
-        outline = PictureOutline(mask: r.mask, width: w, height: h, faceHeight: r.faceHeight, headUV: r.headUV)
+        centered = r.centered
+        outline = PictureOutline(mask: r.mask, width: w, height: h, faceHeight: r.faceHeight, headUV: r.headUV,
+                                 centered: r.centered)
         if let bust,
            let mb = device.makeBuffer(bytes: bust.vertices, length: bust.vertices.count * MemoryLayout<BustModel.Vertex>.stride),
            let mi = device.makeBuffer(bytes: bust.indices, length: bust.indices.count * MemoryLayout<UInt32>.stride) {

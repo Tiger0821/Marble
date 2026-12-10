@@ -9,7 +9,8 @@ enum PictureLayout {
     /// Size sets the face height (or, with no face, the picture height). When Large wouldn't fit the
     /// screen (a close-up face, a wide picture), all three sizes shrink together, so Small, Medium
     /// and Large always stay 0.38 : 0.50 : 0.62 of each other instead of all hitting the same limit.
-    static func rect(size: SIMD2<Float>, aspect: Float, faceHeight: Float, headUV: SIMD2<Float>,
+    /// A person stands on the bottom edge; a `centered` picture (an object) sits in the middle.
+    static func rect(size: SIMD2<Float>, aspect: Float, faceHeight: Float, headUV: SIMD2<Float>, centered: Bool = false,
                      sizeIndex: Int = Settings.shared.sizeIndex,
                      positionIndex: Int = Settings.shared.positionIndex) -> SIMD3<Float> {
         func wanted(_ i: Int) -> Float {
@@ -22,7 +23,7 @@ enum PictureLayout {
         let w = h * aspect
         var x = Settings.positions[min(max(positionIndex, 0), Settings.positions.count - 1)].x * size.x - headUV.x * w
         x = min(max(x, -w * 0.25), size.x - w * 0.75)
-        let y = size.y - h + size.y * 0.02
+        let y = centered ? (size.y - h) / 2 : size.y - h + size.y * 0.02
         return SIMD3(x, y, h)
     }
 }
@@ -32,6 +33,7 @@ struct PictureOutline {
     let aspect: Float
     let faceHeight: Float
     let headUV: SIMD2<Float>
+    let centered: Bool
     /// For each of `rows.count` horizontal bands, top to bottom, the subject's left and right edge
     /// (u, 0…1 of the picture width); (1, 0) where the band is empty.
     let rows: [SIMD2<Float>]
@@ -41,10 +43,11 @@ struct PictureOutline {
     /// From a subject mask (0…1, row-major, top-left origin). A column counts in a band when at
     /// least 15% of the band's rows cover it, so stray specks don't widen the outline. Faint edges
     /// count (over 0.2), since the wallpaper draws a dark rim there.
-    init(mask: [Float], width w: Int, height h: Int, faceHeight: Float, headUV: SIMD2<Float>) {
+    init(mask: [Float], width w: Int, height h: Int, faceHeight: Float, headUV: SIMD2<Float>, centered: Bool = false) {
         aspect = Float(w) / Float(max(h, 1))
         self.faceHeight = faceHeight
         self.headUV = headUV
+        self.centered = centered
         var rows: [SIMD2<Float>] = []
         var counts = [Int](repeating: 0, count: w)
         for b in 0..<Self.bands {
@@ -68,7 +71,7 @@ struct PictureOutline {
     /// of `size`; nil if it has nothing there.
     func span(size: SIMD2<Float>, y0: Float, y1: Float,
               sizeIndex: Int = Settings.shared.sizeIndex, positionIndex: Int = Settings.shared.positionIndex) -> (Float, Float)? {
-        let r = PictureLayout.rect(size: size, aspect: aspect, faceHeight: faceHeight, headUV: headUV,
+        let r = PictureLayout.rect(size: size, aspect: aspect, faceHeight: faceHeight, headUV: headUV, centered: centered,
                                    sizeIndex: sizeIndex, positionIndex: positionIndex)
         let pw = r.z * aspect
         let b0 = Int(((y0 - r.y) / r.z * Float(rows.count)).rounded(.down))

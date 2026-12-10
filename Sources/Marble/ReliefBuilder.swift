@@ -22,6 +22,8 @@ struct Relief {
     var bustModel: URL? = nil      // a real 3D mesh fitted to this photo (`<photo>.bust`), if any
     var source: URL? = nil         // the photo this was built from
     var crop: CGRect? = nil        // the part of the (≤2048 px) photo it covers, top-left origin
+    var centered = false           // an object, not a person (e.g. Generate's pictures): drawn in the
+                                   // middle of the screen instead of standing on its bottom edge
 }
 
 /// Facial landmarks in output pixels (top-left origin).
@@ -180,6 +182,7 @@ enum ReliefBuilder {
         relief.notes = notes + relief.notes
         relief.source = url
         relief.crop = crop
+        relief.centered = wholeTurns
         relief.bustModel = BustModel.url(forPhoto: url)
         if let m = relief.bustModel {
             relief.notes.append("3D model \(m.lastPathComponent)\(m == BustModel.localURL(forPhoto: url) ? " (local)" : "")")
@@ -229,6 +232,46 @@ enum ReliefBuilder {
 
     // MARK: - Assembly
 
+    /// Caps how steep the height field gets (`k`: depth per distance, both in image heights), so a
+    /// cliff becomes a ramp at most that steep, half from raising its foot and half from lowering
+    /// its top. A single photo has only a few pixels on a cliff; turned toward us they'd be
+    /// stretched across the screen (and thinned out to hide it), which reads as a dark gap.
+    static func limitSlope(_ depth: [Float], _ w: Int, _ h: Int, _ k: Float) -> [Float] {
+        let s = k / Float(h), d = s * Float(2).squareRoot()
+        func pass(_ v: inout [Float], raise: Bool) {
+            func fold(_ a: Float, _ b: Float) -> Float { raise ? max(a, b) : min(a, b) }
+            let sg: Float = raise ? -1 : 1
+            for y in 0..<h {
+                for x in 0..<w {
+                    var c = v[y * w + x]
+                    if x > 0 { c = fold(c, v[y * w + x - 1] + sg * s) }
+                    if y > 0 {
+                        c = fold(c, v[(y - 1) * w + x] + sg * s)
+                        if x > 0 { c = fold(c, v[(y - 1) * w + x - 1] + sg * d) }
+                        if x < w - 1 { c = fold(c, v[(y - 1) * w + x + 1] + sg * d) }
+                    }
+                    v[y * w + x] = c
+                }
+            }
+            for y in stride(from: h - 1, through: 0, by: -1) {
+                for x in stride(from: w - 1, through: 0, by: -1) {
+                    var c = v[y * w + x]
+                    if x < w - 1 { c = fold(c, v[y * w + x + 1] + sg * s) }
+                    if y < h - 1 {
+                        c = fold(c, v[(y + 1) * w + x] + sg * s)
+                        if x < w - 1 { c = fold(c, v[(y + 1) * w + x + 1] + sg * d) }
+                        if x > 0 { c = fold(c, v[(y + 1) * w + x - 1] + sg * d) }
+                    }
+                    v[y * w + x] = c
+                }
+            }
+        }
+        var up = depth, down = depth
+        pass(&up, raise: true)
+        pass(&down, raise: false)
+        return zip(up, down).map { ($0 + $1) / 2 }
+    }
+
     private static func assemble(lum lum0: [Float], mask: [Float], w: Int, h: Int, face: FaceGeometry?,
                                  disparity: [Float]?, shadeFromDepth: Bool, wholeTurns: Bool = false) -> Relief {
         let n = w * h
@@ -265,6 +308,10 @@ enum ReliefBuilder {
                 }
             }
             notes.append(String(format: "disparity quantiles %.3f…%.3f, range %.3f", lo, hi, range))
+            // Learned depth (SHARP's above all) has real cliffs, e.g. where a cheek drops to the
+            // hair behind it. At most 1.5 steep, the head's full turn (about 0.28 rad) stretches
+            // no photo pixel past where the renderer starts thinning it out.
+            if !wholeTurns { depth = limitSlope(depth, w, h, 1.5) }
         } else {
             for i in 0..<n { depth[i] = compress(infl[i]) }
             if let f = face { addFacePrior(&depth, infl: infl, w: w, h: h, face: f, fw: fw, fh: fh) }
