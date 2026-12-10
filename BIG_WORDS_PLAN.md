@@ -112,3 +112,7 @@ scenes.
 - **Zoomed out a little**: words fit 78% of the width instead of 94%, a landed word is always kept
   whole on screen whatever the squash, overshoot or kick, and the view eases back 6% over 0.6 s
   after each landing (`WildWords.zoom`, tested).
+- **Word-by-word timing** (NetEase's, for Chinese, Japanese and Korean songs): checked on invented
+  Chinese lines with `--lrc <file>`. Characters sung close together land together (up to three),
+  a word that is only a space never starts a group, and a group lands when its first real word is
+  sung (tested for Wild and Flight). Chinese serif lines use macOS's Song-style serif.

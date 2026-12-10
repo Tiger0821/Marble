@@ -16,15 +16,17 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
   fixed lyrics design and deleting photos. The app is now 1.7 (build 7), with Big Words (Calm, Wild and Flight) and Edge Light
   flowing and swelling on the beat; a v1.7 release can be made with `scripts/package.sh`.
-- `swift test`: 144 tests, all passing.
+- `swift test`: 146 tests, all passing.
 
 ## In progress
 
 - **Big Words Wild with two colours and moving letters** (branch `claude/lyrics-screen-5f237b`; see
   the end of `BIG_WORDS_PLAN.md`). Wild now keeps to two colours per song taken from the cover,
   draws each letter on its own so words land with a wave, an arc or a tall stretch, changes typeface
-  (sans, serif, rounded) line by line, and is zoomed out a little so words stay whole. Checked with
-  snapshots and a demo clip; not merged or installed yet.
+  (sans, serif, rounded) line by line, and is zoomed out a little so words stay whole. Also checked
+  Wild and Flight with NetEase's word-by-word timing on invented Chinese lines (`--lrc <file>` for
+  snapshots): fast characters land together, a word that is only a space never lands alone. Checked
+  with snapshots and a demo clip; not merged or installed yet.
 
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:

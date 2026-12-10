@@ -7,6 +7,33 @@ final class WildWordsTests: XCTestCase {
         LyricTimeline(LRCParser.parse(lrc), duration: duration)
     }
 
+    func testWordByWordChineseTimingGroupsCharactersAndNeverSlamsASpace() {
+        // Invented placeholder words, timed one character at a time (as NetEase's word timing is),
+        // with chunks that are only a space, one of them starting a line.
+        let tl = timeline("""
+        [00:10.00]<00:10.00>纸<00:10.12>船<00:10.24> <00:10.30>漂<00:10.70>过<00:10.85>水<00:11.00>面<00:11.60>
+        [00:14.00]<00:14.00> <00:14.40>安<00:14.55>静<00:15.20>
+        [00:16.00]<00:16.00> <00:16.50>
+        """)
+        XCTAssertTrue(tl.lines[0].exactWords)
+        for i in 0..<2 {
+            let groups = WildWords.groups(tl, i)
+            XCTAssertFalse(groups.isEmpty)
+            for g in groups {
+                let real = g.words.filter { !tl.lines[i].words[$0].text.allSatisfy(\.isWhitespace) }
+                XCTAssertFalse(real.isEmpty, "a group of only spaces in line \(i)")
+                XCTAssertLessThanOrEqual(real.count, WildWords.maxGroup)
+                // It lands when its first real word is sung.
+                XCTAssertEqual(g.start, tl.lines[i].words[real[0]].start, accuracy: 1e-9)
+            }
+        }
+        // Characters sung fast land together.
+        XCTAssertEqual(WildWords.groups(tl, 0).first.map { tl.lines[0].words[$0.words].map(\.text).joined() }, "纸船 ")
+        XCTAssertEqual(WildWords.groups(tl, 1).first?.start ?? 0, 14.4, accuracy: 1e-9)
+        // A line that is only a space has nothing to slam.
+        XCTAssertTrue(WildWords.groups(tl, 2).isEmpty)
+    }
+
     func testFastWordsLandTogetherAndGroupsStayInTheirLine() {
         let tl = timeline("""
         [00:10.00]<00:10.00>I <00:10.08>was <00:10.14>so <00:10.60>far <00:11.30>away<00:12.00>

@@ -60,16 +60,21 @@ public enum WildWords {
     /// The groups of line `i`, in order (none for an empty line).
     public static func groups(_ tl: LyricTimeline, _ i: Int) -> [Group] {
         let words = tl.lines[i].words
-        guard !tl.lines[i].isBreak, !words.isEmpty else { return [] }
+        // A word that is only a space (the parser drops most, but word-by-word timing can bring
+        // others) never starts a group of its own, and a group lands when its first real word is sung.
+        func blank(_ j: Int) -> Bool { words[j].text.allSatisfy(\.isWhitespace) }
+        guard !tl.lines[i].isBreak, let firstReal = words.indices.first(where: { !blank($0) }) else { return [] }
         var out: [Group] = []
-        var first = 0
+        var first = 0, lead = firstReal
         func close(_ end: Int) {
-            out.append(Group(line: i, words: first..<end, start: words[first].start, seed: i * 1009 + out.count,
+            out.append(Group(line: i, words: first..<end, start: words[lead].start, seed: i * 1009 + out.count,
                              index: out.count))
             first = end
         }
-        for j in 1..<words.count where words[j].start - words[first].start >= minGap || j - first >= maxGroup {
+        for j in (firstReal + 1)..<max(firstReal + 1, words.count) where !blank(j)
+            && (words[j].start - words[lead].start >= minGap || j - first >= maxGroup) {
             close(j)
+            lead = j
         }
         close(words.count)
         return out

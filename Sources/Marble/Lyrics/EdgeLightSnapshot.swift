@@ -12,7 +12,8 @@ import LyricsCore
 /// the swell). `--bounce` adds the beat's throw: `--beat`, or the demo song's pretend beat.
 /// `--big-words` hides the bust behind the background colour and draws Big Words instead of the
 /// column (the sung word in the cover's accent, swelling with the same beat); `--wild` and
-/// `--flight` use its other motions.
+/// `--flight` use its other motions. `--lrc <file>` uses that file's (invented) lyrics instead of the
+/// demo song's, for trying other scripts and word-by-word timing.
 enum EdgeLightSnapshot {
     static func overlay(file: String, column: NSRect, pointScale: Double, value: (String) -> String?, flag: (String) -> Bool) {
         guard let data = FileManager.default.contents(atPath: file),
@@ -23,7 +24,8 @@ enum EdgeLightSnapshot {
         }
         let W = wallpaper.width, H = wallpaper.height
         let bounds = CGRect(x: 0, y: 0, width: W, height: H)
-        let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
+        let lrc = value("--lrc").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? DemoPlayback.lrc
+        let timeline = LyricTimeline(LRCParser.parse(lrc), duration: DemoPlayback.track.duration)
         let songTime = value("--lyrics-at").flatMap(Double.init)
 
         // The renderer only sees layer changes committed after it is given the root layer.
