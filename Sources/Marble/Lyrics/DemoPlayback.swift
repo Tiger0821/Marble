@@ -23,6 +23,10 @@ final class DemoPlayback {
     [00:41.50]Drifting home
     """
 
+    /// The edge light's colours for the demo song, which has no cover: invented, lantern orange,
+    /// dusk violet and a pink.
+    static let coverColors = [RGB(1.0, 0.48, 0.22), RGB(0.47, 0.3, 1.0), RGB(1.0, 0.27, 0.55)]
+
     var result: LyricsResult { .synced(Self.lrc) }
 
     private var timer: Timer?

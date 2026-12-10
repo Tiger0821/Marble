@@ -44,6 +44,29 @@ public enum PlayerScripts {
         """
     }
 
+    /// The current track's cover: Music returns the artwork's bytes in their own format (JPEG,
+    /// PNG), Spotify a link to the image. `missing value` when there is none (Apple Music
+    /// streams often have no artwork here).
+    public static func artwork(_ player: PlayerKind) -> String {
+        let body = player == .music
+            ? """
+                set theTrack to current track
+                if (count of artworks of theTrack) is 0 then return missing value
+                return raw data of artwork 1 of theTrack
+              """
+            : """
+                return artwork url of current track
+              """
+        return """
+        if application id "\(player.bundleID)" is not running then error "not running" number -600
+        with timeout of 3 seconds
+            tell application id "\(player.bundleID)"
+        \(body)
+            end tell
+        end timeout
+        """
+    }
+
     /// One harmless read with a long timeout: the first time, it makes macOS show its "Allow"
     /// prompt and waits for the answer.
     public static func consent(_ player: PlayerKind) -> String {

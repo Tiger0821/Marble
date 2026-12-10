@@ -13,6 +13,9 @@ final class LyricsController {
     private let service = NowPlayingService()
     private let client = LRCLIBClient(cache: LyricsCache(directory: LyricsCLI.cacheDirectory))
     private let offsets = OffsetStore()
+    private let cover = CoverArt()
+    /// Track id the cover colours belong to (or are being looked up for).
+    private var coverFor: String?
     private unowned let wallpaper: WallpaperController
 
     private var wallpaperHost: NSHostingView<LyricsView>?
@@ -127,9 +130,12 @@ final class LyricsController {
         updateVisibility()
         updateReact()
         updateMotion()
+        updateCover()
     }
 
     private func stopEverything() {
+        cover.cancel()
+        coverFor = nil
         service.stop()
         demo?.stop()
         setEditing(false)
@@ -347,7 +353,30 @@ final class LyricsController {
         }
         updateReact()
         updateMotion()
+        updateCover()
         if hadProblems != Set(s.permissionProblems.keys) { postStatus() }
+    }
+
+    /// Looks up the new song's cover colours while the edge light is on. The old colours stay
+    /// until the new ones arrive.
+    private func updateCover() {
+        guard settings.enabled, settings.edgeLight, let np = status.current, let track = np.track else {
+            cover.cancel()
+            coverFor = nil
+            return
+        }
+        guard coverFor != track.id else { return }
+        coverFor = track.id
+        if demo != nil {
+            if model.coverColors != DemoPlayback.coverColors { model.coverColors = DemoPlayback.coverColors }
+            return
+        }
+        let askPlayer = status.permissionProblems[np.player] == nil && !np.positionEstimated
+        cover.colors(for: track, player: np.player, askPlayer: askPlayer) { [weak self] colors in
+            guard let self, self.coverFor == track.id else { return }
+            self.log("cover colours for \(track.id): \(colors.map(\.hex))")
+            if self.model.coverColors != colors { self.model.coverColors = colors }
+        }
     }
 
     private func commit(_ st: LyricsRenderState) {

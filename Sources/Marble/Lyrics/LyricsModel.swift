@@ -106,6 +106,9 @@ final class LyricsModel: ObservableObject {
     /// pauses entirely; `still` is bumped to draw the one frame each change needs.
     @Published var moving = false
     @Published private(set) var still = 0
+    /// The playing song's cover colours for the edge light; [] means use the wallpaper's ink.
+    /// Kept through a song change until the new cover's colours arrive, so they can blend.
+    @Published var coverColors: [RGB] = []
 
     func redrawOnce() { still &+= 1 }
 
