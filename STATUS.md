@@ -14,14 +14,14 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it and pushed.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.3 (build 3), with Edge Light and its beat bounce; a
-  v1.3 release can be made with `scripts/package.sh`.
+  fixed lyrics design and deleting photos. The app is now 1.4 (build 4), with Edge Light flowing and swelling on the
+  beat; a v1.4 release can be made with `scripts/package.sh`.
 - `swift test`: 83 tests, all passing.
 
 ## In progress
 
-- **Edge Light flows like water, with a gentler beat** (branch `claude/lyrics-screen-5f237b`, after
-  1.3; not merged or installed). The user found 1.3's punch too flashy. Now each beat swells the
+- **Edge Light flows like water, with a gentler beat** (version 1.4, branch
+  `claude/lyrics-screen-5f237b`). The user found 1.3's punch too flashy. Now each beat swells the
   light softly (rises in 0.12 s, eases down, about 18% bigger at 80%, barely brighter), rolling up
   from the bottom of the screen to the top in 0.2 s. The patches travel round the edges in a slow
   current (some each way, a lap in 2–3 minutes), drawn out along the edge and wobbling.
