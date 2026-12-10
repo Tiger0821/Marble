@@ -19,7 +19,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## In progress
 
-- Nobody yet. Put your name and the task here when you start something.
+- **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
+  switch (With / Without SHARP) for photos with a local bust in `Application Support/Marble/Busts/`.
+  First result on Tim Wired: the 3D shape is clearly closer to the photo, but in the dithered wallpaper
+  the difference is small. Not merged yet.
 
 ## Done recently (newest first)
 
@@ -40,9 +43,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - More lyric motions. Original designs only (see the rules below and `REFERENCE_NOTES.md`).
 - A v1.1 release with the new Settings.
-- A better face shape for the bust. We tried Apple's SHARP model (one photo → 3D): the face is more
-  detailed, but its license is **research use only**, so it stays on one Mac. Nothing made with
-  SHARP goes in this repo or in a release.
+- A better face shape for the bust: SHARP is being tried locally (see In progress).
 
 ## Ground rules
 
@@ -54,6 +55,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   (`--lyrics-demo`) is invented for this project.
 - **Lyrics look is our own.** VoxelVerse is only a reference for the general feel. Don't copy its
   code, assets, fonts, style names or branding, and don't download, decompile or work around the paid app.
+- **SHARP stays local.** Apple's SHARP model is research-use only. Its weights, its `.ply` output
+  and busts made from it live outside the repo (`Application Support/Marble/Busts/`). Never commit
+  or release anything made with SHARP, including screenshots and backdrops.
 - **Plan before big features**: write a short plan (like `LYRICS_PLAN.md`) and agree on it first.
 - **Small commits**: run `swift test` before each commit, and commit each step that works.
 - **Test the real app**: use `scripts/build-app.sh`, which installs `~/Applications/Marble.app`,

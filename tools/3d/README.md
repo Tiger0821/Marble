@@ -46,3 +46,28 @@ Delete `Photos/<photo>.bust` to go back to the 2.5D relief for that photo.
 
 Note: transformers 5.x renamed the DINOv2 attention weights, so Hunyuan3D-2's checkpoint fails to
 load with "Missing key(s) … q_proj". That's why the setup pins transformers, plus the diffusers and huggingface_hub versions from the same period.
+
+## SHARP face (local only)
+
+Apple's [SHARP](https://github.com/apple/ml-sharp) turns one photo into 3D Gaussians and gets the
+face closer to the photo than Hunyuan does. Its license is **research use only**, so this step runs
+on your own Mac and its output never goes in the repo (see `SHARP_PLAN.md`).
+
+```bash
+mkdir -p ~/Developer/sharp/checkpoints && cd ~/Developer/sharp
+git clone --depth 1 https://github.com/apple/ml-sharp.git
+uv venv --python 3.13 .venv && source .venv/bin/activate
+uv pip install -r ml-sharp/requirements.txt trimesh
+curl -fL -o checkpoints/sharp_2572gikvuh.pt https://ml-site.cdn-apple.com/models/sharp/sharp_2572gikvuh.pt  # 2.8 GB
+
+P=tim-wired; W=~/Developer/3d-tools/work/$P; R=/path/to/Marble
+$R/.build/release/Marble --dump-relief $R/Photos/$P.png $W          # also writes color.png
+mkdir -p $W/in && cp $W/color.png $W/in/$P.png
+sharp predict -i $W/in -o $W/sharp -c ~/Developer/sharp/checkpoints/sharp_2572gikvuh.pt   # ~1 min on MPS
+python $R/tools/3d/sharp_depth.py $W/sharp/$P.ply $W $W/depth
+python $R/tools/3d/sharp_face.py $R/Photos/$P.bust $W $W/depth \
+    ~/Library/Application\ Support/Marble/Busts/$P.bust $W/prev
+```
+
+Then Settings › Wallpaper › Face switches between With SHARP and Without SHARP. Builds ignore
+local busts (`MARBLE_NO_LOCAL_BUSTS`), so nothing made from them ends up inside the app.
