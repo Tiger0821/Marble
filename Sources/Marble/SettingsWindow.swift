@@ -19,6 +19,8 @@ protocol PhotoActions: AnyObject {
     /// The photo being turned into a bust right now.
     var buildingRef: String? { get }
     func usePhoto(_ url: URL, ref: String)
+    /// Builds the current photo's bust again (after Settings › Face changes).
+    func reloadPhoto()
     func importPhoto(_ url: URL)
     func showPhotoPanel()
     /// Moves Marble's copy of a photo the user added to the Trash.
@@ -129,6 +131,7 @@ struct WallpaperSettingsView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     preview
                     photoStrip
+                    if currentHasLocalBust { faceChoice }
                 }
                 .frame(width: 440)
 
@@ -276,6 +279,34 @@ struct WallpaperSettingsView: View {
     }
 
     // MARK: Look
+
+    // MARK: Face
+
+    /// The current photo has a local bust (Application Support/Marble/Busts, e.g. a SHARP face).
+    private var currentHasLocalBust: Bool {
+        guard let url = s.photoRef.flatMap(PhotoLibrary.resolve) else { return false }
+        return BustModel.localFile(forPhoto: url) != nil
+    }
+
+    private var faceChoice: some View {
+        HStack(spacing: 12) {
+            Text("Face").font(.headline)
+            Picker("Face", selection: Binding(get: { s.useLocalBust }, set: { on in
+                guard on != s.useLocalBust else { return }
+                s.useLocalBust = on
+                photos.reloadPhoto()
+            })) {
+                Text("Without SHARP").tag(false)
+                Text("With SHARP").tag(true)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(width: 240)
+            .disabled(photos.isBuildingBust)
+            Spacer()
+        }
+        .help("With SHARP uses this photo's local bust, whose face was made with Apple's SHARP model on this Mac. Without SHARP uses the regular bust.")
+    }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -771,7 +802,7 @@ struct AboutView: View {
 
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 row("Photo", photoName)
-                row("Model", engine.assets?.model != nil ? "Real 3D bust" : "Depth relief from the photo")
+                row("Model", modelName)
                 row("Screens", "\(NSScreen.screens.count)")
                 row("Graphics", "Metal on \(engine.device.name), up to \(Settings.shared.frameRate) fps")
                 row("Shortcuts", "⌘, Settings    ⌃⌥⌘L Move lyrics    ⌘Q Quit")
@@ -791,6 +822,12 @@ struct AboutView: View {
                 .padding(.bottom, 20)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var modelName: String {
+        guard engine.assets?.model != nil else { return "Depth relief from the photo" }
+        let local = Settings.shared.photoRef.flatMap(PhotoLibrary.resolve).flatMap(BustModel.localURL) != nil
+        return local ? "Real 3D bust, SHARP face (local)" : "Real 3D bust"
     }
 
     private func row(_ label: String, _ value: String) -> some View {

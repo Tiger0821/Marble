@@ -85,6 +85,12 @@ final class Settings {
         get { (value("backdrop") as? Bool) ?? true }
         set { store("backdrop", newValue) }
     }
+    /// Draw the photo's local bust (Application Support/Marble/Busts, e.g. with a SHARP face)
+    /// when it has one; off draws the regular bust. Settings › Face: With / Without SHARP.
+    var useLocalBust: Bool {
+        get { (value("localBust") as? Bool) ?? true }
+        set { store("localBust", newValue) }
+    }
     /// "bundle:<file name>" for a bundled photo, otherwise an absolute path.
     var photoRef: String? {
         get { value("photoRef") as? String }

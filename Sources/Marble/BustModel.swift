@@ -19,7 +19,13 @@ struct BustModel {
     /// One here wins over the bust beside the photo.
     static var localDir: URL { PhotoLibrary.supportDir.appendingPathComponent("Busts", isDirectory: true) }
 
+    /// The photo's local bust, if it has one and Settings › Face is "With SHARP".
     static func localURL(forPhoto photo: URL) -> URL? {
+        Settings.shared.useLocalBust ? localFile(forPhoto: photo) : nil
+    }
+
+    /// The photo's local bust file, whatever the setting says.
+    static func localFile(forPhoto photo: URL) -> URL? {
         // Builds render the bundled backup wallpaper with this set, so nothing made from a
         // local-only bust (e.g. SHARP) can end up inside the app or a release.
         if ProcessInfo.processInfo.environment["MARBLE_NO_LOCAL_BUSTS"] != nil { return nil }
@@ -27,14 +33,19 @@ struct BustModel {
         return FileManager.default.fileExists(atPath: u.path) ? u : nil
     }
 
-    /// Every bust that exists for this photo, the one to draw first.
+    /// Every bust file for this photo (local one first), whatever the setting says.
     static func urls(forPhoto photo: URL) -> [URL] {
         let beside = photo.deletingPathExtension().appendingPathExtension("bust")
-        return [localURL(forPhoto: photo), FileManager.default.fileExists(atPath: beside.path) ? beside : nil]
+        return [localFile(forPhoto: photo), FileManager.default.fileExists(atPath: beside.path) ? beside : nil]
             .compactMap { $0 }
     }
 
-    static func url(forPhoto photo: URL) -> URL? { urls(forPhoto: photo).first }
+    /// The bust to draw: the local one when Settings › Face allows it, else the one beside the photo.
+    static func url(forPhoto photo: URL) -> URL? {
+        if let local = localURL(forPhoto: photo) { return local }
+        let beside = photo.deletingPathExtension().appendingPathExtension("bust")
+        return FileManager.default.fileExists(atPath: beside.path) ? beside : nil
+    }
 
     static func load(_ url: URL) -> BustModel? {
         guard let data = try? Data(contentsOf: url), data.count >= 16,

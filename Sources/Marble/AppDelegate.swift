@@ -80,6 +80,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     var isBuildingBust: Bool { building }
     var buildingRef: String? { buildingPhoto }
     func usePhoto(_ url: URL, ref: String) { loadPhoto(url, ref: ref) }
+    func reloadPhoto() {
+        guard let ref = Settings.shared.photoRef, let url = PhotoLibrary.resolve(ref) else { return }
+        loadPhoto(url, ref: ref)
+    }
     func importPhoto(_ url: URL) { choosePhoto(url, importing: true) }
     func showPhotoPanel() { openPhotoPanel() }
 
@@ -216,7 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         else if s.paused { lines = ["\(photo) · paused"] }
         else { lines = ["\(photo) · live on \(screens) screen\(screens == 1 ? "" : "s")"] }
         if let url = s.photoRef.flatMap(PhotoLibrary.resolve), BustModel.localURL(forPhoto: url) != nil {
-            lines.append("3D bust: local (Busts folder)")
+            lines.append("Face: SHARP (local bust)")
         }
         if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
         return lines
