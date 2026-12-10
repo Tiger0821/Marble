@@ -19,10 +19,26 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## In progress
 
-- Nobody yet. Put your name and the task here when you start something.
+- **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
+  switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
+  a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.
+  `tools/3d/sharp_photo.sh <photo>` makes either one.
+  First result on Tim Wired: the 3D shape is clearly closer to the photo, but in the dithered wallpaper
+  the difference is small. Not merged yet.
 
 ## Done recently (newest first)
 
+- **Morph between pictures** (after obamify, MIT; `Morph.swift`): tiles of the old picture fly to
+  their places in the new one. Skipped with Reduce Motion. Test: `Marble --snapshot out.png --photo A
+  --morph-to B --at 1 --strip 0.3`.
+- **A new picture every minute** (Settings › Wallpaper): the Generate picture of the current minute,
+  hashed as UTC `yyyy-MM-ddTHH:mmZ` (`TimeArt.swift`); the next one is made ~10 s early.
+- **Grain option removed**: dithering is always Medium.
+- **Generate a photo** (Settings › Wallpaper › Photo › Generate…): type anything. Its SHA-256 sets a
+  strange attractor and walks the drunken bishop (OpenSSH's randomart, 17×9 board, 2 bits per move);
+  as the attractor is drawn its a and b follow the bishop (`HashArt.swift`). Depth is the bishop's
+  step (S back, E front), saved beside the picture as `<photo>.depth`, so the layers separate when
+  it turns. The popover shows the randomart box. `Marble --hash-art <text> <out.png>` from the CLI.
 - **Delete your own photos**: right-click a photo you added, or use the "Your Photos" list. They go
   to the Trash with their `.bust` model; deleting the wallpaper's photo goes back to Tim Wired.
 - **Settings preview** draws at the screen's resolution and scales down, so it isn't pixelated.
@@ -40,9 +56,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - More lyric motions. Original designs only (see the rules below and `REFERENCE_NOTES.md`).
 - A v1.1 release with the new Settings.
-- A better face shape for the bust. We tried Apple's SHARP model (one photo → 3D): the face is more
-  detailed, but its license is **research use only**, so it stays on one Mac. Nothing made with
-  SHARP goes in this repo or in a release.
+- A better face shape for the bust: SHARP is being tried locally (see In progress).
 
 ## Ground rules
 
@@ -54,6 +68,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   (`--lyrics-demo`) is invented for this project.
 - **Lyrics look is our own.** VoxelVerse is only a reference for the general feel. Don't copy its
   code, assets, fonts, style names or branding, and don't download, decompile or work around the paid app.
+- **SHARP stays local.** Apple's SHARP model is research-use only. Its weights, its `.ply` output
+  and busts made from it live outside the repo (`Application Support/Marble/Busts/`). Never commit
+  or release anything made with SHARP, including screenshots and backdrops.
 - **Plan before big features**: write a short plan (like `LYRICS_PLAN.md`) and agree on it first.
 - **Small commits**: run `swift test` before each commit, and commit each step that works.
 - **Test the real app**: use `scripts/build-app.sh`, which installs `~/Applications/Marble.app`,

@@ -29,10 +29,8 @@ final class Settings {
         ("Small", 0.38, 0.72), ("Medium", 0.50, 0.88), ("Large", 0.62, 1.0),
     ]
     static let positions: [(name: String, x: Float)] = [("Left", 0.28), ("Center", 0.5), ("Right", 0.72)]
-    /// Dither cell and particle size, in points.
-    static let grains: [(name: String, cell: Float, particle: Float)] = [
-        ("Fine", 1.5, 1.0), ("Medium", 2.0, 1.0), ("Coarse", 3.0, 1.5),
-    ]
+    /// Dither cell and particle size, in points (fixed; there used to be a Grain option).
+    static let grain: (cell: Float, particle: Float) = (2.0, 1.0)
     static let intensities: [(name: String, value: Float)] = [("Subtle", 0.55), ("Normal", 1.0), ("Wild", 1.7)]
     static let frameRates = [30, 60]
 
@@ -63,10 +61,6 @@ final class Settings {
         get { index("position", 1, count: Settings.positions.count) }
         set { store("position", newValue) }
     }
-    var grainIndex: Int {
-        get { index("grain", 1, count: Settings.grains.count) }
-        set { store("grain", newValue) }
-    }
     var intensityIndex: Int {
         get { index("intensity", 1, count: Settings.intensities.count) }
         set { store("intensity", newValue) }
@@ -89,6 +83,17 @@ final class Settings {
     var backdropEnabled: Bool {
         get { (value("backdrop") as? Bool) ?? true }
         set { store("backdrop", newValue) }
+    }
+    /// Draw the photo's local bust (Application Support/Marble/Busts, e.g. with a SHARP face)
+    /// when it has one; off draws the regular bust. Settings › Face: With / Without SHARP.
+    var useLocalBust: Bool {
+        get { (value("localBust") as? Bool) ?? true }
+        set { store("localBust", newValue) }
+    }
+    /// A new picture every minute, made from the time (TimeArt), instead of the chosen photo.
+    var timeArt: Bool {
+        get { (value("timeArt") as? Bool) ?? false }
+        set { store("timeArt", newValue) }
     }
     /// "bundle:<file name>" for a bundled photo, otherwise an absolute path.
     var photoRef: String? {

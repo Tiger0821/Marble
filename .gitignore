@@ -9,3 +9,11 @@ Models/
 .claude/
 # Packaged releases (scripts/package.sh)
 dist/
+
+# SHARP (research-only license): never commit its output (see SHARP_PLAN.md)
+*.ply
+sharp_depth*.png
+Busts/
+
+# Built from tools/3d/landmarks.swift
+tools/3d/landmarks

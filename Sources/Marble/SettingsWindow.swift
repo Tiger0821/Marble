@@ -19,6 +19,10 @@ protocol PhotoActions: AnyObject {
     /// The photo being turned into a bust right now.
     var buildingRef: String? { get }
     func usePhoto(_ url: URL, ref: String)
+    /// Builds the current photo's bust again (after Settings › Face changes).
+    func reloadPhoto()
+    /// Draws the text's SHA-256 picture (HashArt), adds it to the photos and puts it on the wallpaper.
+    func generatePhoto(_ text: String)
     func importPhoto(_ url: URL)
     func showPhotoPanel()
     /// Moves Marble's copy of a photo the user added to the Trash.
@@ -116,6 +120,7 @@ struct WallpaperSettingsView: View {
     @ObservedObject var bridge: SettingsBridge
     @State private var dropTargeted = false
     @State private var showList = false
+    @State private var showGenerate = false
     private var s: Settings { .shared }
 
     private static let screenAspect: CGFloat = {
@@ -129,6 +134,7 @@ struct WallpaperSettingsView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     preview
                     photoStrip
+                    if currentHasLocalBust { faceChoice }
                 }
                 .frame(width: 440)
 
@@ -136,7 +142,6 @@ struct WallpaperSettingsView: View {
                     section("Background") { backgrounds }
                     section("Size") { sizes }
                     section("Position") { positions }
-                    section("Grain") { grains }
                     section("Click Bounce") { bounces }
                 }
             }
@@ -194,6 +199,15 @@ struct WallpaperSettingsView: View {
             HStack {
                 Text("Photo").font(.headline)
                 Spacer()
+                Button { showGenerate.toggle() } label: { Label("Generate…", systemImage: "number") }
+                    .controlSize(.small)
+                    .disabled(photos.isBuildingBust)
+                    .popover(isPresented: $showGenerate, arrowEdge: .bottom) {
+                        GeneratePhotoView { text in
+                            showGenerate = false
+                            photos.generatePhoto(text)
+                        }
+                    }
                 Button { showList.toggle() } label: { Label("Your Photos (\(mine))", systemImage: "list.bullet") }
                     .controlSize(.small)
                     .disabled(mine == 0)
@@ -277,6 +291,34 @@ struct WallpaperSettingsView: View {
 
     // MARK: Look
 
+    // MARK: Face
+
+    /// The current photo has a local bust (Application Support/Marble/Busts, e.g. a SHARP face).
+    private var currentHasLocalBust: Bool {
+        guard let url = s.photoRef.flatMap(PhotoLibrary.resolve) else { return false }
+        return BustModel.localFile(forPhoto: url) != nil || LocalDepth.file(forPhoto: url) != nil
+    }
+
+    private var faceChoice: some View {
+        HStack(spacing: 12) {
+            Text("Face").font(.headline)
+            Picker("Face", selection: Binding(get: { s.useLocalBust }, set: { on in
+                guard on != s.useLocalBust else { return }
+                s.useLocalBust = on
+                photos.reloadPhoto()
+            })) {
+                Text("Without SHARP").tag(false)
+                Text("With SHARP").tag(true)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(width: 240)
+            .disabled(photos.isBuildingBust)
+            Spacer()
+        }
+        .help("With SHARP uses this photo's local SHARP result (a bust with a SHARP face, or a SHARP depth map), made with Apple's SHARP model on this Mac. Without SHARP uses the regular bust or depth.")
+    }
+
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title).font(.headline)
@@ -310,14 +352,6 @@ struct WallpaperSettingsView: View {
         }
     }
 
-    private var grains: some View {
-        ForEach(Settings.grains.indices, id: \.self) { i in
-            OptionTile(title: Settings.grains[i].name, selected: s.grainIndex == i) { s.grainIndex = i } content: {
-                DitherSample(palette: s.palette, cell: CGFloat(Settings.grains[i].cell))
-            }
-        }
-    }
-
     private var bounces: some View {
         ForEach(Settings.intensities.indices, id: \.self) { i in
             OptionTile(title: Settings.intensities[i].name, selected: s.intensityIndex == i) { s.intensityIndex = i } content: {
@@ -344,6 +378,15 @@ struct WallpaperSettingsView: View {
                 }
             }
             GridRow {
+                Toggle("A new picture every minute", isOn: Binding(get: { s.timeArt }, set: { s.timeArt = $0 }))
+                    .help("Instead of your photo, the wallpaper becomes a Generate picture made from the time: the current minute in UTC, hashed. Every minute is new and none ever repeats.")
+                Text(s.timeArt ? "Made from the time: this minute is \(TimeArt.stamp(minute: TimeArt.minute())). Pick a photo to go back."
+                               : "Like Generate, with the current minute (UTC) as the text, so no picture ever repeats.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .gridCellColumns(2)
+            }
+            GridRow {
                 Toggle("Static backup wallpaper", isOn: Binding(get: { s.backdropEnabled }, set: { s.backdropEnabled = $0 }))
                     .help("Keeps a still of the wallpaper as your Mac's desktop picture on every screen, so it's still there if Marble quits or can't run. Turn off to get your own wallpaper back.")
                 Text(!s.wallpaperOn ? "Marble is off. Your own wallpaper is back."
@@ -360,6 +403,72 @@ struct WallpaperSettingsView: View {
                         .buttonStyle(.borderedProminent)
                 }
             }
+        }
+    }
+}
+
+/// Type anything: its SHA-256 sets a strange attractor and walks the drunken bishop, which steers
+/// the attractor; previewed as you type.
+struct GeneratePhotoView: View {
+    let add: (String) -> Void
+    @State private var text = ""
+    @State private var preview: CGImage?
+    @State private var info = ""
+    @State private var art = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Generate a photo").font(.headline)
+            Text("Type anything. Its SHA-256 hash sets the numbers of a strange attractor, and walks a bishop around a 17×9 board two bits at a time (the drunken bishop, as in SSH's randomart). As the bishop walks, it steers the attractor; its steps become the depth. Same text, same picture.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("Anything at all", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { add(text) }
+            ZStack {
+                Color.black
+                if let preview { Image(decorative: preview, scale: 1).resizable().interpolation(.high).scaledToFit() }
+            }
+            .frame(width: 300, height: 300)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            HStack(alignment: .top, spacing: 14) {
+                Text(art)
+                    .font(.system(size: 10, design: .monospaced))
+                    .textSelection(.enabled)
+                    .fixedSize()
+                Text(info)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(HashArt.hex(text))
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Add to Photos") { add(text) }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 412)
+        .task(id: text) {
+            let t = text
+            try? await Task.sleep(nanoseconds: 120_000_000)      // wait for a pause in typing
+            guard !Task.isCancelled else { return }
+            let pic = await Task.detached(priority: .userInitiated) { HashArt.render(t, size: 360, iterations: 500_000) }.value
+            guard !Task.isCancelled else { return }
+            preview = HashArt.cgImage(pic)
+            art = pic.walk.randomart
+            let w = pic.walk
+            let squares = w.visits.filter { $0 > 0 }.count
+            let p = pic.params
+            info = "128 moves of 2 bits each\n\(squares) of 153 squares visited\nmost visits on one square: \(w.maxVisits)\n\n"
+                + String(format: "a %.2f ± %.2f\nb %.2f ± %.2f\nc %.2f   d %.2f\n%d-fold", p.a, HashArt.nudge, p.b, HashArt.nudge, p.c, p.d, p.symmetry)
+                + "\nS (back) → E (front)"
         }
     }
 }
@@ -662,7 +771,8 @@ final class PreviewView: MTKView, MTKViewDelegate {
         delegate = self
         isPaused = true
         tokens.append(NotificationCenter.default.addObserver(forName: .marbleReliefChanged, object: nil, queue: .main) { [weak self] _ in
-            self?.renderer.restartReveal()
+            guard let self else { return }
+            if self.renderer.engine.previous == nil || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { self.renderer.restartReveal() }
         })
     }
 
@@ -779,7 +889,7 @@ struct AboutView: View {
 
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 row("Photo", photoName)
-                row("Model", engine.assets?.model != nil ? "Real 3D bust" : "Depth relief from the photo")
+                row("Model", modelName)
                 row("Screens", "\(NSScreen.screens.count)")
                 row("Graphics", "Metal on \(engine.device.name), up to \(Settings.shared.frameRate) fps")
                 row("Shortcuts", "⌘, Settings    ⌃⌥⌘L Move lyrics    ⌘Q Quit")
@@ -799,6 +909,14 @@ struct AboutView: View {
                 .padding(.bottom, 20)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var modelName: String {
+        let photo = Settings.shared.photoRef.flatMap(PhotoLibrary.resolve)
+        guard engine.assets?.model != nil else {
+            return photo.flatMap(LocalDepth.url) != nil ? "Depth relief, SHARP depth (local)" : "Depth relief from the photo"
+        }
+        return photo.flatMap(BustModel.localURL) != nil ? "Real 3D bust, SHARP face (local)" : "Real 3D bust"
     }
 
     private func row(_ label: String, _ value: String) -> some View {

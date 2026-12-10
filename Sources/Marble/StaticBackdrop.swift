@@ -79,7 +79,7 @@ final class StaticBackdrop {
             return (Self.key(for: screen, w: w, h: h), w, h, Float(scale))
         }
         let signature = [String(describing: ObjectIdentifier(assets)), "\(s.paletteIndex)", "\(s.sizeIndex)",
-                         "\(s.positionIndex)", "\(s.grainIndex)"] + screens.map(\.key)
+                         "\(s.positionIndex)"] + screens.map(\.key)
         let sig = signature.joined(separator: "|")
         if sig == lastSignature && screens.allSatisfy({ stills[$0.key] != nil }) {
             applyStills()

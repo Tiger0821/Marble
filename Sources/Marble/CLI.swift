@@ -7,11 +7,15 @@ import simd
 /// Command-line tools for checking the output without touching the desktop.
 ///
 ///   Marble --dump-relief <photo> <out-dir>
-///       Writes the intermediate planes (luminance, depth, mask, normals, shaded depth).
+///       Writes the intermediate planes (luminance, colour, depth, mask, normals, shaded depth).
+///
+///   Marble --hash-art <text> <out.png> [--size 2048]
+///       Draws the picture Settings › Generate makes for <text> (SHA-256 → a strange attractor
+///       steered by the drunken bishop) and its depth, and prints the randomart box.
 ///
 ///   Marble --snapshot <out.png> [--photo <path>] [--size 1512x982] [--scale 1]
 ///          [--palette black|white|graphite|silver] [--time 4] [--mouse 0.7,0.3] [--swipe] [--click]
-///          [--clicks 10] [--frames 3]
+///          [--clicks 10] [--frames 3] [--morph-to <photo> --at 1] [--strip 0.25]
 ///   Marble --backdrop <out.png> [--photo <path>] [--size 3024x1964] [--scale 2] [--palette black]
 ///       Renders the static backup still (head at rest), as bundled in the app.
 ///   Marble --apply-backdrop | --restore-backdrop
@@ -29,6 +33,26 @@ enum CLI {
         func value(_ key: String) -> String? {
             guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
             return args[i + 1]
+        }
+        if let hex = value("--randomart-hex") {          // debug: the bishop's walk for a raw digest
+            var bytes: [UInt8] = []
+            var it = hex.makeIterator()
+            while let a = it.next(), let b = it.next(), let v = UInt8(String([a, b]), radix: 16) { bytes.append(v) }
+            print(HashArt.walk(bytes).randomart)
+            return true
+        }
+        if let i = args.firstIndex(of: "--hash-art"), i + 2 < args.count {
+            let pic = value("--size").flatMap { Int($0) }.map { HashArt.render(args[i + 1], size: $0) } ?? HashArt.render(args[i + 1])
+            let out = URL(fileURLWithPath: args[i + 2])
+            HashArt.writePNG(pic, to: out)
+            HashArt.writeDepth(pic, to: out.deletingPathExtension().appendingPathExtension("depth"))
+            print("sha256 \(pic.walk.hex)")
+            print(pic.walk.randomart)
+            let p = pic.params
+            print(String(format: "a %.3f b %.3f (± %.2f with the bishop) c %.3f d %.3f, %d-fold, re-hashes %d",
+                         p.a, p.b, HashArt.nudge, p.c, p.d, p.symmetry, p.tries))
+            print("wrote \(args[i + 2]) (\(pic.width)×\(pic.height))")
+            return true
         }
         if let i = args.firstIndex(of: "--dump-relief"), i + 2 < args.count {
             dumpRelief(photo: args[i + 1], outDir: args[i + 2])
@@ -69,6 +93,9 @@ enum CLI {
         ImageOps.writeGrayPNG(r.lum, w, h, to: dir.appendingPathComponent("lum.png"))
         ImageOps.writeGrayPNG(r.depth, w, h, to: dir.appendingPathComponent("depth.png"), normalize: true)
         ImageOps.writeGrayPNG(r.mask, w, h, to: dir.appendingPathComponent("mask.png"))
+        if let rgba = ReliefBuilder.colorPlane(r) {
+            ImageOps.writePNG(bytes: rgba, w, h, channels: 4, to: dir.appendingPathComponent("color.png"))
+        }
         var nb = [UInt8](repeating: 255, count: w * h * 4)
         var shaded = [Float](repeating: 0, count: w * h)
         for i in 0..<(w * h) {
@@ -86,9 +113,6 @@ enum CLI {
     private static func snapshot(out: String, value: (String) -> String?, flag: (String) -> Bool) {
         Settings.shared.volatile = true
         if let p = value("--palette") { Settings.shared.selectPalette(named: p) }
-        if let g = value("--grain"), let i = Settings.grains.firstIndex(where: { $0.name.lowercased() == g.lowercased() }) {
-            Settings.shared.grainIndex = i
-        }
         let dims = (value("--size") ?? "1512x982").split(separator: "x").compactMap { Int($0) }
         let W = dims.count == 2 ? dims[0] : 1512, H = dims.count == 2 ? dims[1] : 982
         let scale = Float(value("--scale") ?? "1") ?? 1
@@ -115,6 +139,11 @@ enum CLI {
         let swipeFrom = SIMD2<Float>(0.15, 0.55)
         let clicks = Int(value("--clicks") ?? "0") ?? 0
         let keep = max(1, Int(value("--frames") ?? "1") ?? 1)
+        // --morph-to <photo> [--at seconds]: switch pictures mid-run (the morph);
+        // --strip <seconds>: also save a frame every that many seconds (out-t<frame>.png).
+        let morphTo = value("--morph-to").map { relief(for: $0) }
+        let morphFrame = Int((Double(value("--at") ?? "1") ?? 1) * fps)
+        let strip = Int((Double(value("--strip") ?? "0") ?? 0) * fps)
         var last: MTLCommandBuffer?
         for f in 0..<frames {
             let now = t0 + Double(f) / fps
@@ -132,10 +161,15 @@ enum CLI {
                     renderer.addBurst(px: mouse * size + jitter, at: now)
                 }
             }
+            if let next = morphTo, f == morphFrame { engine.setRelief(next) }
             guard let cb = engine.queue.makeCommandBuffer() else { continue }
             renderer.encode(cb, target: tex, now: now, dt: Float(1 / fps), mousePx: m * size, pointScale: scale)
             cb.commit()
             last = cb
+            if strip > 0, f % strip == 0 {
+                cb.waitUntilCompleted()
+                save(tex, W, H, to: "\((out as NSString).deletingPathExtension)-t\(String(format: "%04d", f)).png")
+            }
             let fromEnd = frames - 1 - f
             if keep > 1 && fromEnd < keep {
                 cb.waitUntilCompleted()

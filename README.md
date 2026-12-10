@@ -28,7 +28,7 @@ The menu bar icon shows what Marble is doing, **Settings… (⌘,)** and Quit. S
   added to delete it, or manage them all under "Your Photos"; deleted photos go to the Trash with
   their `.bust` 3D model if they have one, and
   if it was on the wallpaper Marble goes back to Tim Wired); picture tiles for
-  Background, Size, Position, Grain and Click Bounce; Pause, Launch at Login, Frame Rate and the
+  Background, Size, Position and Click Bounce; Pause, Launch at Login, Frame Rate and the
   static backup wallpaper.
 - **Lyrics**: one fixed design (`FocusFillStyle`): the current line is large and fills word by
   word as it is sung, the previous and next lines sit small above and below, dim and lightly
@@ -57,7 +57,7 @@ The preview only draws while you can see it.
 Marble renders a still of the wallpaper (head at rest, exact pixel size of each screen) and sets
 it as the real macOS desktop picture on every screen. Marble's window covers it while running, so
 if Marble quits, crashes, is still loading, or can't get a GPU, Tim is still on screen. Stills are
-re-rendered when the photo, colour, size, position or grain changes, and re-applied on every Space
+re-rendered when the photo, colour, size or position changes, and re-applied on every Space
 you visit. The app also bundles a still (`Backdrop.png`) for the very first run. Your own
 wallpaper is remembered; turning off **Static backup wallpaper** in Settings puts it back. Stills
 live in `~/Library/Application Support/Marble/Backdrop/`.
@@ -91,3 +91,11 @@ Marble opts out of macOS Game Mode (`GCSupportsGameMode` / `LSSupportsGameMode` 
 - `Photos/`: cleaned crops from `TimCookReference/` (bundled into the app)
 - `Models/`: the downloaded Core ML depth model
 - `Sources/Marble/`: the app
+
+## Switching pictures
+
+Switching pictures is a morph, after [obamify](https://github.com/Spu7Nix/obamify) (MIT): the old
+picture is cut into tiles, each tile is paired with a place in the new picture (similar brightness,
+preferably nearby), and the tiles fly there, pulled harder the longer they travel (`Morph.swift`).
+Settings › "A new picture every minute" makes the wallpaper the Generate picture of the current
+minute (UTC, so none ever repeats), switching with the same morph (`TimeArt.swift`).

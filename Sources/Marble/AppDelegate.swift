@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     private var engine: Engine!
     private var controller: WallpaperController!
     private var lyrics: LyricsController!
+    private var timeArt: TimeArt!
     private lazy var settings = SettingsWindowController(engine: engine, lyrics: lyrics, photos: self)
     private var statusItem: NSStatusItem!
     private var actions: [MenuAction] = []
@@ -35,7 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         lyrics.start()
         setupMainMenu()
         setupStatusItem()
-        loadInitialPhoto()
+        timeArt = TimeArt(engine: engine)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
+                                               name: .marbleSettingsChanged, object: nil)
+        if Settings.shared.timeArt && !CommandLine.arguments.contains("--photo") { timeArt.start() } else { loadInitialPhoto() }
         // Debug: `--settings [wallpaper|lyrics|about]` opens Settings on that tab without taking focus.
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--settings") {
@@ -79,8 +83,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
 
     var isBuildingBust: Bool { building }
     var buildingRef: String? { buildingPhoto }
-    func usePhoto(_ url: URL, ref: String) { loadPhoto(url, ref: ref) }
-    func importPhoto(_ url: URL) { choosePhoto(url, importing: true) }
+    func usePhoto(_ url: URL, ref: String) { leaveTimeMode(); loadPhoto(url, ref: ref) }
+
+    // MARK: Time pictures
+
+    /// Settings › "A new picture every minute" turned on or off.
+    @objc private func settingsChanged() {
+        let want = Settings.shared.timeArt
+        guard want != timeArt.running else { return }
+        if want { timeArt.start() } else { timeArt.stop(); reloadPhoto() }
+    }
+
+    /// Picking a photo (or generating one) ends time mode without reloading the old photo.
+    private func leaveTimeMode() {
+        guard timeArt.running else { return }
+        timeArt.stop()
+        Settings.shared.timeArt = false
+    }
+
+    func generatePhoto(_ text: String) {
+        guard !building else { NSSound.beep(); return }
+        leaveTimeMode()
+        buildQueue.async { [weak self] in
+            let pic = HashArt.render(text)
+            let dir = PhotoLibrary.supportDir.appendingPathComponent("Photos", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent(HashArt.fileName(for: text, hex: HashArt.hex(text)))
+            let ok = HashArt.writePNG(pic, to: url)
+                && HashArt.writeDepth(pic, to: url.deletingPathExtension().appendingPathExtension("depth"))
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard ok else { self.alert("Couldn't save the generated photo", url.path); return }
+                Thumbnails.forget(url)
+                NotificationCenter.default.post(name: .marblePhotosChanged, object: nil)
+                self.loadPhoto(url, ref: url.path)
+            }
+        }
+    }
+
+    func reloadPhoto() {
+        guard let ref = Settings.shared.photoRef, let url = PhotoLibrary.resolve(ref) else { loadDefaultPhoto(); return }
+        loadPhoto(url, ref: ref)
+    }
+    func importPhoto(_ url: URL) { leaveTimeMode(); choosePhoto(url, importing: true) }
     func showPhotoPanel() { openPhotoPanel() }
 
     func deletePhoto(_ url: URL) {
@@ -102,13 +147,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     }
 
     /// Moves Marble's copies to the Trash, so a mistake can be put back from there. A photo's
-    /// 3D model (`<name>.bust` beside it) goes too, or a later photo with that name would wear it.
+    /// 3D models (`<name>.bust` beside it, or a local one in Busts/) go too, or a later photo
+    /// with that name would wear them.
     private func trash(_ urls: [URL]) -> Bool {
         if let ref = buildingPhoto, urls.contains(where: { $0.path == ref }) { NSSound.beep(); return false }
         for url in urls {
             do {
                 try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-                if let bust = BustModel.url(forPhoto: url) {
+                for bust in BustModel.urls(forPhoto: url) {
                     try? FileManager.default.trashItem(at: bust, resultingItemURL: nil)
                 }
             } catch {
@@ -214,10 +260,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         let photo = s.photoRef.flatMap(PhotoLibrary.resolve).map(PhotoLibrary.displayName) ?? "Sample"
         let screens = NSScreen.screens.count
         var lines: [String]
-        if !s.wallpaperOn { lines = ["Off · your own wallpaper is showing"] }
-        else if building { lines = ["Building the 3D bust…"] }
+        if !s.wallpaperOn {
+            lines = ["Off · your own wallpaper is showing"]
+            if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
+            return lines
+        }
+        if timeArt.running {
+            let stamp = timeArt.shownMinute.map { TimeArt.stamp(minute: $0) } ?? "making the first one…"
+            lines = ["Time picture · \(stamp.replacingOccurrences(of: "T", with: " ").replacingOccurrences(of: "Z", with: " UTC"))"]
+            if s.paused { lines[0] += " · paused" }
+            if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
+            return lines
+        }
+        if building { lines = ["Building the 3D bust…"] }
         else if s.paused { lines = ["\(photo) · paused"] }
         else { lines = ["\(photo) · live on \(screens) screen\(screens == 1 ? "" : "s")"] }
+        if let url = s.photoRef.flatMap(PhotoLibrary.resolve) {
+            if BustModel.localURL(forPhoto: url) != nil { lines.append("Face: SHARP (local bust)") }
+            else if LocalDepth.url(forPhoto: url) != nil { lines.append("Depth: SHARP (local)") }
+        }
         if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
         return lines
     }
