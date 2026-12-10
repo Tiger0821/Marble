@@ -20,11 +20,6 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## In progress
 
-- **Edge Light** (branch `claude/lyrics-screen-5f237b`, plan in `EDGE_LIGHT_PLAN.md`; built, not merged
-  yet): Settings › Lyrics › Edge light (off by default) puts soft light in the playing song's cover
-  colours along the wallpaper's edges. It drifts, swells as each lyric line starts, and fades out on
-  pause. Covers come from Music or Spotify, else iTunes Search (artist and album only).
-  `Marble --snapshot … --edge-light --lyrics-at 12` draws it with the demo song.
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
   a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.
@@ -35,6 +30,11 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Edge Light** (version 1.2; plan in `EDGE_LIGHT_PLAN.md`): Settings › Lyrics › Edge light (off by
+  default, needs Show lyrics) puts soft light in the playing song's cover colours along the wallpaper's
+  edges. It drifts, swells as each lyric line starts, and fades out on pause. Covers come from Music or
+  Spotify, else iTunes Search (artist and album only). `Marble --snapshot … --edge-light --lyrics-at 12`
+  draws it with the demo song. Not yet tried with a real song's cover; the Spotify cover script hasn't run.
 - **No more dark gaps with SHARP**: SHARP's depth has real cliffs (a cheek dropping to the hair
   behind it). A photo has only a few pixels on a cliff, so when the head turned they were stretched
   and thinned out, which read as a dark band down the side of the face. Learned depth is now capped
