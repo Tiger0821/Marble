@@ -14,6 +14,9 @@ struct LyricsView: View {
             LyricsFrame(state: model.state, time: model.lyricTime(at: Monotonic.now()))
         }
         .opacity(model.state.appearance.opacity)
+        // Fades away after the music has been paused a while (but not while moving the panel).
+        .opacity(model.pausedLong && !model.state.editing ? 0 : 1)
+        .animation(.easeInOut(duration: 0.6), value: model.pausedLong)
         .allowsHitTesting(false)
     }
 }

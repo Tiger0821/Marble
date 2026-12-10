@@ -109,6 +109,9 @@ final class LyricsModel: ObservableObject {
     /// The playing song's cover colours for the edge light; [] means use the wallpaper's ink.
     /// Kept through a song change until the new cover's colours arrive, so they can blend.
     @Published var coverColors: [RGB] = []
+    /// The music has been paused (or nothing has played) for a while: the lyrics fade away until
+    /// it plays again.
+    @Published var pausedLong = true
     /// Big Words' colours: the wallpaper's ink, and the cover's most vivid colour.
     @Published var bigWordsLook = BigWordsLook.resolve(cover: [])
     /// Not published: how much the sung word swells on the beat at a monotonic time (Bounce

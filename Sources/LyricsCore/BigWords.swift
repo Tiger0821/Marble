@@ -1,7 +1,8 @@
 import Foundation
 
 /// Big Words: the current lyric line, huge and centred, built word by word as it's sung. The old
-/// line drifts away when the next one starts, and long gaps turn into three breathing dots.
+/// line drifts away when the next one starts, the song's title shows until the singing starts,
+/// and later gaps turn into three breathing dots.
 /// Everything here is a pure function of the timeline and the song time.
 public enum BigWords {
     /// Seconds a word takes to land.
@@ -36,16 +37,22 @@ public enum BigWords {
         public var lines: [Line]
         /// 0…1: how much the breathing dots show.
         public var dots: Double
+        /// 0…1: how much the song's title shows (only before the singing starts).
+        public var intro = 0.0
 
         public static let empty = Scene(lines: [], dots: 0)
     }
 
     public static func scene(_ tl: LyricTimeline, at t: TimeInterval) -> Scene {
         let lines = tl.lines
-        guard let first = lines.first else { return .empty }
-        guard let i = tl.lineIndex(at: t) else {
-            // The intro: dots, until just before the first line.
-            return Scene(lines: [], dots: first.isBreak ? 1 : 1 - LyricTimeline.progress(t, first.start - fade, first.start))
+        guard !lines.isEmpty else { return .empty }
+        // The intro, before the first sung line (empty lines before it included): the title,
+        // fading in, and out just before the singing starts.
+        let firstSung = lines.firstIndex { !$0.isBreak }
+        guard let i = tl.lineIndex(at: t), let firstSung, i >= firstSung else {
+            let start = firstSung.map { lines[$0].start } ?? .infinity
+            let show = min(LyricTimeline.progress(t, 0, fade), 1 - LyricTimeline.progress(t, start - fade, start))
+            return Scene(lines: [], dots: 0, intro: show)
         }
         var out: [Line] = []
         let start = lines[i].start
@@ -95,7 +102,7 @@ public enum BigWords {
     /// Whether anything in the scene moves at `t` (a word landing, a line leaving or fading, the
     /// dots): the view can stop drawing in between.
     public static func moving(_ s: Scene) -> Bool {
-        s.dots > 0 || s.lines.contains { l in
+        s.dots > 0 || (s.intro > 0 && s.intro < 1) || s.lines.contains { l in
             (l.opacity > 0 && l.opacity < 1) || (l.leaving > 0 && l.leaving < 1) || l.words.contains { $0.appear > 0 && $0.appear < 1 }
         }
     }

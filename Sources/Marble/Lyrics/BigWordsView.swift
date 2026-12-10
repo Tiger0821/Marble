@@ -35,6 +35,9 @@ struct BigWordsView: View {
                     .equatable()
             }
         }
+        // Fades away after the music has been paused a while, as the bust comes back.
+        .opacity(model.pausedLong ? 0 : 1)
+        .animation(.easeInOut(duration: 0.8), value: model.pausedLong)
         .allowsHitTesting(false)
     }
 }
@@ -53,6 +56,10 @@ struct BigWordsFrame: View, Equatable {
     /// How much the sung word swells on the beat now.
     var beat = 0.0
     var caption: String?
+    /// The song's title and artist, shown before the singing starts, and how much (0…1).
+    var title: String?
+    var artist: String?
+    var intro = 0.0
     var look: BigWordsLook
     var size: CGSize
     var reduceMotion = false
@@ -63,8 +70,22 @@ struct BigWordsFrame: View, Equatable {
         switch state.phase {
         case .lyrics:
             guard let tl = state.timeline else { break }
-            let scene = BigWords.scene(tl, at: t)
+            var scene = BigWords.scene(tl, at: t)
+            if !state.playing {
+                // Paused: show the words settled, not frozen halfway in or out.
+                scene.lines = scene.lines.filter { $0.leaving == 0 }
+                for i in scene.lines.indices {
+                    for j in scene.lines[i].words.indices where scene.lines[i].words[j].appear > 0 {
+                        scene.lines[i].words[j].appear = 1
+                    }
+                }
+            }
             f.shown = scene.lines.map { Shown(words: tl.lines[$0.index].words.map(\.text), line: $0) }
+            if scene.intro > 0, let track = state.track {
+                f.intro = (scene.intro * 50).rounded() / 50
+                f.title = track.title
+                f.artist = track.artist.isEmpty ? nil : track.artist
+            }
             f.dots = scene.dots
             f.breath = scene.dots > 0 && !reduceMotion ? t : 0
             let singing = scene.lines.contains { $0.words.contains(where: \.current) }
@@ -91,6 +112,7 @@ struct BigWordsFrame: View, Equatable {
         ZStack {
             ForEach(shown, id: \.line.index) { s in line(s) }
             if dots > 0 { dotsView }
+            if intro > 0, let title { titleView(title) }
             if let caption {
                 Text(caption)
                     .font(.system(size: max(11, size.height * 0.02), weight: .semibold))
@@ -106,15 +128,16 @@ struct BigWordsFrame: View, Equatable {
         var center: CGPoint
     }
 
-    /// Where each word of a line goes, and the type size, fitted to the screen.
-    private func place(_ words: [String]) -> (size: Double, words: [Placed]) {
+    /// Where each word of a line goes, and the type size, fitted to the screen (`scale` of the
+    /// usual biggest size).
+    private func place(_ words: [String], scale: Double = 1) -> (size: Double, words: [Placed]) {
         let font = NSFont.systemFont(ofSize: 100, weight: .black)
         func width(_ s: String) -> Double { Double((s as NSString).size(withAttributes: [.font: font]).width) / 100 }
         let space = width("x x") - width("xx")
         let trimmed = words.map { $0.trimmingCharacters(in: .whitespaces) }
         let widths = trimmed.map(width)
         let spaces = zip(words, trimmed).map { Double($0.count - $1.count) * space }
-        let biggest = min(size.width * 0.11, size.height * 0.19)
+        let biggest = min(size.width * 0.11, size.height * 0.19) * scale
         let fit = BigWords.fit(widths: widths, spaces: spaces, width: size.width * 0.84, height: size.height * 0.62,
                                lineHeight: Self.lineHeight, maxSize: biggest, minSize: biggest * 0.25)
         let S = fit.size, rowH = Self.lineHeight * S
@@ -163,6 +186,35 @@ struct BigWordsFrame: View, Equatable {
             .blur(radius: (1 - e) * 0.1 * S)
             .opacity(reduceMotion ? w.appear : e)
             .position(x: p.center.x, y: p.center.y + (1 - e) * 0.22 * S)
+    }
+
+    /// The song's title, big, with the artist under it in the accent colour, rising in at the
+    /// start and fading before the first line.
+    private func titleView(_ title: String) -> some View {
+        let (S, placed) = place(LyricTimeline.tokenize(title), scale: 0.7)
+        let e = reduceMotion ? 1 : 1 - pow(1 - intro, 3)
+        let bottom = (placed.map(\.center.y).max() ?? size.height * Self.middle) + S * 0.5
+        return ZStack {
+            ForEach(Array(placed.enumerated()), id: \.offset) { _, p in
+                Text(p.text)
+                    .font(.system(size: S, weight: .black))
+                    .foregroundStyle(look.ink)
+                    .fixedSize()
+                    .position(p.center)
+            }
+            if let artist {
+                Text(artist)
+                    .font(.system(size: max(12, S * 0.32), weight: .bold))
+                    .foregroundStyle(look.accent)
+                    .lineLimit(1)
+                    .frame(maxWidth: size.width * 0.8)
+                    .position(x: size.width / 2, y: bottom + S * 0.32)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .offset(y: (1 - e) * 0.2 * S)
+        .blur(radius: (1 - e) * 0.08 * S)
+        .opacity(e)
     }
 
     private var dotsView: some View {
