@@ -20,6 +20,9 @@ struct BustModel {
     static var localDir: URL { PhotoLibrary.supportDir.appendingPathComponent("Busts", isDirectory: true) }
 
     static func localURL(forPhoto photo: URL) -> URL? {
+        // Builds render the bundled backup wallpaper with this set, so nothing made from a
+        // local-only bust (e.g. SHARP) can end up inside the app or a release.
+        if ProcessInfo.processInfo.environment["MARBLE_NO_LOCAL_BUSTS"] != nil { return nil }
         let u = localDir.appendingPathComponent(photo.deletingPathExtension().lastPathComponent + ".bust")
         return FileManager.default.fileExists(atPath: u.path) ? u : nil
     }

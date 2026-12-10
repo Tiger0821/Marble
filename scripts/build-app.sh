@@ -31,8 +31,9 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 [ -d "$MODEL" ] && cp -R "$MODEL" "$APP/Contents/Resources/"
 [ -d Photos ] && cp -R Photos "$APP/Contents/Resources/Photos"
 # The static backup wallpaper bundled with the app (used until Marble renders stills for the
-# actual screens, or if it can't render at all).
-"$BIN" --backdrop "$APP/Contents/Resources/Backdrop.png" --photo Photos/tim-wired.png >/dev/null 2>&1 \
+# actual screens, or if it can't render at all). Local busts (Application Support/Marble/Busts,
+# e.g. made with SHARP) are ignored here so nothing made from them ships inside the app.
+MARBLE_NO_LOCAL_BUSTS=1 "$BIN" --backdrop "$APP/Contents/Resources/Backdrop.png" --photo Photos/tim-wired.png >/dev/null 2>&1 \
     || echo "warning: couldn't render the bundled backup wallpaper" >&2
 
 xattr -cr "$APP"
