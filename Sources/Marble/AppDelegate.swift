@@ -199,6 +199,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
             menu.addItem(i)
         }
         menu.addItem(.separator())
+        if !Settings.shared.wallpaperOn {
+            menu.addItem(item("Turn Marble Back On", checked: false) { Settings.shared.wallpaperOn = true })
+        }
         let open = item("Settings…", checked: false) { [weak self] in self?.settings.show() }
         open.keyEquivalent = ","
         menu.addItem(open)
@@ -211,7 +214,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         let photo = s.photoRef.flatMap(PhotoLibrary.resolve).map(PhotoLibrary.displayName) ?? "Sample"
         let screens = NSScreen.screens.count
         var lines: [String]
-        if building { lines = ["Building the 3D bust…"] }
+        if !s.wallpaperOn { lines = ["Off · your own wallpaper is showing"] }
+        else if building { lines = ["Building the 3D bust…"] }
         else if s.paused { lines = ["\(photo) · paused"] }
         else { lines = ["\(photo) · live on \(screens) screen\(screens == 1 ? "" : "s")"] }
         if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }

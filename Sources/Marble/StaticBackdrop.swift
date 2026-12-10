@@ -21,6 +21,8 @@ final class StaticBackdrop {
     /// Current still per screen key (display UUID + pixel size).
     private var stills: [String: URL] = [:]
     private let originalsKey = "backdropOriginals"
+    /// The still is the desktop picture only while Marble is on and the backup is wanted.
+    private var active: Bool { Settings.shared.backdropEnabled && Settings.shared.wallpaperOn }
 
     private init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -44,11 +46,11 @@ final class StaticBackdrop {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(spaceChanged),
                                                           name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         // Put the last stills up right away, so the desktop already shows Tim while the bust loads.
-        if Settings.shared.backdropEnabled { applyStills() }
+        if active { applyStills() } else if ownsAnyDesktop() { restoreOriginals() }
     }
 
     @objc private func changed() {
-        guard Settings.shared.backdropEnabled else {
+        guard active else {
             if !lastSignature.isEmpty || ownsAnyDesktop() { restoreOriginals() }
             lastSignature = ""
             return
@@ -57,7 +59,7 @@ final class StaticBackdrop {
     }
 
     @objc private func spaceChanged() {
-        if Settings.shared.backdropEnabled { applyStills() } else if ownsAnyDesktop() { restoreOriginals() }
+        if active { applyStills() } else if ownsAnyDesktop() { restoreOriginals() }
     }
 
     /// Re-renders the stills a moment after the last change (settings often change in bursts).
@@ -69,7 +71,7 @@ final class StaticBackdrop {
     }
 
     private func refreshNow() {
-        guard Settings.shared.backdropEnabled, let engine, let assets = engine.assets else { return }
+        guard active, let engine, let assets = engine.assets else { return }
         let s = Settings.shared
         let screens = NSScreen.screens.map { screen -> (key: String, w: Int, h: Int, scale: Float) in
             let scale = screen.backingScaleFactor
@@ -130,7 +132,7 @@ final class StaticBackdrop {
 
     /// Used when Marble can't render at all: put up the best still we have on every screen.
     func applyFallback() {
-        guard Settings.shared.backdropEnabled else { return }
+        guard active else { return }
         applyStills()
     }
 
@@ -140,7 +142,10 @@ final class StaticBackdrop {
         let originals = UserDefaults.standard.dictionary(forKey: originalsKey) as? [String: String] ?? [:]
         for screen in NSScreen.screens {
             guard let current = ws.desktopImageURL(for: screen), isOurs(current) else { continue }
-            guard let path = originals[Self.displayKey(screen)], FileManager.default.fileExists(atPath: path) else { continue }
+            // The saved picture, else macOS's default if that file is gone.
+            let saved = originals[Self.displayKey(screen)].flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
+            let path = saved ?? "/System/Library/CoreServices/DefaultDesktop.heic"
+            guard FileManager.default.fileExists(atPath: path) else { continue }
             try? ws.setDesktopImageURL(URL(fileURLWithPath: path), for: screen, options: [:])
         }
     }

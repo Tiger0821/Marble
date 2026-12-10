@@ -81,6 +81,11 @@ final class Settings {
     }
     /// Keep a still of the wallpaper as the macOS desktop picture, so Tim stays on screen if
     /// Marble quits, crashes or can't render (see StaticBackdrop).
+    /// Marble shows its wallpaper. Off: the windows hide and the user's own desktop picture is back.
+    var wallpaperOn: Bool {
+        get { (value("wallpaperOn") as? Bool) ?? true }
+        set { store("wallpaperOn", newValue) }
+    }
     var backdropEnabled: Bool {
         get { (value("backdrop") as? Bool) ?? true }
         set { store("backdrop", newValue) }

@@ -95,7 +95,7 @@ final class WallpaperController: NSObject {
             view.autoresizingMask = [.width, .height]
             container.addSubview(view)
             win.contentView = container
-            win.orderFrontRegardless()
+            if Settings.shared.wallpaperOn { win.orderFrontRegardless() }
             if screen == NSScreen.screens.first { primaryContainer = container }
 
             NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged(_:)),
@@ -108,8 +108,10 @@ final class WallpaperController: NSObject {
 
     private func updatePaused() {
         let userPaused = Settings.shared.paused
+        let on = Settings.shared.wallpaperOn
         for e in entries {
-            let visible = e.window.occlusionState.contains(.visible)
+            if on != e.window.isVisible { on ? e.window.orderFrontRegardless() : e.window.orderOut(nil) }
+            let visible = on && e.window.occlusionState.contains(.visible)
             let paused = userPaused || screensAsleep || !visible
             if e.view.isPaused != paused { e.view.isPaused = paused }
             if paused && visible && !screensAsleep { e.view.draw() }   // show setting changes while paused

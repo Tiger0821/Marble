@@ -346,11 +346,19 @@ struct WallpaperSettingsView: View {
             GridRow {
                 Toggle("Static backup wallpaper", isOn: Binding(get: { s.backdropEnabled }, set: { s.backdropEnabled = $0 }))
                     .help("Keeps a still of the wallpaper as your Mac's desktop picture on every screen, so it's still there if Marble quits or can't run. Turn off to get your own wallpaper back.")
-                Text(s.backdropEnabled ? "Your desktop picture is a still of this wallpaper, in case Marble stops."
-                                       : "Your own desktop picture is back.")
+                Text(!s.wallpaperOn ? "Marble is off. Your own wallpaper is back."
+                     : s.backdropEnabled ? "Your desktop picture is a still of this wallpaper, in case Marble stops."
+                     : "Your own desktop picture is behind Marble.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .gridCellColumns(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if s.wallpaperOn {
+                    Button("Restore Original Wallpaper") { s.wallpaperOn = false }
+                        .help("Hides Marble and puts back the desktop picture you had before it. Other desktops (Spaces) switch back when you visit them. Turn Marble back on here or from the menu bar.")
+                } else {
+                    Button("Turn Marble Back On") { s.wallpaperOn = true }
+                        .buttonStyle(.borderedProminent)
+                }
             }
         }
     }
