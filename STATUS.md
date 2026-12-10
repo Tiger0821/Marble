@@ -28,6 +28,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Restore Original Wallpaper** (Settings > Wallpaper): one click hides Marble and puts back the
+  desktop picture you had before it (or macOS's default if that file is gone). macOS only changes
+  the current Space, so the others switch back as you visit them while Marble is in the menu bar.
+  "Turn Marble Back On" is in Settings and the menu bar menu.
 - **Morph between pictures** (after obamify, MIT; `Morph.swift`): tiles of the old picture fly to
   their places in the new one. Skipped with Reduce Motion. Test: `Marble --snapshot out.png --photo A
   --morph-to B --at 1 --strip 0.3`.
