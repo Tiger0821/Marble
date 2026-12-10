@@ -23,6 +23,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Restore Original Wallpaper** (Settings > Wallpaper): one click hides Marble and puts back the
+  desktop picture you had before it (or macOS's default if that file is gone). macOS only changes
+  the current Space, so the others switch back as you visit them while Marble is in the menu bar.
+  "Turn Marble Back On" is in Settings and the menu bar menu.
 - **Delete your own photos**: right-click a photo you added, or use the "Your Photos" list. They go
   to the Trash with their `.bust` model; deleting the wallpaper's photo goes back to Tim Wired.
 - **Settings preview** draws at the screen's resolution and scales down, so it isn't pixelated.

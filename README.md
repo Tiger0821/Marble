@@ -29,7 +29,9 @@ The menu bar icon shows what Marble is doing, **Settings… (⌘,)** and Quit. S
   their `.bust` 3D model if they have one, and
   if it was on the wallpaper Marble goes back to Tim Wired); picture tiles for
   Background, Size, Position, Grain and Click Bounce; Pause, Launch at Login, Frame Rate and the
-  static backup wallpaper.
+  static backup wallpaper; and **Restore Original Wallpaper**, which turns Marble off and puts back
+  the desktop picture you had before it (other Spaces switch back as you visit them; turn Marble
+  back on there or from the menu bar).
 - **Lyrics**: one fixed design (`FocusFillStyle`): the current line is large and fills word by
   word as it is sung, the previous and next lines sit small above and below, dim and lightly
   blurred, and the column glides up on each new line. The tab previews it with an invented demo
