@@ -20,14 +20,6 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## In progress
 
-- **Edge Light bounces on the beat** (branch `claude/lyrics-screen-5f237b`, plan at the end of
-  `EDGE_LIGHT_PLAN.md`; built and tested, not merged or installed). A Bounce slider (Off … Wild,
-  starts at 80%) under Settings › Lyrics › Edge light. Marble listens only to Music or Spotify, with
-  Core Audio's public process taps (macOS 14.2+, one-time permission), measures only the bass
-  loudness to find each kick, and throws the light bigger, brighter and further in on every beat,
-  springing back between beats. The demo song and the Settings preview use a pretend beat.
-  `Marble --beats <file>` and `Marble --listen` (run from the app bundle) check it. Not yet heard a
-  real song: the listening has only been compile-checked and tested on made-up drum loops.
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
   a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.
@@ -38,6 +30,13 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Edge Light bounces on the beat** (version 1.3; plan at the end of `EDGE_LIGHT_PLAN.md`). A Bounce slider (Off … Wild,
+  starts at 80%) under Settings › Lyrics › Edge light. Marble listens only to Music or Spotify, with
+  Core Audio's public process taps (macOS 14.2+, one-time permission), measures only the bass
+  loudness to find each kick, and throws the light bigger, brighter and further in on every beat,
+  springing back between beats. The demo song and the Settings preview use a pretend beat.
+  `Marble --beats <file>` and `Marble --listen` (run from the app bundle) check it. Not yet heard a
+  real song: the listening has only been compile-checked and tested on made-up drum loops.
 - **Edge Light** (version 1.2; plan in `EDGE_LIGHT_PLAN.md`): Settings › Lyrics › Edge light (off by
   default, needs Show lyrics) puts soft light in the playing song's cover colours along the wallpaper's
   edges. It drifts, swells as each lyric line starts, and fades out on pause. Covers come from Music or
