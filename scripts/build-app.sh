@@ -45,6 +45,23 @@ SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 codesign --force --deep --sign "$SIGN_IDENTITY" "$APP"
 echo "Built $APP ($(du -sh "$APP" | cut -f1)), signed with $([ "$SIGN_IDENTITY" = "-" ] && echo "an ad-hoc signature" || echo "$SIGN_IDENTITY")"
 
+# The copy you run (not one built elsewhere for a package): give it the SHARP helpers, so it can make
+# each photo's local SHARP version by itself when SHARP is set up (tools/3d/README.md). They're copied
+# to Application Support because macOS asks before an app reads Desktop or Documents, where a repo
+# often lives; their Marble runs this app's. Nothing here goes inside the app.
+if [ -z "${MARBLE_INSTALL_DIR:-}" ]; then
+    SHARP_TOOLS="$HOME/Library/Application Support/Marble/SharpTools"
+    rm -rf "$SHARP_TOOLS"
+    mkdir -p "$SHARP_TOOLS/tools/3d" "$SHARP_TOOLS/.build/release"
+    cp tools/3d/sharp_photo.sh tools/3d/sharp_depth.py tools/3d/sharp_face.py tools/3d/bustlib.py \
+        tools/3d/landmarks.swift "$SHARP_TOOLS/tools/3d/"
+    [ -x tools/3d/landmarks ] && cp tools/3d/landmarks "$SHARP_TOOLS/tools/3d/"
+    # A launcher, not a link: run from inside the app, Marble finds its depth model as the app does.
+    printf '#!/bin/bash\nexec "%s/Contents/MacOS/Marble" "$@"\n' "$APP" > "$SHARP_TOOLS/.build/release/Marble"
+    chmod +x "$SHARP_TOOLS/.build/release/Marble"
+    defaults write local.marble.livewallpaper sharpTools "$SHARP_TOOLS"
+fi
+
 if [ "${1:-}" = "--run" ]; then
     open "$APP"
 fi

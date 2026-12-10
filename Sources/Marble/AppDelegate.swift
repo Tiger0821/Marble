@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: .marbleSettingsChanged, object: nil)
         if Settings.shared.timeArt && !CommandLine.arguments.contains("--photo") { timeArt.start() } else { loadInitialPhoto() }
+        startSharpAuto()
         // Debug: `--settings [wallpaper|lyrics|about]` opens Settings on that tab without taking focus.
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--settings") {
@@ -121,6 +122,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        SharpAuto.shared.stop()
+    }
+
+    // MARK: SHARP versions (developer Macs with SHARP set up; see SharpAuto)
+
+    private func startSharpAuto() {
+        SharpAuto.shared.onFinished = { [weak self] photo, ok in self?.sharpFinished(photo, ok) }
+        NotificationCenter.default.addObserver(forName: .marblePhotosChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.queueSharp()
+        }
+        queueSharp()
+    }
+
+    /// Every photo without a SHARP version, the one on the wallpaper first.
+    private func queueSharp() {
+        let current = Settings.shared.photoRef.flatMap(PhotoLibrary.resolve)
+        SharpAuto.shared.enqueue(PhotoLibrary.bundled() + PhotoLibrary.imported(), first: current)
+    }
+
+    /// The wallpaper's photo just got its SHARP version: show it, if Face is With SHARP.
+    private func sharpFinished(_ photo: URL, _ ok: Bool) {
+        let s = Settings.shared
+        guard ok, s.useLocalBust, !s.timeArt, s.wallpaperOn,
+              let current = s.photoRef.flatMap(PhotoLibrary.resolve), current.path == photo.path else { return }
+        if building {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.sharpFinished(photo, ok) }
+            return
+        }
+        reloadPhoto()
+    }
+
     func reloadPhoto() {
         guard let ref = Settings.shared.photoRef, let url = PhotoLibrary.resolve(ref) else { loadDefaultPhoto(); return }
         loadPhoto(url, ref: ref)
@@ -197,6 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
                 case .success(let relief):
                     self.engine.setRelief(relief)
                     Settings.shared.photoRef = ref
+                    self.queueSharp()   // a new photo goes to the front of the SHARP queue
                 case .failure(let error):
                     self.alert("Couldn't turn that photo into a bust", error.localizedDescription)
                     if self.engine.assets == nil { self.engine.setRelief(ReliefBuilder.buildSample()) }
@@ -278,6 +312,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         if let url = s.photoRef.flatMap(PhotoLibrary.resolve) {
             if BustModel.localURL(forPhoto: url) != nil { lines.append("Face: SHARP (local bust)") }
             else if LocalDepth.url(forPhoto: url) != nil { lines.append("Depth: SHARP (local)") }
+        }
+        let sharp = SharpAuto.shared
+        if let doing = sharp.running {
+            let more = sharp.remaining - 1
+            lines.append("SHARP: making \(PhotoLibrary.displayName(doing))" + (more > 0 ? " (\(more) more after)" : "") + "…")
         }
         if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
         return lines

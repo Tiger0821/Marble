@@ -75,3 +75,14 @@ Or all of that in one go, for any photo: `tools/3d/sharp_photo.sh <photo>`. A ph
 
 Then Settings › Wallpaper › Face switches between With SHARP and Without SHARP. Builds ignore
 local busts (`MARBLE_NO_LOCAL_BUSTS`), so nothing made from them ends up inside the app.
+
+**Marble does this by itself.** Once SHARP is set up as above, `scripts/build-app.sh` copies the
+helpers to `~/Library/Application Support/Marble/SharpTools` (macOS asks before an app reads
+Desktop or Documents, where the repo often lives) and tells the installed Marble where they are.
+Marble then runs `sharp_photo.sh` in the background for every photo without a SHARP version, one
+at a time, the wallpaper's photo first; a photo you add goes to the front. Generate and time
+pictures are skipped (they bring their own depth). It's logged in `Busts/sharp.log`, quitting
+Marble stops the photo in progress, and a photo that fails isn't tried again until Marble
+restarts. SHARP somewhere else than `~/Developer/sharp`:
+`defaults write local.marble.livewallpaper sharpDir /path/to/sharp`. A released Marble never
+runs it (no SharpTools, no checkpoint).

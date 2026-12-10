@@ -28,6 +28,11 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **SHARP for every photo, by itself** (`SharpAuto.swift`): on a Mac with SHARP set up
+  (tools/3d/README.md), Marble makes each photo's local SHARP version in the background, one at a
+  time, the wallpaper's photo first. Settings › Wallpaper › Face is always shown: greyed out with
+  "Making the SHARP version…", "No SHARP version yet" or "SHARP isn't set up on this Mac" when the
+  photo has none. Released copies never run it.
 - **Restore Original Wallpaper** (Settings > Wallpaper): one click hides Marble and puts back the
   desktop picture you had before it (or macOS's default if that file is gone). macOS only changes
   the current Space, so the others switch back as you visit them while Marble is in the menu bar.

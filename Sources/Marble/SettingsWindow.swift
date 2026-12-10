@@ -100,7 +100,7 @@ final class SettingsBridge: ObservableObject {
     private var tokens: [NSObjectProtocol] = []
 
     init() {
-        for name in [Notification.Name.marbleSettingsChanged, .marbleReliefChanged, .marbleBuildingChanged, .marblePhotosChanged] {
+        for name in [Notification.Name.marbleSettingsChanged, .marbleReliefChanged, .marbleBuildingChanged, .marblePhotosChanged, .marbleSharpChanged] {
             tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.objectWillChange.send()
             })
@@ -134,7 +134,7 @@ struct WallpaperSettingsView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     preview
                     photoStrip
-                    if currentHasLocalBust { faceChoice }
+                    faceChoice
                 }
                 .frame(width: 440)
 
@@ -299,11 +299,17 @@ struct WallpaperSettingsView: View {
         return BustModel.localFile(forPhoto: url) != nil || LocalDepth.file(forPhoto: url) != nil
     }
 
+    /// Always shown: With / Without SHARP when the photo has a SHARP version; otherwise greyed out,
+    /// saying whether one is being made, can be made, or why not.
     private var faceChoice: some View {
-        HStack(spacing: 12) {
+        let photo = s.photoRef.flatMap(PhotoLibrary.resolve)
+        // Time pictures are drawn from their own depth, so the switch has nothing to change then.
+        let has = currentHasLocalBust && !s.timeArt
+        let sharp = SharpAuto.shared
+        return HStack(spacing: 12) {
             Text("Face").font(.headline)
-            Picker("Face", selection: Binding(get: { s.useLocalBust }, set: { on in
-                guard on != s.useLocalBust else { return }
+            Picker("Face", selection: Binding(get: { has && s.useLocalBust }, set: { on in
+                guard has, on != s.useLocalBust else { return }
                 s.useLocalBust = on
                 photos.reloadPhoto()
             })) {
@@ -313,10 +319,26 @@ struct WallpaperSettingsView: View {
             .labelsHidden()
             .pickerStyle(.segmented)
             .frame(width: 240)
-            .disabled(photos.isBuildingBust)
-            Spacer()
+            .disabled(!has || photos.isBuildingBust)
+            if !has {
+                if s.timeArt {
+                    Text("Time pictures have their own depth.")
+                } else if let photo, sharp.isWaiting(photo) {
+                    ProgressView().controlSize(.small)
+                    Text(sharp.running?.path == photo.path ? "Making the SHARP version…" : "Waiting its turn for SHARP…")
+                } else if let photo, sharp.bringsOwnDepth(photo) {
+                    Text("This picture has its own depth.")
+                } else if !sharp.available {
+                    Text("SHARP isn't set up on this Mac.")
+                } else {
+                    Text("No SHARP version yet.")
+                }
+            }
+            Spacer(minLength: 0)
         }
-        .help("With SHARP uses this photo's local SHARP result (a bust with a SHARP face, or a SHARP depth map), made with Apple's SHARP model on this Mac. Without SHARP uses the regular bust or depth.")
+        .font(.callout)
+        .foregroundStyle(has ? .primary : .secondary)
+        .help("With SHARP uses this photo's local SHARP result (a bust with a SHARP face, or a SHARP depth map), made with Apple's SHARP model on this Mac. Marble makes one for each photo by itself when SHARP is set up. Without SHARP uses the regular bust or depth.")
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
