@@ -26,7 +26,7 @@ struct LyricsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            LyricsLivePreview(columnWidth: columnWidth)
+            LyricsLivePreview(columnWidth: columnWidth, edgeLight: s.edgeLight && s.enabled, paletteIndex: Settings.shared.paletteIndex)
                 .frame(minHeight: 270, maxHeight: .infinity)
 
             HStack(alignment: .top, spacing: 48) {
@@ -77,6 +77,20 @@ struct LyricsSettingsView: View {
                 Toggle("Bounce the bust on each line", isOn: Binding(get: { s.reactToLyrics }, set: { s.reactToLyrics = $0 }))
             }
             .disabled(!s.enabled)
+
+            HStack(spacing: 12) {
+                Toggle(isOn: Binding(get: { s.edgeLight }, set: { s.edgeLight = $0 })) {
+                    Text("Edge light").font(.headline)
+                }
+                .toggleStyle(.switch)
+                Text("Soft light from the screen edges in the colours of the song's cover, swelling with each line.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .disabled(!s.enabled)
+            .help("Takes the colours from the cover in Music or Spotify, or finds it by artist and album on iTunes Search.")
         }
         .padding(24)
     }
@@ -98,13 +112,24 @@ struct LyricsSettingsView: View {
 /// as wide as the real one.
 struct LyricsLivePreview: View {
     let columnWidth: CGFloat
+    /// Passed in (not read from settings) so the preview redraws when they change.
+    var edgeLight = false
+    var paletteIndex = Settings.shared.paletteIndex
 
-    private static let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
+    static let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
+
+    /// The demo song's time in the preview's loop.
+    static func songTime(_ date: Date) -> TimeInterval {
+        date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: DemoPlayback.track.duration)
+    }
 
     var body: some View {
         GeometryReader { g in
+            if edgeLight {
+                EdgeLightPreview(palette: Settings.palettes[paletteIndex])
+            }
             TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: DemoPlayback.track.duration)
+                let t = Self.songTime(context.date)
                 LyricsFrame(state: LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: Self.timeline,
                                                      appearance: LyricsAppearance.resolve(), style: LyricsSettings.shared.style,
                                                      playing: true),
@@ -122,6 +147,24 @@ struct LyricsLivePreview: View {
                 .foregroundStyle(Color(Settings.shared.palette.hi).opacity(0.45))
                 .padding(8)
         }
+    }
+}
+
+/// The edge light in the Lyrics preview, with the demo song's invented colours, swelling with
+/// the demo lyrics.
+struct EdgeLightPreview: NSViewRepresentable {
+    let palette: Palette
+
+    func makeNSView(context: Context) -> EdgeLightView {
+        let v = EdgeLightView(frame: .zero)
+        v.light.setColors(DemoPlayback.coverColors, fade: 0)
+        v.source = { (true, LyricsLivePreview.timeline.swell(at: LyricsLivePreview.songTime(Date()))) }
+        return v
+    }
+
+    func updateNSView(_ v: EdgeLightView, context: Context) {
+        v.light.dark = !palette.ink
+        v.wake()
     }
 }
 

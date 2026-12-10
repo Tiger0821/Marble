@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import MetalKit
 import SwiftUI
 import LyricsCore
 
@@ -19,6 +20,7 @@ final class LyricsController {
     private unowned let wallpaper: WallpaperController
 
     private var wallpaperHost: NSHostingView<LyricsView>?
+    private var edgeLight: EdgeLightView?
     private var panel: FloatingLyricsPanel?
     private var editHotKey: HotKey?
     private var escHotKey: HotKey?
@@ -46,6 +48,7 @@ final class LyricsController {
         // The wallpaper's palette and bust position decide the default colours and the column.
         nc.addObserver(forName: .marbleSettingsChanged, object: nil, queue: .main) { [weak self] _ in
             self?.updateAppearance()
+            self?.updateEdgeLight()
             self?.layoutWallpaperHost()
         }
         // A new picture has a new outline to keep clear of.
@@ -60,6 +63,7 @@ final class LyricsController {
         wallpaper.onPrimaryVisibilityChange = { [weak self] _ in
             self?.updateVisibility()
             self?.updateMotion()
+            self?.updateEdgeLight()
         }
         service.onUpdate = { [weak self] in self?.handle($0) }
         if CommandLine.arguments.contains("--lyrics-demo") { demo = DemoPlayback() }
@@ -131,11 +135,14 @@ final class LyricsController {
         updateReact()
         updateMotion()
         updateCover()
+        updateEdgeLight()
     }
 
     private func stopEverything() {
         cover.cancel()
         coverFor = nil
+        edgeLight?.removeFromSuperview()
+        edgeLight = nil
         service.stop()
         demo?.stop()
         setEditing(false)
@@ -248,6 +255,40 @@ final class LyricsController {
         return best?.rect ?? frame(w * usual.0, w * usual.1, top: (h - height) / 2)
     }
 
+    // MARK: Edge light
+
+    /// The edge light sits on the main screen's wallpaper in both modes, above the bust and below
+    /// the lyrics. Called on every poll; it only wakes the light when there's something to show.
+    private func updateEdgeLight() {
+        guard settings.enabled, settings.edgeLight, let container = wallpaper.primaryContainer else {
+            edgeLight?.removeFromSuperview()
+            edgeLight = nil
+            return
+        }
+        if edgeLight?.superview !== container {
+            edgeLight?.removeFromSuperview()
+            let v = EdgeLightView(frame: container.bounds)
+            v.source = { [weak self] in self?.edgeLightSource() ?? (false, 0) }
+            container.addSubview(v, positioned: .above, relativeTo: container.subviews.first { $0 is MTKView })
+            edgeLight = v
+            log("edge light on, \(container.bounds)")
+        }
+        guard let v = edgeLight else { return }
+        let palette = Settings.shared.palette
+        v.light.dark = !palette.ink
+        v.light.setColors(model.coverColors.isEmpty ? EdgeLightLayer.fallback(palette) : model.coverColors, fade: 1.5)
+        v.visible = wallpaper.primaryVisible
+        v.wake()
+    }
+
+    /// Whether music plays, and how much the light swells for the current lyric line.
+    private func edgeLightSource() -> (playing: Bool, swell: Double) {
+        let st = model.state
+        let playing = st.playing && st.track != nil
+        guard playing, st.phase == .lyrics, let tl = st.timeline else { return (playing, 0) }
+        return (true, tl.swell(at: model.lyricTime(at: Monotonic.now())))
+    }
+
     // MARK: Floating panel
 
     private func showPanel() {
@@ -354,6 +395,7 @@ final class LyricsController {
         updateReact()
         updateMotion()
         updateCover()
+        updateEdgeLight()
         if hadProblems != Set(s.permissionProblems.keys) { postStatus() }
     }
 
@@ -369,6 +411,7 @@ final class LyricsController {
         coverFor = track.id
         if demo != nil {
             if model.coverColors != DemoPlayback.coverColors { model.coverColors = DemoPlayback.coverColors }
+            updateEdgeLight()
             return
         }
         let askPlayer = status.permissionProblems[np.player] == nil && !np.positionEstimated
@@ -376,6 +419,7 @@ final class LyricsController {
             guard let self, self.coverFor == track.id else { return }
             self.log("cover colours for \(track.id): \(colors.map(\.hex))")
             if self.model.coverColors != colors { self.model.coverColors = colors }
+            self.updateEdgeLight()
         }
     }
 
