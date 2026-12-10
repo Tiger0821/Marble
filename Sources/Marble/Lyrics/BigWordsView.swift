@@ -70,6 +70,8 @@ struct BigWordsFrame: View, Equatable {
     var slams: [Slam] = []
     /// Flight: the stops in view, furthest first.
     var flights: [Flown] = []
+    /// Wild: the screen shake after a word lands, as shares of the screen.
+    var shake = CGSize.zero
     /// Flight: song time for the camera's slow drift.
     var drift = 0.0
     var dots = 0.0
@@ -107,6 +109,11 @@ struct BigWordsFrame: View, Equatable {
                 f.breath = scene.dots > 0 ? t : 0
                 let landed = scene.hits.contains { $0.gone == nil }
                 f.beat = landed ? (beat * 50).rounded() / 50 : 0
+                if let h = scene.hits.last(where: { $0.gone == nil }) {
+                    let k = WildWords.impact(age: h.age)
+                    let a = 2 * .pi * (h.age - WildWords.slamIn) / 0.06 + WildWords.jitter(h.group.seed, 4) * .pi
+                    f.shake = k == 0 ? .zero : CGSize(width: 0.02 * k * sin(a), height: 0.016 * k * cos(a * 1.3))
+                }
                 if state.estimated { f.caption = "Not synced: allow Automation access to sync" }
                 break
             }
@@ -177,7 +184,8 @@ struct BigWordsFrame: View, Equatable {
     var body: some View {
         ZStack {
             ForEach(shown, id: \.line.index) { s in line(s) }
-            ForEach(slams, id: \.hit.group.seed) { s in slam(s) }
+            ZStack { ForEach(slams, id: \.hit.group.seed) { s in slam(s) } }
+                .offset(x: shake.width * size.width, y: shake.height * size.height)
             ForEach(flights, id: \.item.kind) { f in flown(f) }
             if dots > 0 { dotsView(at: Self.middle).opacity(dots) }
             if intro > 0, let title { titleView(title) }
@@ -268,41 +276,47 @@ struct BigWordsFrame: View, Equatable {
     /// One Wild slam: the words fly in from close to the camera with zoom trails, squash on
     /// impact and spring back, kick on the beat, and fly off when the next one knocks them away.
     private func slam(_ s: Slam) -> some View {
-        // Narrower than the screen: the impact squash and the beat's kick widen it for a moment.
-        let (S, placed) = place(s.words, scale: 2.2, width: 0.8, height: 0.6, rows: 2)
+        // Filling the screen; the impact squash and the beat's kick push it past the edges for a moment.
+        let (S, placed) = place(s.words, scale: 3.2, width: 0.94, height: 0.78, rows: 2)
         let h = s.hit, seed = h.group.seed
         let pose = WildWords.pose(age: h.age)
         let from = Self.way(seed)
         let tilt = WildWords.jitter(seed, 0) * 7
         let current = h.gone == nil
-        let kick = current ? 1 + 0.14 * beat : 1
+        let kick = current ? 1 + 0.22 * beat : 1
         var dx = from.dx * pose.travel * 0.9 * S, dy = from.dy * pose.travel * 0.9 * S
         var scale = pose.scale * kick
         var blur = pose.travel * 0.12 * S
         var opacity = pose.opacity * h.opacity
-        var spin = tilt * (1 + 2.5 * pose.travel) + (current ? beat * 3 * (WildWords.jitter(seed, 2) < 0 ? -1 : 1) : 0)
+        var spin = tilt * (1 + 3 * pose.travel) + (current ? beat * 5 * (WildWords.jitter(seed, 2) < 0 ? -1 : 1) : 0)
         if let gone = h.gone {
             // Pushed on by the new word (away from where it came in), or up and away by a new line.
             let f = WildWords.flight(gone: gone)
             let push = h.knockedBy.map { Self.way($0) }.map { CGVector(dx: -$0.dx, dy: -$0.dy) } ?? CGVector(dx: 0, dy: -1)
-            dx += push.dx * f * 1.1 * S
-            dy += push.dy * f * 1.1 * S
-            scale *= 1 + 1.3 * f
-            blur += f * 0.2 * S
+            dx += push.dx * f * 1.6 * S
+            dy += push.dy * f * 1.6 * S
+            scale *= 1 + 2 * f
+            blur += f * 0.25 * S
             opacity *= 1 - f
-            spin += f * 20 * (tilt < 0 ? -1 : 1)
+            spin += f * 35 * (tilt < 0 ? -1 : 1)
         }
         let n = look.accents.count
         let colour = look.accents[((seed % n) + n) % n]
         let anchor = UnitPoint(x: 0.5, y: Self.middle)
+        let flash = current ? WildWords.impact(age: h.age) : 0
         return ZStack {
+            if flash > 0 {
+                // The landing flashes the word's colour across the screen.
+                RadialGradient(colors: [colour.opacity((look.dark ? 0.42 : 0.3) * flash), .clear],
+                               center: anchor, startRadius: 0, endRadius: max(size.width, size.height) * 0.75)
+            }
             if pose.travel > 0.02 {
                 // Zoom trails: fainter, bigger copies behind, back along the way in.
-                ForEach(1...3, id: \.self) { k in
+                ForEach(1...4, id: \.self) { k in
                     wordLayer(placed, S, colour)
-                        .scaleEffect(1 + 0.22 * Double(k) * pose.travel, anchor: anchor)
+                        .scaleEffect(1 + 0.3 * Double(k) * pose.travel, anchor: anchor)
                         .offset(x: from.dx * pose.travel * 0.35 * S * Double(k), y: from.dy * pose.travel * 0.35 * S * Double(k))
-                        .opacity(0.32 / Double(k) * pose.travel)
+                        .opacity(0.36 / Double(k) * pose.travel)
                 }
             }
             wordLayer(placed, S, colour)

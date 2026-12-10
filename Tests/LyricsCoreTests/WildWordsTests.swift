@@ -72,18 +72,23 @@ final class WildWordsTests: XCTestCase {
 
     func testAWordSlamsInSquashesAndSettles() {
         let start = WildWords.pose(age: 0)
-        XCTAssertGreaterThan(start.scale, 2)
+        XCTAssertGreaterThan(start.scale, 3.5)
         XCTAssertEqual(start.travel, 1)
         XCTAssertLessThan(start.opacity, 0.5)
         let landed = WildWords.pose(age: WildWords.slamIn)
         XCTAssertEqual(landed.travel, 0)
         XCTAssertEqual(landed.opacity, 1)
-        XCTAssertGreaterThan(landed.squash, 0.2)                          // flattened on impact
+        XCTAssertGreaterThan(landed.squash, 0.3)                          // flattened on impact
         XCTAssertLessThan(WildWords.pose(age: WildWords.slamIn + 0.1).squash, 0)   // springs back past rest
         XCTAssertEqual(WildWords.pose(age: WildWords.settled).squash, 0)
         XCTAssertEqual(WildWords.pose(age: WildWords.settled).scale, 1, accuracy: 0.01)
         XCTAssertEqual(WildWords.flight(gone: 0), 0)
         XCTAssertEqual(WildWords.flight(gone: WildWords.knock), 1)
+        // The landing shakes the screen, then stops dead (so settled frames stay still).
+        XCTAssertEqual(WildWords.impact(age: WildWords.slamIn - 0.01), 0)
+        XCTAssertEqual(WildWords.impact(age: WildWords.slamIn), 1)
+        XCTAssertLessThan(WildWords.impact(age: WildWords.slamIn + 0.1), 0.3)
+        XCTAssertEqual(WildWords.impact(age: WildWords.slamIn + WildWords.shakeTime), 0)
     }
 
     func testJitterIsRepeatableAndSpread() {

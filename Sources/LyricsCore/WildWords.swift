@@ -11,9 +11,11 @@ public enum WildWords {
     /// At most this many words land together.
     public static let maxGroup = 3
     /// Seconds a word takes to fly in.
-    public static let slamIn = 0.12
+    public static let slamIn = 0.1
     /// Seconds a knocked word takes to fly off.
-    public static let knock = 0.22
+    public static let knock = 0.18
+    /// Seconds the screen shakes after a word lands.
+    public static let shakeTime = 0.3
     /// How long the impact takes to settle after landing.
     public static let settleTime = 0.7
     /// After this long the impact has settled and nothing moves (but the beat).
@@ -118,13 +120,21 @@ public enum WildWords {
             // Accelerating towards the screen, from close to the camera.
             let k = max(0, age) / slamIn
             let e = k * k
-            return Pose(scale: 2.6 - 1.6 * e, squash: 0, travel: 1 - e, opacity: min(1, 0.15 + k * 2))
+            return Pose(scale: 4 - 3 * e, squash: 0, travel: 1 - e, opacity: min(1, 0.15 + k * 2))
         }
-        // The impact: a squash that springs back and forth and dies away.
+        // The impact: a hard squash that springs back and forth and dies away.
         let s = age - slamIn
-        let squash = 0.24 * exp(-s / 0.09) * cos(2 * .pi * s / 0.2)
+        let squash = 0.32 * exp(-s / 0.09) * cos(2 * .pi * s / 0.2)
         guard s < settleTime - 1e-9 else { return Pose(scale: 1, squash: 0, travel: 0, opacity: 1) }
-        return Pose(scale: 1 + 0.06 * exp(-s / 0.12), squash: squash, travel: 0, opacity: 1)
+        return Pose(scale: 1 + 0.1 * exp(-s / 0.12), squash: squash, travel: 0, opacity: 1)
+    }
+
+    /// 1 → 0 after a word lands: how hard the screen still shakes and the colour still flashes
+    /// (0 before it lands and from `shakeTime` on).
+    public static func impact(age: TimeInterval) -> Double {
+        let s = age - slamIn
+        guard s >= 0, s < shakeTime else { return 0 }
+        return exp(-s / 0.07)
     }
 
     /// How far a knocked word has gone, `gone` seconds after the hit: 0…1, eased in.
