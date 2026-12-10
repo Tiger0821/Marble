@@ -102,13 +102,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     }
 
     /// Moves Marble's copies to the Trash, so a mistake can be put back from there. A photo's
-    /// 3D model (`<name>.bust` beside it) goes too, or a later photo with that name would wear it.
+    /// 3D models (`<name>.bust` beside it, or a local one in Busts/) go too, or a later photo
+    /// with that name would wear them.
     private func trash(_ urls: [URL]) -> Bool {
         if let ref = buildingPhoto, urls.contains(where: { $0.path == ref }) { NSSound.beep(); return false }
         for url in urls {
             do {
                 try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-                if let bust = BustModel.url(forPhoto: url) {
+                for bust in BustModel.urls(forPhoto: url) {
                     try? FileManager.default.trashItem(at: bust, resultingItemURL: nil)
                 }
             } catch {
@@ -214,6 +215,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         if building { lines = ["Building the 3D bust…"] }
         else if s.paused { lines = ["\(photo) · paused"] }
         else { lines = ["\(photo) · live on \(screens) screen\(screens == 1 ? "" : "s")"] }
+        if let url = s.photoRef.flatMap(PhotoLibrary.resolve), BustModel.localURL(forPhoto: url) != nil {
+            lines.append("3D bust: local (Busts folder)")
+        }
         if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
         return lines
     }

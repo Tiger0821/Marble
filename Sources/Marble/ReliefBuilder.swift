@@ -168,7 +168,9 @@ enum ReliefBuilder {
         relief.source = url
         relief.crop = crop
         relief.bustModel = BustModel.url(forPhoto: url)
-        if let m = relief.bustModel { relief.notes.append("3D model \(m.lastPathComponent)") }
+        if let m = relief.bustModel {
+            relief.notes.append("3D model \(m.lastPathComponent)\(m == BustModel.localURL(forPhoto: url) ? " (local)" : "")")
+        }
         return relief
     }
 

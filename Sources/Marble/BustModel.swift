@@ -14,10 +14,24 @@ struct BustModel {
     var vertices: [Vertex]
     var indices: [UInt32]
 
-    static func url(forPhoto photo: URL) -> URL? {
-        let u = photo.deletingPathExtension().appendingPathExtension("bust")
+    /// Busts made on this Mac only, kept out of the repo and the app bundle
+    /// (`~/Library/Application Support/Marble/Busts/<photo>.bust`, see SHARP_PLAN.md).
+    /// One here wins over the bust beside the photo.
+    static var localDir: URL { PhotoLibrary.supportDir.appendingPathComponent("Busts", isDirectory: true) }
+
+    static func localURL(forPhoto photo: URL) -> URL? {
+        let u = localDir.appendingPathComponent(photo.deletingPathExtension().lastPathComponent + ".bust")
         return FileManager.default.fileExists(atPath: u.path) ? u : nil
     }
+
+    /// Every bust that exists for this photo, the one to draw first.
+    static func urls(forPhoto photo: URL) -> [URL] {
+        let beside = photo.deletingPathExtension().appendingPathExtension("bust")
+        return [localURL(forPhoto: photo), FileManager.default.fileExists(atPath: beside.path) ? beside : nil]
+            .compactMap { $0 }
+    }
+
+    static func url(forPhoto photo: URL) -> URL? { urls(forPhoto: photo).first }
 
     static func load(_ url: URL) -> BustModel? {
         guard let data = try? Data(contentsOf: url), data.count >= 16,
