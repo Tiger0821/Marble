@@ -26,6 +26,7 @@ import LyricsCore
 enum LyricsCLI {
     static func handle(_ args: [String]) -> Bool {
         if BeatCLI.handle(args) { return true }
+        if SyncCLI.handle(args) { return true }
         if let i = args.firstIndex(of: "--cover-colors"), i + 1 < args.count {
             guard let data = FileManager.default.contents(atPath: args[i + 1]), let image = CoverArt.decode(data) else {
                 print("error: can't read \(args[i + 1])")

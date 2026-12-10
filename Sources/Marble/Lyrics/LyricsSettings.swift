@@ -101,6 +101,11 @@ final class LyricsSettings {
         get { (value("backupLyrics") as? Bool) ?? true }
         set { store("backupLyrics", newValue) }
     }
+    /// Listen to Music or Spotify and move the lyrics to match the singing. On by default.
+    var syncByListening: Bool {
+        get { (value("syncByListening") as? Bool) ?? true }
+        set { store("syncByListening", newValue) }
+    }
     /// Each new line sends a soft ripple through the bust. Off by default.
     var reactToLyrics: Bool {
         get { (value("react") as? Bool) ?? false }

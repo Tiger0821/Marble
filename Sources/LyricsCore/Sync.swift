@@ -93,3 +93,38 @@ public final class OffsetStore {
         return offset(for: song)
     }
 }
+
+/// What listening has settled for each song (by `TrackInfo.key`), in UserDefaults: still checking,
+/// lined up and being double-checked, done, or set by hand (then listening leaves it alone).
+public final class SyncStore {
+    public enum State: String, Sendable {
+        case checking, lined, done, manual
+    }
+
+    private let defaults: UserDefaults
+    private let key: String
+
+    public init(defaults: UserDefaults = .standard, key: String = "lyrics.listened") {
+        self.defaults = defaults
+        self.key = key
+    }
+
+    public func state(for song: String) -> State? {
+        (defaults.dictionary(forKey: key)?[song] as? String).flatMap(State.init)
+    }
+
+    public func set(_ state: State?, for song: String) {
+        var all = defaults.dictionary(forKey: key) ?? [:]
+        all[song] = state?.rawValue
+        defaults.set(all, forKey: key)
+    }
+
+    /// Where listening starts for a song.
+    public func phase(for song: String) -> SyncCalibrator.Phase {
+        switch state(for: song) {
+        case nil, .checking: return .checking
+        case .lined: return .doubleChecking(left: SyncCalibrator.needed)
+        case .done, .manual: return .done
+        }
+    }
+}

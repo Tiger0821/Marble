@@ -16,7 +16,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
   fixed lyrics design and deleting photos. The app is now 1.6 (build 6), with Big Words (Calm and Wild) and Edge Light
   flowing and swelling on the beat; a v1.6 release can be made with `scripts/package.sh`.
-- `swift test`: 118 tests, all passing.
+- `swift test`: 127 tests, all passing.
 
 ## In progress
 
@@ -30,6 +30,22 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Line up by listening** (偷聽校正; `LyricsCore/VoiceDetector.swift`, `LyricsCore/LyricAligner.swift`):
+  while a song with synced lyrics plays and the lyrics are on screen, Marble listens to Music or
+  Spotify through the same audio tap as the beat bounce (now stereo). It measures only how much
+  singing there is: voice-band sound in the middle of the stereo mix that has a pitch. Nothing is
+  recorded, kept or sent. It compares that with when the lyric lines say someone sings (the start
+  of each line) and when nobody does (the intro, breaks, long waits), from up to 90 s heard, and
+  finds the best offset within ±15 s. A check every second; once 5 in a row agree within 0.3 s the
+  lyrics move there, then one check every 30 s, and 5 that agree finish the song for good. A
+  disagreement starts the checks again. It says nothing until 4 lines have been heard, and a move
+  of more than 5 s needs a clear lead. Each song's state is remembered (`SyncStore`); nudging
+  −0.5 s / +0.5 s by hand stops listening for that song, and an offset saved before this existed
+  counts as set by hand. Settings › Lyrics › Line up by listening (on by default) shows what it's
+  doing. Tested on the stems of a local song (the voice score follows the vocal stem, r = 0.60) and
+  on a full local song moved by −3 to +5 s: right within 0.1 s each time. Moves of 8 s or more
+  aren't found on that song (it stays put instead). Dev tools: `Marble --voice <file>` and
+  `Marble --align <file> "Artist" "Title" --shift 2`.
 - **Backup lyrics from NetEase** (`LyricsCore/NetEase.swift`): when LRCLIB has no lyrics, or only
   unsynced text, Marble asks NetEase Cloud Music with the title and artist. It only takes a song
   whose title matches (Traditional and Simplified Chinese count as the same) and whose length is

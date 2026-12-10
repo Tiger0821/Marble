@@ -43,7 +43,10 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   after 5 s of pause. Lyrics come from LRCLIB; when it has none (or only unsynced text), the
   **Backup lyrics** switch (on by default) asks NetEase Cloud Music (`LyricsCore/NetEase.swift`)
   with the title and artist, keeping only a song whose title and length match. Its credit lines
-  (作词, 作曲 …) and 【…】 notices are dropped.
+  (作词, 作曲 …) and 【…】 notices are dropped. **Line up by listening** (on by default) listens to
+  the player while lyrics show, measuring only how much singing there is, and moves the lyrics to
+  match: a check every second until 5 agree, then every 30 s for 5 more, then that song is done.
+  Your own −0.5 s / +0.5 s nudge wins.
 - **About**: version, photo, model, GPU, shortcuts and credits.
 
 The preview only draws while you can see it.
@@ -97,6 +100,8 @@ and drops to half frame rate when idle.
 .build/release/Marble --cover-colors cover.png    # the edge light's colours for a picture
 .build/release/Marble --beats song.wav --summary   # the beats the edge light would bounce to, and the tempo
 ~/Applications/Marble.app/Contents/MacOS/Marble --listen   # beats heard from Music/Spotify as they play (asks for audio permission once)
+.build/release/Marble --voice song.m4a                 # how much singing is heard, every half second
+.build/release/Marble --align song.m4a "Artist" "Title" --shift 2   # lyrics moved 2 s late: does listening put them back?
 ```
 
 Marble opts out of macOS Game Mode (`GCSupportsGameMode` / `LSSupportsGameMode` = false).

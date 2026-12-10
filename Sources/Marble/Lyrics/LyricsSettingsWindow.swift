@@ -86,9 +86,20 @@ struct LyricsSettingsView: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 50, alignment: .leading)
                 Spacer()
+                Toggle("Bounce the bust on each line", isOn: Binding(get: { s.reactToLyrics }, set: { s.reactToLyrics = $0 }))
+            }
+            .disabled(!s.enabled)
+
+            HStack(spacing: 16) {
+                Toggle("Line up by listening", isOn: Binding(get: { s.syncByListening }, set: { s.syncByListening = $0 }))
+                    .help("Marble listens to Music or Spotify (only how much singing there is; nothing is recorded, kept or sent) and moves the lyrics to match: a check every second until 5 agree, then every 30 s, 5 more times. A song is remembered once it's done. Your own −0.5 s / +0.5 s wins.")
                 Toggle("Backup lyrics", isOn: Binding(get: { s.backupLyrics }, set: { s.backupLyrics = $0 }))
                     .help("When LRCLIB has no lyrics for a song, or only unsynced ones, Marble asks NetEase Cloud Music too (title and artist only).")
-                Toggle("Bounce the bust on each line", isOn: Binding(get: { s.reactToLyrics }, set: { s.reactToLyrics = $0 }))
+                Text(lyrics.syncStatus ?? "")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
             }
             .disabled(!s.enabled)
 

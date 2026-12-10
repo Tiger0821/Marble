@@ -37,6 +37,13 @@ final class LyricsController {
     private var listeningSince: TimeInterval?
     private var hearingBeats = false
     private var beatStatusTimer: Timer?
+    /// Lining up by listening: what was heard of this song, where it stands, and its check timer.
+    private var heard: [LyricAligner.Heard] = []
+    private var calibrator: SyncCalibrator?
+    private let syncStore = SyncStore()
+    private var syncTimer: Timer?
+    private var syncSeeks = 0
+    private var aligning = false
     private var panel: FloatingLyricsPanel?
     private var editHotKey: HotKey?
     private var escHotKey: HotKey?
@@ -182,6 +189,9 @@ final class LyricsController {
         cover.cancel()
         coverFor = nil
         stopBeats()
+        syncTimer?.invalidate()
+        syncTimer = nil
+        heard.removeAll()
         edgeLight?.removeFromSuperview()
         edgeLight = nil
         service.stop()
@@ -457,15 +467,29 @@ final class LyricsController {
         return (true, tl.swell(at: model.lyricTime(at: now)), beat)
     }
 
-    // MARK: Beat bounce
+    // MARK: Listening (beat bounce and lining up the lyrics)
 
-    /// Listens to the player while the light is up with Bounce on, a song plays and the wallpaper
-    /// shows; otherwise lets go (so macOS's recording indicator goes away too).
+    /// Whether the beat bounce wants to hear the player now.
+    private var wantsBeats: Bool {
+        settings.bounce > 0 && (edgeLight != nil || bigWordsHost != nil) && wallpaper.primaryVisible
+    }
+
+    /// Whether lining up the lyrics wants to hear the player now: a song with synced lyrics plays,
+    /// its real position is known, and this song isn't settled yet.
+    private var wantsVoice: Bool {
+        guard settings.enabled, settings.syncByListening, model.visible, let cal = calibrator, cal.listening,
+              model.state.phase == .lyrics, model.state.timeline?.isSynced == true, !model.state.estimated else { return false }
+        return true
+    }
+
+    /// Listens to the player while the beat bounce or lining up wants it and a song plays;
+    /// otherwise lets go (so macOS's recording indicator goes away too).
     private func updateBeats() {
         guard #available(macOS 14.2, *) else { return }
-        guard settings.bounce > 0, edgeLight != nil || bigWordsHost != nil, wallpaper.primaryVisible, demo == nil,
-              model.state.playing, let player = status.current?.player else {
+        let voice = wantsVoice
+        guard wantsBeats || voice, demo == nil, model.state.playing, let player = status.current?.player else {
             stopBeats()
+            updateSyncTimer()
             return
         }
         let listener: BeatListener
@@ -480,12 +504,14 @@ final class LyricsController {
                 self.hearingBeats = hearing
                 self.postStatus()
             }
+            listener.onVoice = { [weak self] batch in self?.heardVoice(batch) }
             beatListener = listener
         }
+        if listener.hearVoice != voice { listener.hearVoice = voice }
         let wasListening = !listener.processes.isEmpty
         let ok = listener.listen(to: player)
         if ok && !wasListening {
-            log("beats: listening to \(player.displayName)")
+            log("beats: listening to \(player.displayName)\(voice ? ", and for the singing" : "")")
             listeningSince = Monotonic.now()
             // Settings says so if nothing comes through (no permission) after a few seconds.
             beatStatusTimer?.invalidate()
@@ -493,6 +519,7 @@ final class LyricsController {
         } else if !ok {
             listeningSince = nil
         }
+        updateSyncTimer()
     }
 
     private func stopBeats() {
@@ -508,15 +535,114 @@ final class LyricsController {
         }
     }
 
+    private var notHearing: String? {
+        guard let since = listeningSince, !hearingBeats, Monotonic.now() - since > 3 else { return nil }
+        return "Not hearing the music. Allow Marble in System Settings › Privacy & Security › Screen & System Audio Recording."
+    }
+
     /// A line for Settings about the bounce, or nil when there's nothing to say.
     var beatStatus: String? {
         guard settings.enabled, settings.edgeLight || settings.mode == .bigWords, settings.bounce > 0 else { return nil }
         guard #available(macOS 14.2, *) else { return "Bouncing on the beat needs macOS 14.2 or later." }
         if hearingBeats { return "Hearing the beat." }
-        if let since = listeningSince, Monotonic.now() - since > 3 {
-            return "Not hearing the music. Allow Marble in System Settings › Privacy & Security › Screen & System Audio Recording."
+        return notHearing
+    }
+
+    // MARK: Lining up by listening
+
+    /// A new song: start from what's known about it.
+    private func resetSync(for track: TrackInfo) {
+        heard.removeAll()
+        syncSeeks = model.seeks
+        aligning = false
+        // An offset saved before listening existed was set by hand.
+        if syncStore.state(for: track.key) == nil, offsets.offset(for: track.key) != 0 {
+            syncStore.set(.manual, for: track.key)
         }
-        return nil
+        calibrator = SyncCalibrator(phase: syncStore.phase(for: track.key), now: Monotonic.now())
+    }
+
+    /// Voice scores from the listener: placed at the song position they were heard at.
+    private func heardVoice(_ batch: [(time: TimeInterval, voice: Double)]) {
+        guard wantsVoice, model.state.playing else { return }
+        if model.seeks != syncSeeks {
+            heard.removeAll()
+            syncSeeks = model.seeks
+        }
+        for v in batch {
+            let p = model.clock.position(at: v.time)
+            // The song jumped (a seek or a repeat that wasn't noticed): start over from here.
+            if let last = heard.last?.position, p < last - 0.5 || p > last + 3 { heard.removeAll() }
+            heard.append(LyricAligner.Heard(position: p, voice: v.voice))
+        }
+        if let last = heard.last?.position, let cut = heard.firstIndex(where: { $0.position > last - LyricAligner.window }), cut > 0 {
+            heard.removeFirst(cut)
+        }
+    }
+
+    private func updateSyncTimer() {
+        let want = wantsVoice && beatListener != nil
+        if want && syncTimer == nil {
+            let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.syncTick() }
+            RunLoop.main.add(t, forMode: .common)
+            syncTimer = t
+        } else if !want, let t = syncTimer {
+            t.invalidate()
+            syncTimer = nil
+        }
+    }
+
+    /// Once a second: when a check is due, works out the offset from what was heard (off the main
+    /// thread) and lets the calibrator decide.
+    private func syncTick() {
+        guard wantsVoice, !aligning, let cal = calibrator, Monotonic.now() >= cal.nextCheck,
+              let tl = model.state.timeline, let track = model.state.track else { return }
+        let snapshot = heard
+        let current = model.offset
+        aligning = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let est = LyricAligner.estimate(snapshot, timeline: tl, current: current)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.aligning = false
+                guard self.model.state.track?.id == track.id, var cal = self.calibrator else { return }
+                let before = cal.phase
+                let moved = cal.check(est?.offset, current: self.model.offset, now: Monotonic.now())
+                self.calibrator = cal
+                self.log("sync: " + (est.map { String(format: "heard %+.2f s (match %.2f, lead %.2f)", $0.offset, $0.match, $0.lead) } ?? "can't tell")
+                         + " \(cal.phase)")
+                if let moved {
+                    self.model.offset = moved
+                    self.offsets.setOffset(moved, for: track.key)
+                    self.updateMotion()
+                    self.log(String(format: "sync: lyrics moved to %+.2f s", moved))
+                }
+                if cal.phase != before {
+                    switch cal.phase {
+                    case .doubleChecking: self.syncStore.set(.lined, for: track.key)
+                    case .done: self.syncStore.set(.done, for: track.key)
+                    case .checking: self.syncStore.set(.checking, for: track.key)
+                    }
+                    self.postStatus()
+                    if !cal.listening { self.updateBeats() }
+                }
+            }
+        }
+    }
+
+    /// A line for Settings about lining up by listening, or nil.
+    var syncStatus: String? {
+        guard settings.enabled, settings.syncByListening, let track = model.state.track else { return nil }
+        guard #available(macOS 14.2, *) else { return "Lining up by listening needs macOS 14.2 or later." }
+        if syncStore.state(for: track.key) == .manual { return "Set by hand for this song." }
+        guard let cal = calibrator, model.state.phase == .lyrics, model.state.timeline?.isSynced == true else { return nil }
+        if model.state.estimated { return nil }
+        if wantsVoice, let problem = notHearing { return problem }
+        switch cal.phase {
+        case .checking: return model.state.playing ? "Listening to line up the lyrics…" : nil
+        case .doubleChecking: return "Lined up by listening; double-checking."
+        case .done: return syncStore.state(for: track.key) == .done ? "Lined up by listening." : nil
+        }
     }
 
     // MARK: Floating panel
@@ -597,6 +723,7 @@ final class LyricsController {
             // New song: a fresh clock, its own offset, and a lookup.
             model.clock = PlaybackClock(position: np.position, playing: playing, at: np.sampledAt)
             model.offset = offsets.offset(for: track.key)
+            resetSync(for: track)
             st.track = track
             st.timeline = nil
             st.phase = .loading
@@ -739,6 +866,7 @@ final class LyricsController {
             retryAt = Monotonic.now() + 30
         }
         commit(st)
+        updateBeats()     // lining up may want to listen now
     }
 
     /// Without a real position (no Automation access to Music), lyrics fall back to plain text
@@ -809,6 +937,10 @@ final class LyricsController {
     func nudgeOffset(steps: Int) {
         guard let t = model.state.track else { return }
         model.offset = offsets.nudge(t.key, steps: steps)
+        // Set by hand: listening leaves this song alone from now on.
+        syncStore.set(.manual, for: t.key)
+        calibrator = SyncCalibrator(phase: .done, now: Monotonic.now())
+        updateBeats()
         updateMotion()
         postStatus()
     }
@@ -817,6 +949,10 @@ final class LyricsController {
         guard let t = model.state.track else { return }
         offsets.setOffset(0, for: t.key)
         model.offset = 0
+        // Back to the lyrics' own timing, and listening may line it up again.
+        syncStore.set(nil, for: t.key)
+        resetSync(for: t)
+        updateBeats()
         updateMotion()
         postStatus()
     }

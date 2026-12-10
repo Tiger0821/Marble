@@ -3,7 +3,8 @@ import CoreAudio
 import Foundation
 import LyricsCore
 
-/// Hears the music player's own sound and finds its beats, for the edge light's bounce.
+/// Hears the music player's own sound: finds its beats, for the edge light's bounce, and (when
+/// `hearVoice` is on) how much someone is singing, for lining the lyrics up (`VoiceDetector`).
 ///
 /// It taps only Music's or Spotify's processes, with Core Audio's public process taps (macOS 14.2+);
 /// no microphone, no other apps. The sound is measured for loudness as it passes and never kept,
@@ -16,6 +17,18 @@ final class BeatListener {
     var onBeat: ((Beat) -> Void)?
     /// Called on the main queue when sound starts or stops coming through.
     var onHearingChange: ((Bool) -> Void)?
+    /// Voice scores, a few at a time: when each was heard (`Monotonic` clock, moved later by the
+    /// output's latency) and how much singing it held, 0…1. Called on the main queue.
+    var onVoice: (([(time: TimeInterval, voice: Double)]) -> Void)?
+    /// Whether to measure singing too (set on the main queue).
+    var hearVoice: Bool {
+        get { voiceOn }
+        set {
+            voiceOn = newValue
+            queue.async { [weak self] in self?.voiceWanted = newValue }
+        }
+    }
+    private var voiceOn = false
     /// Whether sound came through in the last two seconds (false: nothing playing, or no permission).
     private(set) var hearing = false
     private(set) var processes: [AudioObjectID] = []
@@ -30,6 +43,12 @@ final class BeatListener {
     private var rate = 48_000.0
     private var samples = 0
     private var mono = [Float](repeating: 0, count: 4096)
+    private var left = [Float](repeating: 0, count: 4096)
+    private var right = [Float](repeating: 0, count: 4096)
+    private var voice = VoiceDetector(sampleRate: 48_000)
+    private var voiceWanted = false
+    private var voiceSamples = 0
+    private var voices: [(time: TimeInterval, voice: Double)] = []
     private var lastSound = -Double.infinity
     private var heard = false
     private var hostOffset = 0.0
@@ -82,7 +101,8 @@ final class BeatListener {
     }
 
     private func start(_ ids: [AudioObjectID]) throws {
-        let description = CATapDescription(monoMixdownOfProcesses: ids)
+        // Stereo, so the voice can be told from what's mixed to the sides.
+        let description = CATapDescription(stereoMixdownOfProcesses: ids)
         description.uuid = UUID()
         description.name = "Marble beats"
         description.isPrivate = true
@@ -109,6 +129,10 @@ final class BeatListener {
         try check(Self.get(tap, kAudioTapPropertyFormat, &format), "reading the format")
         rate = format.mSampleRate > 0 ? format.mSampleRate : 48_000
         detector = BeatDetector(sampleRate: rate)
+        voice = VoiceDetector(sampleRate: rate)
+        voices.removeAll(keepingCapacity: true)
+        voiceSamples = 0
+        voiceWanted = voiceOn
         samples = 0
         lastSound = -.infinity
         heard = false
@@ -159,6 +183,7 @@ final class BeatListener {
             }
         }
         samples += frames
+        if voiceWanted { hearVoice(buffers, frames: frames, start: start, delay: delay) }
 
         if peak > 1e-5 { lastSound = now }
         let hearingNow = now - lastSound < 2
@@ -168,6 +193,49 @@ final class BeatListener {
                 guard let self, self.proc != nil else { return }
                 self.hearing = hearingNow
                 self.onHearingChange?(hearingNow)
+            }
+        }
+    }
+
+    /// On `queue`: splits the sound into left and right, scores the singing in it and passes the
+    /// scores to the main queue a few at a time.
+    private func hearVoice(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int, start: TimeInterval, delay: TimeInterval) {
+        if left.count < frames {
+            left = [Float](repeating: 0, count: frames)
+            right = left
+        }
+        // One interleaved buffer, or one buffer per side.
+        var filled = 0
+        for b in buffers where filled < 2 {
+            guard let data = b.mData?.assumingMemoryBound(to: Float.self) else { continue }
+            let ch = max(1, Int(b.mNumberChannels))
+            let n = min(frames, Int(b.mDataByteSize) / 4 / ch)
+            for c in 0..<min(ch, 2 - filled) {
+                if filled == 0 {
+                    for f in 0..<n { left[f] = data[f * ch + c] }
+                } else {
+                    for f in 0..<n { right[f] = data[f * ch + c] }
+                }
+                filled += 1
+            }
+        }
+        guard filled > 0 else { return }
+        if filled == 1 { for f in 0..<frames { right[f] = left[f] } }
+        let before = Double(voiceSamples) / rate
+        left.withUnsafeBufferPointer { l in
+            right.withUnsafeBufferPointer { r in
+                voice.process(left: UnsafeBufferPointer(rebasing: l[0..<frames]), right: UnsafeBufferPointer(rebasing: r[0..<frames])) { t, v in
+                    voices.append((start + (t - before) + delay, v))
+                }
+            }
+        }
+        voiceSamples += frames
+        if voices.count >= 4 {
+            let batch = voices
+            voices.removeAll(keepingCapacity: true)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.proc != nil else { return }
+                self.onVoice?(batch)
             }
         }
     }
