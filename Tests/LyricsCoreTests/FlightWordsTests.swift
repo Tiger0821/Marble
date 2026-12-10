@@ -85,26 +85,31 @@ final class FlightWordsTests: XCTestCase {
         for (a, b) in zip(s.items.map(\.ahead), [3.5, 2.5, 1, 0]) { XCTAssertEqual(a, b, accuracy: 1e-9) }
     }
 
-    func testABreakIsAQuietStopWithTheNextLineWaiting() {
-        let s = FlightWords.scene(timeline(song), at: 16)
-        XCTAssertEqual(s.dots, 1)
-        XCTAssertEqual(s.items.map(\.kind), [kind(3, 1..<2), kind(3, 0..<1), .rest(after: 1)])
-        XCTAssertEqual(s.items.last?.ahead ?? -1, 0, accuracy: 1e-9)
-        XCTAssertEqual(s.items.last?.opacity, 1)
-        XCTAssertEqual(s.items[1].ahead, 1.3, accuracy: 1e-9)
-        // The dots have faded by the time the camera sets off again.
-        let leaving = FlightWords.scene(timeline(song), at: 20)
-        XCTAssertNil(leaving.items.first { $0.kind == .rest(after: 1) })
+    func testABreakIsAnEmptyStopAndTheNextLineComesBackBeforeIt() {
+        let tl = timeline(song)
+        // In the break the camera rests on an empty stop: nothing on screen.
+        let stops = FlightWords.stops(tl, from: 0, current: nil, after: .infinity)
+        XCTAssertEqual(FlightWords.camera(stops, at: 16).depth, 7.4, accuracy: 1e-9)
+        let s = FlightWords.scene(tl, at: 16)
+        XCTAssertEqual(s.quiet, 1)
+        XCTAssertTrue(s.items.isEmpty)
+        // Just before the next line the words ahead fade back in, waiting.
+        let back = FlightWords.scene(tl, at: 19.7)
+        XCTAssertEqual(back.items.map(\.kind), [kind(3, 1..<2), kind(3, 0..<1)])
+        XCTAssertEqual(back.items[1].ahead, 1.3, accuracy: 1e-9)
+        XCTAssertEqual(back.items[1].opacity, 0.5, accuracy: 1e-9)
     }
 
     func testALongGapIsARestToo() {
         let tl = timeline("[00:10.00]<00:10.00>Paper <00:10.50>boats<00:11.00>\n[00:30.00]<00:30.00>Tin <00:30.50>moon<00:31.00>")
         // The words stay for the hold, then the camera drifts on to a rest with the dots.
         XCTAssertEqual(FlightWords.scene(tl, at: 13.5).items.last?.kind, kind(0, 1..<2))
+        let stops = FlightWords.stops(tl, from: 0, current: nil, after: .infinity)
+        XCTAssertEqual(stops[3].kind, .rest(after: 0))
+        XCTAssertEqual(FlightWords.camera(stops, at: 20).depth, stops[3].depth, accuracy: 1e-9)
         let s = FlightWords.scene(tl, at: 20)
-        XCTAssertEqual(s.items.last?.kind, .rest(after: 0))
-        XCTAssertEqual(s.items.last?.ahead ?? -1, 0, accuracy: 1e-9)
-        XCTAssertEqual(s.dots, 1)
+        XCTAssertEqual(s.quiet, 1)
+        XCTAssertTrue(s.items.isEmpty)
     }
 
     func testNothingJumpsAsTheLinesGoBy() {

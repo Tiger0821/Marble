@@ -4,8 +4,8 @@ import Foundation
 /// camera flies forward through them, one stop per word (words sung close together share a stop,
 /// grouped as Wild groups them). The word being sung is in focus in front; the next few wait in
 /// the distance, smaller, softer and fainter; a word the camera passes grows, drops and streaks
-/// past. The song's title is the first stop, and a break or a long gap is a quiet stop where the
-/// dots breathe while the next line's words wait ahead.
+/// past. The song's title is the first stop, and a break or a long gap is an empty stop: the
+/// words ahead fade away for the gap and come back just before the singing does.
 public enum FlightWords {
     // MARK: The path
 
@@ -14,7 +14,7 @@ public enum FlightWords {
         case title
         /// A group of words of a line.
         case words(line: Int, words: Range<Int>)
-        /// A break or a long gap: the dots. `after` is the line before it.
+        /// A break or a long gap: nothing. `after` is the line before it.
         case rest(after: Int)
     }
 
@@ -129,12 +129,12 @@ public enum FlightWords {
     }
 
     public struct Scene: Equatable, Sendable {
-        /// Furthest first, so nearer stops draw over further ones.
+        /// Furthest first, so nearer stops draw over further ones. Rests have nothing to show.
         public var items: [Item]
-        /// How much the dots show (at the rest the camera is at).
-        public var dots: Double
+        /// 0…1: how far into a break or long gap (the words ahead fade by it), as `BigWords.Scene.dots`.
+        public var quiet: Double
 
-        public static let empty = Scene(items: [], dots: 0)
+        public static let empty = Scene(items: [], quiet: 0)
     }
 
     public static func scene(_ tl: LyricTimeline, at t: TimeInterval) -> Scene {
@@ -142,21 +142,22 @@ public enum FlightWords {
         let stops = Self.stops(tl, from: (i ?? 0) - 2, current: i, after: t)
         guard !stops.isEmpty else { return .empty }
         let cam = camera(stops, at: t)
-        let dots = BigWords.scene(tl, at: t).dots
+        let quiet = BigWords.scene(tl, at: t).dots
         // Everything fades in as the song starts.
         let start = LyricTimeline.progress(t, 0, BigWords.fade)
         var items: [Item] = []
         for s in stops {
             let d = s.depth - cam.depth
             guard d > -passed, d < far else { continue }
+            if case .rest = s.kind { continue }
             var o = start * (1 - LyricTimeline.progress(d, farFade, far))
             if d < 0 { o *= 1 - LyricTimeline.progress(-d, 0.05, passed) }
-            // The dots show at the rest the camera is at, not at one further on.
-            if case .rest = s.kind { o *= dots * (1 - LyricTimeline.progress(abs(d), 0.5, 1)) }
+            // In a gap the screen empties: what waits ahead fades until the singing comes back.
+            if d > 0.5 { o *= 1 - quiet }
             guard o > 0 else { continue }
             items.append(Item(kind: s.kind, ahead: d, side: s.side - cam.side, opacity: o))
         }
-        return Scene(items: items.reversed(), dots: dots)
+        return Scene(items: items.reversed(), quiet: quiet)
     }
 
     // MARK: Depth
