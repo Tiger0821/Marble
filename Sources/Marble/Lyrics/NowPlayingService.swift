@@ -123,29 +123,57 @@ final class NowPlayingService {
         let t1 = Monotonic.now()
         switch result {
         case .success(let d):
+            permission[player] = noErr
             // The position was read somewhere inside the round trip: use its midpoint.
             return .success(NowPlayingParser.parse(AppleScriptRunner.values(d), player: player, sampledAt: (t0 + t1) / 2))
         case .failure(let e):
-            if e.isPermissionProblem { permission[player] = OSStatus(e.code) }
+            if e.isPermissionProblem {
+                permission[player] = OSStatus(e.code)
+                lastPermissionCheck[player] = Monotonic.now()
+            } else if e == .noTrack {
+                permission[player] = noErr  // the player answered, so access is there
+            }
             return .failure(e)
         }
     }
 
-    /// Asks macOS once (it shows its consent prompt the first time), then re-checks a refusal
-    /// every few seconds without prompting, so turning access on in System Settings is picked up.
+    /// The first time, sends the player one plain Apple event with a long timeout: that is what
+    /// makes macOS show its "Allow" prompt, and the event waits for the answer. After a refusal,
+    /// tries again only every few seconds (a refused event fails at once, without prompting), so
+    /// access turned on later in System Settings is picked up.
+    ///
+    /// `AEDeterminePermissionToAutomateTarget` is not used: on macOS 27 it can block forever
+    /// without ever showing the prompt.
     private func permissionProblem(_ player: PlayerKind) -> NowPlayingError? {
         let now = Monotonic.now()
-        let known = permission[player]
-        if known == noErr { return nil }
-        if let known, now - (lastPermissionCheck[player] ?? 0) < 5 {
-            return NowPlayingError(code: Int(known))
+        switch permission[player] {
+        case noErr?:
+            return nil
+        case let refused?:
+            if now - (lastPermissionCheck[player] ?? 0) < 5 { return NowPlayingError(code: Int(refused)) }
+            return nil  // let the regular script try again
+        case nil:
+            lastPermissionCheck[player] = now
+            switch runner.run(Self.consentScript(for: player)) {
+            case .success:
+                permission[player] = noErr
+                return nil
+            case .failure(let e):
+                if e.isPermissionProblem { permission[player] = OSStatus(e.code) }
+                // Not running, or no answer yet (prompt still open): try again on the next poll.
+                return e.isPermissionProblem ? e : nil
+            }
         }
-        lastPermissionCheck[player] = now
-        let status = AutomationPermission.status(for: player.bundleID, ask: known == nil)
-        permission[player] = status == OSStatus(procNotFound) ? nil : status
-        if status == noErr || status == OSStatus(procNotFound) { return nil }
-        let e = NowPlayingError(code: Int(status))
-        return e.isPermissionProblem ? e : nil
+    }
+
+    /// One harmless read, given time for the user to answer macOS's prompt.
+    static func consentScript(for player: PlayerKind) -> String {
+        """
+        if application id "\(player.bundleID)" is not running then error "not running" number -600
+        with timeout of 120 seconds
+            tell application id "\(player.bundleID)" to get player state
+        end timeout
+        """
     }
 
     /// `tell application id …` guarded by `is running`, so the script never launches a player.

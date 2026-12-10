@@ -54,16 +54,9 @@ final class AppleScriptRunner {
     }
 }
 
-/// Automation (Apple Events) permission for one target app. Blocking: call off the main thread.
+/// Automation (Apple Events) permission. Asking happens by sending the player a real event
+/// (see `NowPlayingService.permissionProblem`).
 enum AutomationPermission {
-    /// `noErr` when allowed, −1743 when denied, −1744 when macOS would have to ask, −600 when
-    /// the app isn't running. With `ask`, macOS shows its consent prompt and waits for an answer.
-    static func status(for bundleID: String, ask: Bool) -> OSStatus {
-        let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
-        guard let desc = target.aeDesc else { return OSStatus(procNotFound) }
-        return AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, ask)
-    }
-
     /// System Settings › Privacy & Security › Automation.
     static func openSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {

@@ -248,6 +248,13 @@ final class LyricsController {
 
     private func handle(_ s: NowPlayingStatus) {
         let before = Set(status.permissionProblems.keys)
+        if Self.debug {
+            let say = { (x: NowPlayingStatus) in
+                "\(x.current.map { "\($0.player) \($0.state)\($0.track == nil ? "" : " with a track")" } ?? "nothing"), "
+                    + "running \(x.running.map { "\($0)" }.sorted()), problems \(x.permissionProblems.map { "\($0.key): \($0.value)" })"
+            }
+            if say(s) != say(status) { log("player: \(say(s))") }
+        }
         status = s
         if before != Set(s.permissionProblems.keys) && s.current?.track == nil { postStatus() }
         var st = model.state
