@@ -35,8 +35,9 @@ final class TimelineSyncTests: XCTestCase {
         XCTAssertFalse(line.exactWords)
         XCTAssertEqual(line.words.map(\.text).joined(), line.text)
         XCTAssertEqual(line.words.map(\.weight), [3, 6, 5, 5])
-        // A long gap doesn't stretch the line: it is sung at the estimated rate.
-        XCTAssertEqual(line.sungEnd, 12 + 19.0 / LyricTimeline.charsPerSecond, accuracy: 1e-9)
+        // A long gap doesn't stretch the line past the slowest pace: 19 letters ≈ 6.3 syllables,
+        // at 2.5 a second.
+        XCTAssertEqual(line.sungEnd, 12 + (19.0 / 3) / 2.5, accuracy: 1e-9)
         XCTAssertEqual(tl.lineProgress(line: 2, at: 12), 0)
         XCTAssertEqual(tl.lineProgress(line: 2, at: line.sungEnd), 1, accuracy: 1e-9)
         XCTAssertEqual(tl.lineProgress(line: 2, at: 40), 1)
@@ -53,6 +54,21 @@ final class TimelineSyncTests: XCTestCase {
         XCTAssertEqual(wp[0], 1)
         XCTAssertEqual(wp[1], 0.5, accuracy: 1e-9)
         XCTAssertEqual(wp[2], 0)
+    }
+
+    func testLinesWithoutWordTimesFillMostOfTheirTime() {
+        // Ten characters each: a slow line with 4 s, a fast one with 1.5 s, one before a long gap.
+        let tl = LyricTimeline(LRCParser.parse("""
+        [00:10.00]纸灯笼照着安静的水面
+        [00:14.00]数着船慢慢地漂过去了
+        [00:15.50]纸灯笼照着安静的水面
+        [00:40.00]End
+        """), duration: 60)
+        XCTAssertEqual(tl.lines[0].sungEnd - 10, 3.4, accuracy: 1e-9)      // 85% of 4 s
+        XCTAssertEqual(tl.lines[1].sungEnd - 14, 1.275, accuracy: 1e-9)    // 85% of 1.5 s
+        XCTAssertEqual(tl.lines[2].sungEnd - 15.5, 4, accuracy: 1e-9)      // no slower than 2.5 a second
+        // Words follow: the last of ten characters starts 90% of the way through.
+        XCTAssertEqual(tl.lines[0].words.last!.start - 10, 3.4 * 0.9, accuracy: 1e-9)
     }
 
     func testExactWordTimingUsedWhenPresent() {

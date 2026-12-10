@@ -16,7 +16,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
   fixed lyrics design and deleting photos. The app is now 1.8 (build 8), with Big Words (Calm, Wild and Flight) and Edge Light
   flowing and swelling on the beat; a v1.8 release can be made with `scripts/package.sh`.
-- `swift test`: 147 tests, all passing.
+- `swift test`: 148 tests, all passing.
 
 ## In progress
 
@@ -30,6 +30,11 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Words inside a line follow the singing** (`LyricTimeline.singing`): for lyrics without word
+  times, a line's words used to be spread at 9 characters a second, so a 10-character Chinese line
+  sung over 3–4 s was fully built in about a second and then sat there. Now a line is sung over
+  85% of the time until the next one, between 8 and 2.5 syllables a second (a Chinese character
+  is one syllable), and at least a second.
 - **Big Words Wild with two colours and moving letters** (version 1.8; see
   the end of `BIG_WORDS_PLAN.md`). Wild now keeps to two colours per song taken from the cover,
   draws each letter on its own so words land with a wave, an arc or a tall stretch, changes typeface
