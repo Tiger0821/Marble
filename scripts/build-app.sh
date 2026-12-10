@@ -3,10 +3,10 @@
 # ~/Applications (outside iCloud Desktop sync, and where Launch at Login expects it).
 # Usage: scripts/build-app.sh [--run]      Override the destination with MARBLE_INSTALL_DIR.
 #
-# Signing is ad hoc by default, which gives every build a new identity: macOS then asks for
-# Automation permission (used by Lyrics) again after each rebuild. Set MARBLE_SIGN_IDENTITY to a
-# certificate in your keychain (`security find-identity -p codesigning` lists them; a free
-# "Apple Development" one works) to keep the permission across builds. To reset it:
+# Signing uses MARBLE_SIGN_IDENTITY, else the first free "Apple Development" certificate in your
+# keychain (`security find-identity -p codesigning` lists them), else an ad-hoc signature. Ad hoc
+# gives every build a new identity, so macOS asks for Automation permission (used by Lyrics) again
+# after each rebuild; a certificate keeps it. To reset the permission:
 #   tccutil reset AppleEvents local.marble.livewallpaper
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -35,9 +35,13 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
     || echo "warning: couldn't render the bundled backup wallpaper" >&2
 
 xattr -cr "$APP"
-SIGN_IDENTITY="${MARBLE_SIGN_IDENTITY:--}"
+# A stable identity keeps macOS permissions (Automation for Lyrics) across rebuilds: use
+# MARBLE_SIGN_IDENTITY, else the keychain's first free "Apple Development" certificate, else ad hoc.
+SIGN_IDENTITY="${MARBLE_SIGN_IDENTITY:-$(security find-identity -p codesigning -v 2>/dev/null \
+    | awk -F'"' '/Apple Development/ { print $2; exit }')}"
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 codesign --force --deep --sign "$SIGN_IDENTITY" "$APP"
-echo "Built $APP ($(du -sh "$APP" | cut -f1)), signed with ${MARBLE_SIGN_IDENTITY:-an ad-hoc signature}"
+echo "Built $APP ($(du -sh "$APP" | cut -f1)), signed with $([ "$SIGN_IDENTITY" = "-" ] && echo "an ad-hoc signature" || echo "$SIGN_IDENTITY")"
 
 if [ "${1:-}" = "--run" ]; then
     open "$APP"
