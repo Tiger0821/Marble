@@ -24,7 +24,8 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.
   `tools/3d/sharp_photo.sh <photo>` makes either one.
   First result on Tim Wired: the 3D shape is clearly closer to the photo, but in the dithered wallpaper
-  the difference is small. Not merged yet.
+  the difference is small. Merged into `main` on 2026-12-10, and Marble now makes each photo's SHARP
+  version by itself on a Mac with SHARP set up (see Done recently).
 
 ## Done recently (newest first)
 
