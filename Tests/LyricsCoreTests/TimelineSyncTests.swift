@@ -157,6 +157,20 @@ final class MotionTests: XCTestCase {
         XCTAssertNil(tl.motion(.singing, at: 39).until)
     }
 
+    func testSingingWithEntrance() {
+        // While sung (the fill), and at least for the glide in.
+        XCTAssertTrue(tl.motion(.singingWithEntrance(0.5), at: 11.5).moving)
+        XCTAssertEqual(tl.motion(.singingWithEntrance(0.5), at: 11.5).until, 12)
+        XCTAssertFalse(tl.motion(.singingWithEntrance(0.5), at: 15).moving)
+        // A break still glides in, then rests until the next line.
+        XCTAssertTrue(tl.motion(.singingWithEntrance(0.5), at: 20.2).moving)
+        XCTAssertEqual(tl.motion(.singingWithEntrance(0.5), at: 20.2).until, 20.5)
+        XCTAssertFalse(tl.motion(.singingWithEntrance(0.5), at: 21).moving)
+        XCTAssertEqual(tl.motion(.singingWithEntrance(0.5), at: 21).until, 24)
+        // A line with no word timing (sung end = its start) still glides in.
+        XCTAssertTrue(tl.motion(.singingWithEntrance(0.5), at: 24.3).moving)
+    }
+
     func testLineEntrance() {
         XCTAssertTrue(tl.motion(.lineEntrance(0.5), at: 10.2).moving)
         XCTAssertEqual(tl.motion(.lineEntrance(0.5), at: 10.2).until, 10.5)

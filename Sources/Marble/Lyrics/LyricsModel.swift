@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import LyricsCore
 
-/// Resolved look: settings plus the wallpaper's palette (monochrome unless colours are set).
+/// The lyrics look: a fixed design in the wallpaper's monochrome palette.
 struct LyricsAppearance: Equatable {
     var fontName = ""
     var fontSize = 34.0
@@ -20,20 +20,12 @@ struct LyricsAppearance: Equatable {
     /// The wallpaper background colour, used for the halo.
     var halo = Color.black
 
-    static func resolve(_ s: LyricsSettings = .shared, palette: Palette = Settings.shared.palette, accent: NSColor? = nil) -> LyricsAppearance {
+    static func resolve(palette: Palette = Settings.shared.palette) -> LyricsAppearance {
         var a = LyricsAppearance()
-        a.fontName = s.fontName
-        a.fontSize = s.fontSize
-        a.weight = s.weight
-        a.alignment = s.alignment
-        a.lines = s.lines
-        a.opacity = s.opacity
-        a.glow = s.glow
         let ink = Color(red: Double(palette.hi.x), green: Double(palette.hi.y), blue: Double(palette.hi.z))
-        let text = s.textColor.flatMap(Color.init(hex:)) ?? ink
-        a.text = text
-        a.highlight = s.highlightColor.flatMap(Color.init(hex:)) ?? accent.map(Color.init(nsColor:)) ?? text
-        a.dim = text.opacity(0.38)
+        a.text = ink
+        a.highlight = ink
+        a.dim = ink.opacity(0.38)
         a.halo = Color(red: Double(palette.bg.x), green: Double(palette.bg.y), blue: Double(palette.bg.z))
         return a
     }

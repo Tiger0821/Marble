@@ -245,6 +245,8 @@ public enum LyricMotion: Equatable, Sendable {
     case wordEntrance(TimeInterval)
     /// Changes while sung, then flips every `period` seconds (a blinking caret) until the next line.
     case singingThenBlink(TimeInterval)
+    /// Changes for `seconds` after each line starts, breaks included, and while it is sung.
+    case singingWithEntrance(TimeInterval)
 }
 
 extension LyricTimeline {
@@ -257,7 +259,9 @@ extension LyricTimeline {
         func capped(_ x: TimeInterval) -> TimeInterval { next.map { min($0, x) } ?? x }
 
         var spans: [(TimeInterval, TimeInterval)] = []
-        if !line.isBreak {
+        if case .singingWithEntrance(let d) = m {
+            spans = [(line.start, line.isBreak ? line.start + d : max(line.sungEnd, line.start + d))]
+        } else if !line.isBreak {
             switch m {
             case .singing, .singingThenBlink:
                 spans = [(line.start, line.sungEnd)]
@@ -268,6 +272,8 @@ extension LyricTimeline {
                     if let last = spans.last, w.start <= last.1 { spans[spans.count - 1].1 = max(last.1, w.start + d) }
                     else { spans.append((w.start, w.start + d)) }
                 }
+            case .singingWithEntrance:
+                break
             }
         }
         for (a, b) in spans where t < b {

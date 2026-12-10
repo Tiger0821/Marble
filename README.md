@@ -25,8 +25,11 @@ The menu bar icon shows what Marble is doing, **Settings… (⌘,)** and Quit. S
   sends a bounce); photo thumbnails (drop a photo on the preview to add it); picture tiles for
   Background, Size, Position, Grain and Click Bounce; Pause, Launch at Login, Frame Rate and the
   static backup wallpaper.
-- **Lyrics**: a live preview playing an invented demo song in the chosen style and look, picture
-  tiles for On Wallpaper / Floating and the five styles, then text, colour and timing options.
+- **Lyrics**: one fixed design (`FocusFillStyle`): the current line is large and fills word by
+  word as it is sung, the previous and next lines sit small above and below, dim and lightly
+  blurred, and the column glides up on each new line. The tab previews it with an invented demo
+  song and has Show lyrics, On Wallpaper / Floating, timing and the bust bounce. The older styles
+  remain for `--lyrics-snapshot --style` and as a base for more motions later.
 - **About**: version, photo, model, GPU, shortcuts and credits.
 
 The preview only draws while you can see it.

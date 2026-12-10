@@ -1,13 +1,16 @@
 import SwiftUI
 import LyricsCore
 
-/// The five lyric styles. Original to Marble: names, motion and look.
+/// Lyric styles. Original to Marble: names, motion and look. The app uses `.focusFill`, its one
+/// fixed design; the others stay for the `--lyrics-snapshot --style` tool and as a base for
+/// more motions later.
 enum LyricStyleID: String, CaseIterable {
-    case karaoke, fadeSlide, pop, blurFocus, typewriter
+    case focusFill, karaoke, fadeSlide, pop, blurFocus, typewriter
 
     /// When frames change, so drawing can pause in between.
     var motion: LyricMotion {
         switch self {
+        case .focusFill: return .singingWithEntrance(FocusFillStyle.entrance)
         case .karaoke: return .singing
         case .fadeSlide: return .lineEntrance(0.45)
         case .pop: return .wordEntrance(0.45)
@@ -22,12 +25,13 @@ enum LyricStyleID: String, CaseIterable {
         switch self {
         case .karaoke: return 30
         case .typewriter: return 20
-        case .fadeSlide, .pop, .blurFocus: return 120
+        case .focusFill, .fadeSlide, .pop, .blurFocus: return 120
         }
     }
 
     var title: String {
         switch self {
+        case .focusFill: return "Focus Fill"
         case .karaoke: return "Karaoke Fill"
         case .fadeSlide: return "Fade-Slide"
         case .pop: return "Pop"
@@ -63,6 +67,7 @@ protocol LyricStyle {
 extension LyricStyleID {
     @ViewBuilder func render(_ c: LyricContext) -> some View {
         switch self {
+        case .focusFill: FocusFillStyle().render(c)
         case .karaoke: KaraokeFillStyle().render(c)
         case .fadeSlide: FadeSlideStyle().render(c)
         case .pop: PopStyle().render(c)
@@ -81,6 +86,54 @@ enum Ease {
     static func pop(_ seconds: Double, from: Double = 0.55) -> Double {
         guard seconds > 0 else { return from }
         return 1 - (1 - from) * exp(-9 * seconds) * cos(15 * seconds)
+    }
+}
+
+// MARK: - Focus fill (Marble's design)
+
+/// The current line is large and fills word by word as it is sung. The previous and next lines
+/// sit small above and below, dim and lightly out of focus. When a line starts, the column
+/// glides up: the new line grows and sharpens while the old one shrinks and softens.
+/// The fill is the current line's motion; other motions can take its place later.
+struct FocusFillStyle: LyricStyle {
+    /// Seconds the glide to a new line takes.
+    static let entrance = 0.55
+    /// Neighbour lines, as a share of the current line's size.
+    static let small = 0.62
+    /// Blur one line away, as a share of that line's own text size: 40% of Blur Focus's
+    /// (0.2 of the font size on text drawn at 0.84 of it).
+    static let blur = 0.4 * 0.2 / 0.84
+
+    func render(_ c: LyricContext) -> some View {
+        let a = c.appearance
+        let cur = c.current
+        return RollingColumn(c: c, duration: Self.entrance, distance: 1) { d, k, _ in
+            let line = c.timeline.lines[k]
+            let away = abs(d)
+            let near = min(1, away)                          // 0 in focus … 1 one line away
+            let scale = 1 - (1 - Self.small) * near
+            let fade = away <= 1 ? 1 : max(0, 1 - (away - 1) / 0.6)
+            let text: AnyView
+            if k == cur, !line.isBreak {
+                let progress = c.timeline.wordProgress(line: k, at: c.time)
+                text = AnyView(WordFlow(alignment: a.alignment, lineSpacing: a.fontSize * 0.08 * scale) {
+                    ForEach(Array(line.words.enumerated()), id: \.offset) { j, w in
+                        FilledWord(text: w.text, progress: progress[j], appearance: a, scale: scale)
+                    }
+                })
+            } else {
+                // Sung lines fade from full to dim as they move away; coming lines are dim already.
+                let sung = cur.map { k < $0 } ?? false
+                text = AnyView(Text(line.isBreak ? " " : line.text)
+                    .font(a.font(scale))
+                    .foregroundStyle(sung ? a.highlight.opacity(1 - 0.62 * near) : a.dim)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7))
+            }
+            return AnyView(text
+                .blur(radius: a.fontSize * scale * Self.blur * min(1.6, away))
+                .opacity(fade))
+        }
     }
 }
 
@@ -111,21 +164,22 @@ private struct FilledWord: View {
     let text: String
     let progress: Double
     let appearance: LyricsAppearance
+    var scale = 1.0
 
     var body: some View {
         let a = appearance
         let word = text.trimmingCharacters(in: .whitespaces)
         Text(word)
-            .font(a.font())
+            .font(a.font(scale))
             .foregroundStyle(a.dim)
             .overlay {
                 Text(word)
-                    .font(a.font())
+                    .font(a.font(scale))
                     .foregroundStyle(a.highlight)
                     .mask(alignment: .leading) {
                         GeometryReader { g in
                             // A soft leading edge, about a third of a letter wide.
-                            let edge = min(g.size.width, a.fontSize * 0.35)
+                            let edge = min(g.size.width, a.fontSize * 0.35 * scale)
                             let w = (g.size.width + edge) * progress
                             LinearGradient(stops: [.init(color: .black, location: 0),
                                                    .init(color: .black, location: max(0, (w - edge) / max(1, w))),
@@ -135,7 +189,7 @@ private struct FilledWord: View {
                         }
                     }
             }
-            .layoutValue(key: TrailingGap.self, value: text.last?.isWhitespace == true ? a.fontSize * 0.27 : 0)
+            .layoutValue(key: TrailingGap.self, value: text.last?.isWhitespace == true ? a.fontSize * 0.27 * scale : 0)
     }
 }
 

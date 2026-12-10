@@ -53,7 +53,7 @@ enum LyricsCLI {
         let size = CGSize(width: dims.count == 2 ? dims[0] : 900, height: dims.count == 2 ? dims[1] : 420)
         let times = (value("--at") ?? "12.5").split(separator: ",").compactMap { Double($0) }
 
-        var appearance = LyricsAppearance.resolve(.shared, palette: Settings.shared.palette)
+        var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette)
         if let l = value("--lines").flatMap(Int.init) { appearance.lines = min(max(l, 1), 3) }
         if let a = value("--align").flatMap(LyricsAlignment.init) { appearance.alignment = a }
         let lyrics = LRCParser.parse(DemoPlayback.lrc)

@@ -28,9 +28,6 @@ final class LyricsController {
     private var demo: DemoPlayback?
     /// Fires when the style next starts or stops moving.
     private var motionTimer: Timer?
-    /// Accent from the current song's artwork ("Auto color from album art").
-    private var accent: NSColor?
-    private var accentFor: String?
     // "React to lyrics"
     private var reactTimer: Timer?
     private var reactLine: Int?
@@ -126,7 +123,6 @@ final class LyricsController {
         updateVisibility()
         updateReact()
         updateMotion()
-        updateAccent()
     }
 
     private func stopEverything() {
@@ -149,7 +145,7 @@ final class LyricsController {
     }
 
     private func updateAppearance() {
-        let a = LyricsAppearance.resolve(settings, palette: Settings.shared.palette, accent: settings.autoColor ? accent : nil)
+        let a = LyricsAppearance.resolve(palette: Settings.shared.palette)
         if a != model.state.appearance { model.state.appearance = a }
         if settings.style != model.state.style { model.state.style = settings.style }
         if let h = wallpaperHost, let c = h.superview { h.frame = Self.wallpaperFrame(in: c.bounds, fontSize: a.fontSize) }
@@ -208,7 +204,7 @@ final class LyricsController {
 
     private func showPanel() {
         if panel == nil {
-            let frame = settings.floatingFrame ?? Self.defaultFloatingFrame(fontSize: settings.fontSize)
+            let frame = settings.floatingFrame ?? Self.defaultFloatingFrame(fontSize: LyricsAppearance().fontSize)
             let p = FloatingLyricsPanel(model: model, frame: frame)
             p.onFrameCommitted = { [weak self] f in
                 guard let self, self.settings.floatingFrame != f else { return }
@@ -304,14 +300,10 @@ final class LyricsController {
         commit(st)
         // After the commit: a lookup that finishes at once (cache, demo) must not be overwritten.
         if lookUp {
-            accent = nil
-            accentFor = nil
-            if settings.autoColor { updateAppearance() }
             load(track)
         }
         updateReact()
         updateMotion()
-        updateAccent()
         if hadProblems != Set(s.permissionProblems.keys) { postStatus() }
     }
 
@@ -328,20 +320,6 @@ final class LyricsController {
 
     private func postStatus() {
         NotificationCenter.default.post(name: .marbleLyricsStatusChanged, object: nil)
-    }
-
-    /// Reads the artwork once per song while "Auto color from album art" is on (Apple Music).
-    private func updateAccent() {
-        guard settings.enabled, settings.autoColor, demo == nil, let track = model.state.track,
-              status.current?.player == .music, !status.permissionProblems.keys.contains(.music) else { return }
-        guard accentFor != track.id else { return }
-        accentFor = track.id
-        ArtworkColor.musicArtwork { [weak self] image in
-            guard let self, self.accentFor == track.id else { return }
-            self.accent = image.flatMap { ArtworkColor.accent(from: $0, darkBackground: !Settings.shared.palette.ink) }
-            self.log("artwork accent: \(self.accent.map { "\($0)" } ?? "none")")
-            self.updateAppearance()
-        }
     }
 
     private func load(_ track: TrackInfo) {

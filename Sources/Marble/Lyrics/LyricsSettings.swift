@@ -63,70 +63,11 @@ final class LyricsSettings {
         set { store("floatingFrame", newValue.map(NSStringFromRect)) }
     }
 
-    var style: LyricStyleID {
-        get { (value("style") as? String).flatMap(LyricStyleID.init) ?? .karaoke }
-        set { store("style", newValue.rawValue) }
-    }
+    /// The one lyrics design (see `FocusFillStyle`).
+    var style: LyricStyleID { .focusFill }
     /// Each new line sends a soft ripple through the bust. Off by default.
     var reactToLyrics: Bool {
         get { (value("react") as? Bool) ?? false }
         set { store("react", newValue) }
-    }
-
-    // MARK: Look
-
-    var fontName: String {     // "" = the system font
-        get { (value("fontName") as? String) ?? "" }
-        set { store("fontName", newValue) }
-    }
-    var fontSize: Double {
-        get { min(max((value("fontSize") as? Double) ?? 34, 14), 120) }
-        set { store("fontSize", newValue) }
-    }
-    var weight: LyricsWeight {
-        get { (value("weight") as? String).flatMap(LyricsWeight.init) ?? .bold }
-        set { store("weight", newValue.rawValue) }
-    }
-    var alignment: LyricsAlignment {
-        get { (value("alignment") as? String).flatMap(LyricsAlignment.init) ?? .leading }
-        set { store("alignment", newValue.rawValue) }
-    }
-    /// Lines on screen: the current one plus up to two neighbours.
-    var lines: Int {
-        get { min(max((value("lines") as? Int) ?? 3, 1), 3) }
-        set { store("lines", newValue) }
-    }
-    var opacity: Double {
-        get { min(max((value("opacity") as? Double) ?? 1, 0.2), 1) }
-        set { store("opacity", newValue) }
-    }
-    /// A soft halo in the background colour behind the text, so it reads over the bust.
-    var glow: Bool {
-        get { (value("glow") as? Bool) ?? true }
-        set { store("glow", newValue) }
-    }
-    /// Custom colours (hex "#RRGGBB"); nil follows the wallpaper's monochrome palette.
-    var textColor: String? {
-        get { value("textColor") as? String }
-        set { store("textColor", newValue) }
-    }
-    var highlightColor: String? {
-        get { value("highlightColor") as? String }
-        set { store("highlightColor", newValue) }
-    }
-    /// Highlight taken from the album art (Apple Music). Off by default.
-    var autoColor: Bool {
-        get { (value("autoColor") as? Bool) ?? false }
-        set { store("autoColor", newValue) }
-    }
-
-    /// Back to the defaults, keeping on/off, display mode and the floating position.
-    func resetLook() {
-        batch {
-            for key in ["style", "react", "fontName", "fontSize", "weight", "alignment", "lines", "opacity", "glow",
-                        "textColor", "highlightColor", "autoColor"] {
-                store(key, nil)
-            }
-        }
     }
 }
