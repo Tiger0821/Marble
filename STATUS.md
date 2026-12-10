@@ -14,14 +14,14 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it and pushed.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.5 (build 5), with Big Words and Edge Light flowing and
-  swelling on the beat; a v1.5 release can be made with `scripts/package.sh`.
+  fixed lyrics design and deleting photos. The app is now 1.6 (build 6), with Big Words (Calm and Wild) and Edge Light
+  flowing and swelling on the beat; a v1.6 release can be made with `scripts/package.sh`.
 - `swift test`: 106 tests, all passing.
 
 ## In progress
 
-- **Big Words Wild, the intro title, and hiding lyrics on pause** (branch `claude/lyrics-screen-5f237b`,
-  after 1.5; see the end of `BIG_WORDS_PLAN.md`; not merged or installed). Lyrics fade away after
+- **Big Words Wild, the intro title, and hiding lyrics on pause** (version 1.6, branch
+  `claude/lyrics-screen-5f237b`; see the end of `BIG_WORDS_PLAN.md`). Lyrics fade away after
   5 s of pause in every mode, and Big Words gives the bust back at that moment (in 1.5 the words
   stayed over the bust). Big Words shows the song's title in the intro. A Motion choice (Calm /
   Wild) under Where: Wild slams in one word at a time from close to the camera with zoom trails,
