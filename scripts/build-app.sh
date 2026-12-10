@@ -2,6 +2,12 @@
 # Builds Marble.app (release) with the depth model and photos bundled, and installs it to
 # ~/Applications (outside iCloud Desktop sync, and where Launch at Login expects it).
 # Usage: scripts/build-app.sh [--run]      Override the destination with MARBLE_INSTALL_DIR.
+#
+# Signing is ad hoc by default, which gives every build a new identity: macOS then asks for
+# Automation permission (used by Lyrics) again after each rebuild. Set MARBLE_SIGN_IDENTITY to a
+# certificate in your keychain (`security find-identity -p codesigning` lists them; a free
+# "Apple Development" one works) to keep the permission across builds. To reset it:
+#   tccutil reset AppleEvents local.marble.livewallpaper
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DEST_DIR="${MARBLE_INSTALL_DIR:-$HOME/Applications}"
@@ -29,8 +35,9 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
     || echo "warning: couldn't render the bundled backup wallpaper" >&2
 
 xattr -cr "$APP"
-codesign --force --deep --sign - "$APP"
-echo "Built $APP ($(du -sh "$APP" | cut -f1))"
+SIGN_IDENTITY="${MARBLE_SIGN_IDENTITY:--}"
+codesign --force --deep --sign "$SIGN_IDENTITY" "$APP"
+echo "Built $APP ($(du -sh "$APP" | cut -f1)), signed with ${MARBLE_SIGN_IDENTITY:-an ad-hoc signature}"
 
 if [ "${1:-}" = "--run" ]; then
     open "$APP"

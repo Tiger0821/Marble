@@ -29,6 +29,9 @@
     <false/>
     <key>LSUIElement</key>
     <true/>
+    <!-- Lyrics: read the song playing in Music or Spotify. -->
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Marble reads the song playing in Music or Spotify (title, artist, album and position) to show its lyrics. It never controls playback.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>
