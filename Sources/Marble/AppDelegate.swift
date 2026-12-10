@@ -1,16 +1,18 @@
 import AppKit
-import ServiceManagement
 import UniformTypeIdentifiers
 
-/// Menu bar app: no Dock icon, one status item with every setting.
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+/// Menu bar app: no Dock icon. The status item shows what Marble is doing and opens
+/// Settings (⌘,), where every option lives.
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoActions {
     private var engine: Engine!
     private var controller: WallpaperController!
     private var lyrics: LyricsController!
-    private lazy var lyricsSettings = LyricsSettingsWindowController(lyrics: lyrics)
+    private lazy var settings = SettingsWindowController(engine: engine, lyrics: lyrics, photos: self)
     private var statusItem: NSStatusItem!
     private var actions: [MenuAction] = []
-    private var building = false
+    private var building = false {
+        didSet { NotificationCenter.default.post(name: .marbleBuildingChanged, object: nil) }
+    }
     private let buildQueue = DispatchQueue(label: "marble.relief", qos: .userInitiated)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -29,11 +31,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.start()
         lyrics = LyricsController(wallpaper: controller)
         lyrics.start()
-        if ProcessInfo.processInfo.environment["MARBLE_LYRICS_DEBUG_SETTINGS"] != nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.lyricsSettings.show(activate: false) }
-        }
+        setupMainMenu()
         setupStatusItem()
         loadInitialPhoto()
+        // Debug: `--settings [wallpaper|lyrics|about]` opens Settings on that tab without taking focus.
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--settings") {
+            let tab = i + 1 < args.count ? SettingsTab(rawValue: args[i + 1]) : nil
+            PreviewView.drawWhenHidden = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.settings.show(tab ?? .wallpaper, activate: false) }
+        }
     }
 
     private func terminateOtherInstances() {
@@ -64,6 +71,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    var isBuildingBust: Bool { building }
+    func usePhoto(_ url: URL, ref: String) { loadPhoto(url, ref: ref) }
+    func importPhoto(_ url: URL) { choosePhoto(url, importing: true) }
+    func showPhotoPanel() { openPhotoPanel() }
+
     private func choosePhoto(_ url: URL, importing: Bool) {
         do {
             let copy = importing ? try PhotoLibrary.importPhoto(url) : url
@@ -92,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func openPhotoPanel() {
+    private func openPhotoPanel() {
         NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
         panel.title = "Choose a portrait photo"
@@ -112,115 +124,78 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
     }
 
+    /// Name and version, what the wallpaper is doing, Settings… and Quit.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         actions.removeAll()
-        let s = Settings.shared
 
-        let title = NSMenuItem(title: building ? "Marble — building 3D bust…" : "Marble Live Wallpaper", action: nil, keyEquivalent: "")
-        title.isEnabled = false
-        menu.addItem(title)
-        menu.addItem(.separator())
-
-        let photos = NSMenu()
-        for url in PhotoLibrary.bundled() {
-            let ref = PhotoLibrary.ref(forBundled: url)
-            photos.addItem(item(PhotoLibrary.displayName(url), checked: s.photoRef == ref) { [weak self] in
-                self?.loadPhoto(url, ref: ref)
-            })
+        let head = NSMenuItem(title: "Marble", action: nil, keyEquivalent: "")
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+        let size = NSFont.menuFont(ofSize: 0).pointSize
+        let title = NSMutableAttributedString(string: "Marble", attributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold)])
+        title.append(NSAttributedString(string: "  \(version)", attributes: [
+            .font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.secondaryLabelColor]))
+        head.attributedTitle = title
+        head.isEnabled = false
+        menu.addItem(head)
+        for line in statusLines() {
+            let i = NSMenuItem(title: line, action: nil, keyEquivalent: "")
+            i.isEnabled = false
+            menu.addItem(i)
         }
-        if let ref = s.photoRef, !ref.hasPrefix("bundle:"), let url = PhotoLibrary.resolve(ref) {
-            photos.addItem(item(PhotoLibrary.displayName(url), checked: true) {})
-        }
-        photos.addItem(.separator())
-        let choose = NSMenuItem(title: "Choose Photo…", action: #selector(openPhotoPanel), keyEquivalent: "o")
-        choose.target = self
-        photos.addItem(choose)
-        menu.addItem(submenu("Photo", photos))
-
-        menu.addItem(choice("Background", Settings.palettes.map(\.name), s.paletteIndex) { s.paletteIndex = $0 })
-        menu.addItem(choice("Size", Settings.sizes.map(\.name), s.sizeIndex) { s.sizeIndex = $0 })
-        menu.addItem(choice("Position", Settings.positions.map(\.name), s.positionIndex) { s.positionIndex = $0 })
-        menu.addItem(choice("Grain", Settings.grains.map(\.name), s.grainIndex) { s.grainIndex = $0 })
-        menu.addItem(choice("Interaction", Settings.intensities.map(\.name), s.intensityIndex) { s.intensityIndex = $0 })
-        menu.addItem(choice("Frame Rate", Settings.frameRates.map { "\($0) fps" },
-                            Settings.frameRates.firstIndex(of: s.frameRate) ?? 1) { s.frameRate = Settings.frameRates[$0] })
         menu.addItem(.separator())
-        menu.addItem(lyricsMenu())
-        menu.addItem(.separator())
-        menu.addItem(item(s.paused ? "Resume Animation" : "Pause Animation", checked: false) { s.paused.toggle() })
-        menu.addItem(item("Launch at Login", checked: SMAppService.mainApp.status == .enabled) { [weak self] in
-            self?.toggleLaunchAtLogin()
-        })
-        let backup = item("Static Backup Wallpaper", checked: s.backdropEnabled) { s.backdropEnabled.toggle() }
-        backup.toolTip = "Keeps a still of Tim as your Mac's wallpaper on every screen, so he's still there if Marble quits or can't run. Turn off to get your own wallpaper back."
-        menu.addItem(backup)
+        let open = item("Settings…", checked: false) { [weak self] in self?.settings.show() }
+        open.keyEquivalent = ","
+        menu.addItem(open)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Marble", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    // MARK: Lyrics
-
-    /// Show/hide, status, display mode, style, timing, "React to lyrics" and the settings window.
-    private func lyricsMenu() -> NSMenuItem {
-        let ls = LyricsSettings.shared
-        let m = NSMenu()
-        m.addItem(item("Show Lyrics", checked: ls.enabled) { ls.enabled.toggle() })
-        if ls.enabled {
-            let note = NSMenuItem(title: lyrics.statusLine, action: nil, keyEquivalent: "")
-            note.isEnabled = false
-            m.addItem(note)
-            if !lyrics.status.permissionProblems.isEmpty {
-                m.addItem(item("Allow Automation Access…", checked: false) { AutomationPermission.openSettings() })
-            }
-            m.addItem(.separator())
-            m.addItem(choice("Display", LyricsDisplayMode.allCases.map(\.title),
-                             LyricsDisplayMode.allCases.firstIndex(of: ls.mode) ?? 0) { ls.mode = LyricsDisplayMode.allCases[$0] })
-            if ls.mode == .floating {
-                let edit = item(lyrics.isEditing ? "Done Moving Lyrics" : "Move & Resize Lyrics", checked: false) { [weak self] in
-                    self?.lyrics.toggleEditing()
-                }
-                edit.keyEquivalent = "l"
-                edit.keyEquivalentModifierMask = [.control, .option, .command]
-                m.addItem(edit)
-            }
-            m.addItem(choice("Style", LyricStyleID.allCases.map(\.title),
-                             LyricStyleID.allCases.firstIndex(of: ls.style) ?? 0) { ls.style = LyricStyleID.allCases[$0] })
-
-            let timing = NSMenu()
-            let hasSong = lyrics.currentTrack != nil
-            let current = NSMenuItem(title: hasSong ? String(format: "This song: %+.1f s", lyrics.currentOffset) : "No song playing",
-                                     action: nil, keyEquivalent: "")
-            current.isEnabled = false
-            timing.addItem(current)
-            for (title, steps) in [("Lyrics Earlier (−0.5 s)", -1), ("Lyrics Later (+0.5 s)", 1)] {
-                let i = item(title, checked: false) { [weak self] in self?.lyrics.nudgeOffset(steps: steps) }
-                i.isEnabled = hasSong
-                timing.addItem(i)
-            }
-            let reset = item("Reset", checked: false) { [weak self] in self?.lyrics.resetOffset() }
-            reset.isEnabled = hasSong && lyrics.currentOffset != 0
-            timing.addItem(reset)
-            m.addItem(submenu("Timing", timing))
-
-            m.addItem(item("React to Lyrics", checked: ls.reactToLyrics) { ls.reactToLyrics.toggle() })
-        }
-        m.addItem(.separator())
-        let settings = item("Lyrics Settings…", checked: false) { [weak self] in self?.lyricsSettings.show() }
-        settings.keyEquivalent = ","
-        m.addItem(settings)
-        return submenu("Lyrics", m)
+    private func statusLines() -> [String] {
+        let s = Settings.shared
+        let photo = s.photoRef.flatMap(PhotoLibrary.resolve).map(PhotoLibrary.displayName) ?? "Sample"
+        let screens = NSScreen.screens.count
+        var lines: [String]
+        if building { lines = ["Building the 3D bust…"] }
+        else if s.paused { lines = ["\(photo) · paused"] }
+        else { lines = ["\(photo) · live on \(screens) screen\(screens == 1 ? "" : "s")"] }
+        if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
+        return lines
     }
 
-    private func toggleLaunchAtLogin() {
-        do {
-            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
-            else { try SMAppService.mainApp.register() }
-        } catch {
-            alert("Couldn't change Launch at Login",
-                  "\(error.localizedDescription)\n\nMove Marble.app into Applications and try again.")
+    // MARK: Main menu
+
+    /// Hidden for a menu bar app, but its shortcuts work while Settings is in front:
+    /// ⌘, ⌘W ⌘Q, and copy and paste in text fields.
+    private func setupMainMenu() {
+        let main = NSMenu()
+        func add(_ title: String, _ items: [NSMenuItem]) {
+            let m = NSMenu(title: title)
+            items.forEach(m.addItem)
+            let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            holder.submenu = m
+            main.addItem(holder)
         }
+        let about = NSMenuItem(title: "About Marble", action: #selector(showAbout), keyEquivalent: "")
+        about.target = self
+        let prefs = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        prefs.target = self
+        add("Marble", [about, prefs, .separator(),
+                       NSMenuItem(title: "Quit Marble", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")])
+        let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        add("Edit", [NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"), redo, .separator(),
+                     NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
+                     NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
+                     NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
+                     NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")])
+        add("Window", [NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
+                       NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")])
+        NSApp.mainMenu = main
     }
+
+    @objc private func showSettings() { settings.show() }
+    @objc private func showAbout() { settings.show(.about) }
 
     private func item(_ title: String, checked: Bool, _ run: @escaping () -> Void) -> NSMenuItem {
         let a = MenuAction(run)
@@ -228,18 +203,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let i = NSMenuItem(title: title, action: #selector(MenuAction.run), keyEquivalent: "")
         i.target = a
         i.state = checked ? .on : .off
-        return i
-    }
-
-    private func choice(_ title: String, _ options: [String], _ selected: Int, _ pick: @escaping (Int) -> Void) -> NSMenuItem {
-        let m = NSMenu()
-        for (i, name) in options.enumerated() { m.addItem(item(name, checked: i == selected) { pick(i) }) }
-        return submenu(title, m)
-    }
-
-    private func submenu(_ title: String, _ m: NSMenu) -> NSMenuItem {
-        let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        i.submenu = m
         return i
     }
 

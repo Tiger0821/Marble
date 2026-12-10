@@ -74,7 +74,8 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
         var scale: Float = 2
         if let win = view.window {
             let m = NSEvent.mouseLocation
-            let f = win.frame
+            // The view's rect on screen: the whole window for the wallpaper, a box in Settings for the preview.
+            let f = win.convertToScreen(view.convert(view.bounds, to: nil))
             scale = Float(win.backingScaleFactor)
             mouse = SIMD2(Float(m.x - f.minX) * scale, Float(f.maxY - m.y) * scale)
         }

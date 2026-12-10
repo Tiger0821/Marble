@@ -18,35 +18,7 @@ final class LyricsSettingsBridge: ObservableObject {
     deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
 }
 
-/// The Lyrics Settings window. One instance, reused.
-final class LyricsSettingsWindowController {
-    private var window: NSWindow?
-    private unowned let lyrics: LyricsController
-
-    init(lyrics: LyricsController) { self.lyrics = lyrics }
-
-    func show(activate: Bool = true) {
-        if window == nil {
-            let host = NSHostingController(rootView: LyricsSettingsView(lyrics: lyrics, bridge: LyricsSettingsBridge()))
-            let w = NSWindow(contentViewController: host)
-            w.title = "Lyrics Settings"
-            w.styleMask = [.titled, .closable, .miniaturizable]
-            w.isReleasedWhenClosed = false
-            w.center()
-            window = w
-        }
-        guard activate else {
-            // Debug (MARBLE_LYRICS_DEBUG_SETTINGS): parked almost off screen, focus left alone.
-            window?.setFrameOrigin(NSPoint(x: -((window?.frame.width ?? 520) - 8), y: 0))
-            window?.orderFrontRegardless()
-            return
-        }
-        // Marble is a menu bar app: bring it forward so the window takes the keyboard.
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
-    }
-}
-
+/// The Lyrics tab of the Settings window.
 struct LyricsSettingsView: View {
     let lyrics: LyricsController
     @ObservedObject var bridge: LyricsSettingsBridge
@@ -59,6 +31,16 @@ struct LyricsSettingsView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            LyricsLivePreview(appearance: LyricsAppearance.resolve(s), style: s.style)
+                .frame(height: 150)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+            form
+        }
+    }
+
+    private var form: some View {
         Form {
             Section {
                 Toggle("Show lyrics", isOn: bind({ s.enabled }, { s.enabled = $0 }))
@@ -71,10 +53,14 @@ struct LyricsSettingsView: View {
             }
 
             Section("Display") {
-                Picker("Show", selection: bind({ s.mode }, { s.mode = $0 })) {
-                    ForEach(LyricsDisplayMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                HStack(spacing: 14) {
+                    ForEach(LyricsDisplayMode.allCases, id: \.self) { mode in
+                        OptionTile(title: mode.title, selected: s.mode == mode, width: 118, height: 70) { s.mode = mode } content: {
+                            DisplayModeSample(mode: mode)
+                        }
+                    }
+                    Spacer()
                 }
-                .pickerStyle(.segmented)
                 if s.mode == .floating {
                     HStack {
                         Button(lyrics.isEditing ? "Done Moving" : "Move & Resize…") { lyrics.toggleEditing() }
@@ -84,8 +70,19 @@ struct LyricsSettingsView: View {
                     Text("On the main screen, in the column beside the bust. Follows the wallpaper's Position.")
                         .foregroundStyle(.secondary)
                 }
-                Picker("Style", selection: bind({ s.style }, { s.style = $0 })) {
-                    ForEach(LyricStyleID.allCases, id: \.self) { Text($0.title).tag($0) }
+                LabeledContent("Style") {
+                    HStack(spacing: 8) {
+                        ForEach(LyricStyleID.allCases, id: \.self) { style in
+                            OptionTile(title: style.title, selected: s.style == style, width: 76, height: 40) { s.style = style } content: {
+                                ZStack {
+                                    Color(Settings.shared.palette.bg)
+                                    Image(systemName: style.symbol)
+                                        .font(.system(size: 17, weight: .medium))
+                                        .foregroundStyle(Color(Settings.shared.palette.hi))
+                                }
+                            }
+                        }
+                    }
                 }
                 Picker("Lines", selection: bind({ s.lines }, { s.lines = $0 })) {
                     Text("Current line").tag(1)
@@ -161,8 +158,6 @@ struct LyricsSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func colorBinding(_ get: @escaping () -> String?, _ set: @escaping (String?) -> Void) -> Binding<Color> {
@@ -173,5 +168,78 @@ struct LyricsSettingsView: View {
                 set(String(format: "#%02X%02X%02X", Int(ns.redComponent * 255), Int(ns.greenComponent * 255), Int(ns.blueComponent * 255)))
             }
         )
+    }
+}
+
+extension LyricStyleID {
+    /// A picture for the style tiles in Settings.
+    var symbol: String {
+        switch self {
+        case .karaoke: return "highlighter"
+        case .fadeSlide: return "arrow.up.and.line.horizontal.and.arrow.down"
+        case .pop: return "sparkles"
+        case .blurFocus: return "camera.filters"
+        case .typewriter: return "character.cursor.ibeam"
+        }
+    }
+}
+
+/// The chosen style and look, playing the invented demo song on the wallpaper's background.
+struct LyricsLivePreview: View {
+    let appearance: LyricsAppearance
+    let style: LyricStyleID
+
+    private static let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: DemoPlayback.track.duration)
+            LyricsFrame(state: LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: Self.timeline,
+                                                 appearance: appearance, style: style, playing: true),
+                        time: t)
+        }
+        .background(Color(Settings.shared.palette.bg))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.18)))
+        .overlay(alignment: .bottomTrailing) {
+            Text("Preview · made-up demo song")
+                .font(.caption2)
+                .foregroundStyle(Color(Settings.shared.palette.hi).opacity(0.45))
+                .padding(6)
+        }
+    }
+}
+
+/// A screen in miniature showing where lyrics go: beside the bust, or in a floating panel.
+struct DisplayModeSample: View {
+    let mode: LyricsDisplayMode
+
+    var body: some View {
+        let s = Settings.shared
+        GeometryReader { g in
+            let b = NSRect(origin: .zero, size: g.size)
+            let col = mode == .wallpaper
+                ? LyricsController.wallpaperFrame(in: b, fontSize: 0)
+                : NSRect(x: b.width * 0.22, y: b.height * 0.08, width: b.width * 0.56, height: b.height * 0.34)
+            ZStack(alignment: .topLeading) {
+                MiniScreen(palette: s.palette, sizeIndex: s.sizeIndex, positionIndex: s.positionIndex)
+                if mode == .floating {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.black.opacity(0.72))
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
+                        .frame(width: col.width, height: col.height)
+                        .offset(x: col.minX, y: col.minY)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach([0.9, 0.65, 0.78], id: \.self) { w in
+                        Capsule()
+                            .fill(mode == .floating ? Color.white : Color(s.palette.hi))
+                            .frame(width: (col.width - 10) * w, height: 3)
+                    }
+                }
+                .frame(width: col.width, height: col.height)
+                .offset(x: col.minX, y: col.minY)
+            }
+        }
     }
 }

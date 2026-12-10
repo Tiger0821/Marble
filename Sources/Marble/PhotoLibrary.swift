@@ -26,6 +26,14 @@ enum PhotoLibrary {
 
     static func ref(forBundled url: URL) -> String { "bundle:" + url.lastPathComponent }
 
+    /// Photos the user picked before (copies in Application Support), sorted by name.
+    static func imported() -> [URL] {
+        let dir = supportDir.appendingPathComponent("Photos", isDirectory: true)
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { extensions.contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
     static func resolve(_ ref: String) -> URL? {
         if ref.hasPrefix("bundle:") {
             let name = String(ref.dropFirst(7))

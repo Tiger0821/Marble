@@ -18,8 +18,18 @@ scripts/build-app.sh --run    # builds, signs and installs ~/Applications/Marble
 scripts/package.sh            # dist/Marble-<version>.dmg and .zip for sharing (live app keeps running)
 ```
 
-Everything is in the menu bar icon: Photo, Background, Size, Position, Grain, Interaction,
-Frame Rate, Pause, Launch at Login, Quit.
+The menu bar icon shows what Marble is doing, **Settings… (⌘,)** and Quit. Settings
+(`SettingsWindow.swift`) is visual:
+
+- **Wallpaper**: a live preview using the real renderer (the head follows your mouse, and a click
+  sends a bounce); photo thumbnails (drop a photo on the preview to add it); picture tiles for
+  Background, Size, Position, Grain and Click Bounce; Pause, Launch at Login, Frame Rate and the
+  static backup wallpaper.
+- **Lyrics**: a live preview playing an invented demo song in the chosen style and look, picture
+  tiles for On Wallpaper / Floating and the five styles, then text, colour and timing options.
+- **About**: version, photo, model, GPU, shortcuts and credits.
+
+The preview only draws while you can see it.
 
 ## How a photo becomes a bust (`ReliefBuilder.swift`)
 
@@ -41,7 +51,7 @@ it as the real macOS desktop picture on every screen. Marble's window covers it 
 if Marble quits, crashes, is still loading, or can't get a GPU, Tim is still on screen. Stills are
 re-rendered when the photo, colour, size, position or grain changes, and re-applied on every Space
 you visit. The app also bundles a still (`Backdrop.png`) for the very first run. Your own
-wallpaper is remembered; turning off **Static Backup Wallpaper** in the menu puts it back. Stills
+wallpaper is remembered; turning off **Static backup wallpaper** in Settings puts it back. Stills
 live in `~/Library/Application Support/Marble/Backdrop/`.
 
 ## Rendering (`Shaders.swift`, three passes per frame)
