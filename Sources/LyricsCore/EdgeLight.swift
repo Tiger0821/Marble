@@ -72,11 +72,18 @@ public enum EdgeLightScene {
     /// Which of `colors` colours each patch takes.
     public static func colorSlots(colors: Int) -> [Int] { specs.map { $0.color % max(1, colors) } }
 
+    /// How hard a full beat throws the light at the strongest Bounce: patches grow by `punchSize`,
+    /// move in by `punchReach` of their radius, and gain `flashOpacity`.
+    public static let punchSize = 0.6
+    public static let punchReach = 0.45
+    public static let flashOpacity = 0.5
+
     /// `time`: seconds of drift (any clock; it only has to move steadily). `swell` 0…1 from
     /// the lyrics; `level` 0…1 fades everything (the music pausing). `colors`: how many the
-    /// cover gave (at least 1).
+    /// cover gave (at least 1). `punch` (about -0.15…1) throws the patches bigger and further in
+    /// on a beat, springing back a little past rest; `flash` (0…1) brightens them.
     public static func patches(width w: Double, height h: Double, colors: Int, time: Double,
-                               swell: Double, level: Double) -> [EdgeLightPatch] {
+                               swell: Double, level: Double, punch: Double = 0, flash: Double = 0) -> [EdgeLightPatch] {
         guard w > 0, h > 0 else { return [] }
         let short = min(w, h)
         let n = max(1, colors)
@@ -89,15 +96,18 @@ public enum EdgeLightScene {
             let start = edgeStart(s.edge, w, h) + s.along * edgeLength(s.edge, w, h)
             let (px, py) = point(at: start + 0.04 * perimeter * wave, w, h)
             let lift = s.swell * swell
-            let radius = s.size * short * (1 + 0.08 * breathe) * (1 + 0.14 * lift)
+            let thrown = s.swell * punch
+            let radius = s.size * short * (1 + 0.08 * breathe) * (1 + 0.14 * lift) * (1 + punchSize * thrown)
             // Outward from the screen's centre, in units of half the width and height, so a
             // patch in a corner moves out diagonally.
             var dx = (px - w / 2) / (w / 2), dy = (py - h / 2) / (h / 2)
             let len = max(1e-9, (dx * dx + dy * dy).squareRoot())
             dx /= len
             dy /= len
-            let opacity = min(1, s.opacity * (0.88 + 0.12 * breathe) + 0.3 * lift) * min(1, max(0, level))
-            return EdgeLightPatch(x: px + dx * outside * radius, y: py + dy * outside * radius,
+            let bright = 0.3 * lift + flashOpacity * s.swell * max(0, flash)
+            let opacity = min(1, s.opacity * (0.88 + 0.12 * breathe) + bright) * min(1, max(0, level))
+            let out = (outside - punchReach * max(0, thrown)) * radius
+            return EdgeLightPatch(x: px + dx * out, y: py + dy * out,
                                   radius: radius, color: s.color % n, opacity: opacity)
         }
     }

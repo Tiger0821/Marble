@@ -41,3 +41,37 @@ black-and-white cover gives the wallpaper's own ink colour. The demo song has in
 3. STATUS.md and REFERENCE_NOTES.md.
 
 Not now: the large one-word-at-a-time lyrics from the same reference, and other screens.
+
+# Beat bounce: plan (agreed 2026-12-10)
+
+The user wants the light to bounce much harder, on the music's real beat. Only the edge light
+bounces. The bust keeps its own "Bounce the bust on each line" switch.
+
+## Hearing the beat
+
+- Marble listens only to the sound of Music or Spotify, through Core Audio's public process taps
+  (macOS 14.2+, `AudioHardwareCreateProcessTap`). It doesn't use the microphone, other apps or
+  system sounds, and it doesn't use MediaRemote.
+- macOS asks once for permission to record audio (`NSAudioCaptureUsageDescription`).
+- Only the loudness is measured, in memory: overall and bass (the kick). No sound is kept, saved or
+  sent anywhere.
+- Each beat is found as it hits: the loudness jumps above its recent average. An adaptive
+  threshold copes with loud and quiet songs, and a short minimum gap stops double hits.
+- With no permission, no sound or an older macOS, the light falls back to the per-line swell.
+
+## The punch
+
+- On each beat the patches jump bigger and to full brightness, and reach further in from the
+  edges. They fall back quickly, before the next beat.
+- A Bounce slider (Subtle … Wild) sits under the Edge light switch, and starts high.
+- The light updates at 60 fps while it's showing, so the punch is sharp.
+- With Reduce Motion on, there's only a small brightness lift on the beat, nothing jumps.
+
+## Stages
+
+1. Beat detection in `LyricsCore` (a pure function of the samples), tested on made-up drum loops:
+   it catches the kicks, skips hi-hats and silence, and copes with loud and quiet songs.
+   `Marble --beats <audio file>` prints the beats it finds.
+2. Listening: the Music and Spotify process tap, the permission text in Info.plist, and
+   `Marble --listen`, which prints beats while a song plays without opening the wallpaper.
+3. The punch, the Bounce slider and its preview, snapshots and a clip, STATUS.md.

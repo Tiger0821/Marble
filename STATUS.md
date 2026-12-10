@@ -14,12 +14,20 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it and pushed.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.2 (build 2), with Edge Light; a v1.2 release
-  can be made with `scripts/package.sh`.
-- `swift test`: 66 tests, all passing.
+  fixed lyrics design and deleting photos. The app is now 1.3 (build 3), with Edge Light and its beat bounce; a
+  v1.3 release can be made with `scripts/package.sh`.
+- `swift test`: 81 tests, all passing.
 
 ## In progress
 
+- **Edge Light bounces on the beat** (branch `claude/lyrics-screen-5f237b`, plan at the end of
+  `EDGE_LIGHT_PLAN.md`; built and tested, not merged or installed). A Bounce slider (Off … Wild,
+  starts at 80%) under Settings › Lyrics › Edge light. Marble listens only to Music or Spotify, with
+  Core Audio's public process taps (macOS 14.2+, one-time permission), measures only the bass
+  loudness to find each kick, and throws the light bigger, brighter and further in on every beat,
+  springing back between beats. The demo song and the Settings preview use a pretend beat.
+  `Marble --beats <file>` and `Marble --listen` (run from the app bundle) check it. Not yet heard a
+  real song: the listening has only been compile-checked and tested on made-up drum loops.
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
   a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.

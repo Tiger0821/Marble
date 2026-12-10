@@ -76,4 +76,21 @@ final class EdgeLightTests: XCTestCase {
         XCTAssertTrue(EdgeLightScene.point(at: 290, w, h) == (0, 10))
         XCTAssertTrue(EdgeLightScene.point(at: -10, w, h) == (0, 10), "wraps backwards")
     }
+
+    func testABeatThrowsTheLightBiggerFurtherInAndBrighter() {
+        let w = 1512.0, h = 982.0
+        let rest = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1)
+        XCTAssertEqual(rest, EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1, punch: 0, flash: 0))
+        let hit = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1, punch: 1, flash: 1)
+        for (a, b) in zip(rest, hit) {
+            XCTAssertGreaterThan(b.radius, a.radius * 1.3)
+            XCTAssertGreaterThanOrEqual(b.opacity, a.opacity)
+            let dist = { (p: EdgeLightPatch) in hypot(p.x - w / 2, p.y - h / 2) }
+            XCTAssertLessThan(dist(b), dist(a), "moves in toward the middle")
+        }
+        let dip = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 1, punch: -0.15, flash: 0)
+        XCTAssertLessThan(dip[0].radius, rest[0].radius, "springs back a little past rest")
+        let off = EdgeLightScene.patches(width: w, height: h, colors: 3, time: 9, swell: 0, level: 0, punch: 1, flash: 1)
+        XCTAssertTrue(off.allSatisfy { $0.opacity == 0 }, "no beat shows while paused")
+    }
 }

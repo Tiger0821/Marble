@@ -27,6 +27,11 @@ final class DemoPlayback {
     /// dusk violet and a pink.
     static let coverColors = [RGB(1.0, 0.48, 0.22), RGB(0.47, 0.3, 1.0), RGB(1.0, 0.27, 0.55)]
 
+    /// A pretend beat for the demo song, which has no sound: two bars of four between line starts
+    /// (4.5 s), from the first line. The Settings preview bounces to it too.
+    static let bpm = 320.0 / 3
+    static let firstBeat = 2.0
+
     var result: LyricsResult { .synced(Self.lrc) }
 
     private var timer: Timer?
