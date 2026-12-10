@@ -186,6 +186,20 @@ extension CoverColors {
             .map { readable($0, darkBackground: darkBackground) }
     }
 
+    /// Wild's two colours for a song: the cover's most vivid colour and the one most unlike it in
+    /// hue (at least 30° away), each made readable. One colour when the cover has only one
+    /// colourful hue, none for a grey cover.
+    public static func pair(_ colors: [RGB], darkBackground: Bool) -> [RGB] {
+        let vivid = colors.filter { $0.hsv.s >= 0.2 }.sorted { $0.hsv.s * $0.hsv.v > $1.hsv.s * $1.hsv.v }
+        guard let first = vivid.first else { return [] }
+        func apart(_ c: RGB) -> Double {
+            let d = abs(c.hsv.h - first.hsv.h)
+            return min(d, 1 - d)
+        }
+        let second = vivid.dropFirst().filter { apart($0) >= 1.0 / 12 }.max { apart($0) < apart($1) }
+        return ([first] + (second.map { [$0] } ?? [])).map { readable($0, darkBackground: darkBackground) }
+    }
+
     /// Lightens a colour (on a dark background) or darkens it (on a light one) until it reads.
     public static func readable(_ c: RGB, darkBackground: Bool) -> RGB {
         var out = c

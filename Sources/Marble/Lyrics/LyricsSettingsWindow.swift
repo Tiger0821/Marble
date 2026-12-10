@@ -69,7 +69,7 @@ struct LyricsSettingsView: View {
                         }
                         .pickerStyle(.segmented)
                         .frame(width: 270)
-                        .help("Calm builds each line word by word. Wild slams in one word at a time. Flight flies forward through the words.")
+                        .help("Calm builds each line word by word. Wild slams in one word at a time, in two colours per song, its letters waving, bending or stretching. Flight flies forward through the words.")
                     }
                 }
             }

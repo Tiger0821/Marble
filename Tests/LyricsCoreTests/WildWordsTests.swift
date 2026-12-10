@@ -91,6 +91,48 @@ final class WildWordsTests: XCTestCase {
         XCTAssertEqual(WildWords.impact(age: WildWords.slamIn + WildWords.shakeTime), 0)
     }
 
+    func testTheLettersWaveBendAndStretchThenSettle() {
+        let landing = WildWords.slamIn + 0.05
+        // Every move moves the letters as the word lands, and none once it has settled.
+        for move in WildWords.Move.allCases {
+            let moved = stride(from: -1.0, through: 1.0, by: 0.25).map {
+                WildWords.letter(move, u: $0, age: move == .stretch ? WildWords.slamIn + 0.2 : landing, beat: 0, bend: 1)
+            }
+            XCTAssertTrue(moved.contains { $0 != .still }, "\(move)")
+            for u in stride(from: -1.0, through: 1.0, by: 0.25) {
+                XCTAssertEqual(WildWords.letter(move, u: u, age: WildWords.settled, beat: 0, bend: 1), .still, "\(move)")
+            }
+        }
+        // The wave lifts some letters and drops others.
+        let wave = stride(from: -1.0, through: 1.0, by: 0.1).map { WildWords.letter(.wave, u: $0, age: landing, beat: 0, bend: 1).lift }
+        XCTAssertGreaterThan(wave.max() ?? 0, 0.05)
+        XCTAssertLessThan(wave.min() ?? 0, -0.05)
+        // An arc lifts the middle and turns the ends opposite ways; the other bend goes the other way.
+        let mid = WildWords.letter(.arc, u: 0, age: landing, beat: 0, bend: 1)
+        let first = WildWords.letter(.arc, u: -1, age: landing, beat: 0, bend: 1)
+        let last = WildWords.letter(.arc, u: 1, age: landing, beat: 0, bend: 1)
+        XCTAssertGreaterThan(mid.lift, 0.1)
+        XCTAssertEqual(first.lift, 0, accuracy: 1e-9)
+        XCTAssertLessThan(first.turn * last.turn, 0)
+        XCTAssertLessThan(WildWords.letter(.arc, u: 0, age: landing, beat: 0, bend: -1).lift, -0.1)
+        // The stretch ripple runs from the first letter to the last, and the beat stretches too.
+        let early = WildWords.slamIn + 0.1, late = WildWords.slamIn + 0.35
+        XCTAssertGreaterThan(WildWords.letter(.stretch, u: -0.7, age: early, beat: 0, bend: 1).stretch,
+                             WildWords.letter(.stretch, u: 0.7, age: early, beat: 0, bend: 1).stretch)
+        XCTAssertGreaterThan(WildWords.letter(.stretch, u: 0.7, age: late, beat: 0, bend: 1).stretch,
+                             WildWords.letter(.stretch, u: -0.7, age: late, beat: 0, bend: 1).stretch)
+        XCTAssertGreaterThan(WildWords.letter(.stretch, u: 0, age: WildWords.settled, beat: 1, bend: 1).stretch, 1.2)
+        // Every move turns up.
+        XCTAssertEqual(Set((0..<60).map { "\(WildWords.move($0))" }).count, 3)
+    }
+
+    func testTheViewEasesBackAfterTheWordLands() {
+        XCTAssertEqual(WildWords.zoom(age: 0), 1)
+        XCTAssertEqual(WildWords.zoom(age: WildWords.slamIn), 1)
+        XCTAssertLessThan(WildWords.zoom(age: WildWords.slamIn + 0.3), 1)
+        XCTAssertEqual(WildWords.zoom(age: WildWords.settled), 1 - WildWords.pullBack, accuracy: 1e-9)
+    }
+
     func testJitterIsRepeatableAndSpread() {
         XCTAssertEqual(WildWords.jitter(42, 0), WildWords.jitter(42, 0))
         let values = (0..<200).map { WildWords.jitter($0, 1) }
@@ -113,5 +155,19 @@ final class WildWordsTests: XCTestCase {
         XCTAssertTrue(dark.allSatisfy { $0.luma >= 0.5 })
         XCTAssertTrue(CoverColors.accents([grey, navy, orange], darkBackground: false).allSatisfy { $0.luma <= 0.35 })
         XCTAssertEqual(CoverColors.accents([grey], darkBackground: true), [])
+    }
+
+    func testASongGetsTwoColoursTheMostVividAndTheMostUnlikeIt() {
+        let grey = RGB(0.5, 0.5, 0.5), navy = RGB(0.08, 0.1, 0.45), orange = RGB(1.0, 0.48, 0.22)
+        let red = RGB(0.9, 0.2, 0.2), teal = RGB(0.1, 0.7, 0.65)
+        // Orange first (most vivid); teal is further from it in hue than red.
+        let pair = CoverColors.pair([red, grey, teal, orange], darkBackground: true)
+        XCTAssertEqual(pair.count, 2)
+        XCTAssertEqual(pair.first, CoverColors.readable(orange, darkBackground: true))
+        XCTAssertEqual(pair.last, CoverColors.readable(teal, darkBackground: true))
+        XCTAssertTrue(CoverColors.pair([navy, orange], darkBackground: false).allSatisfy { $0.luma <= 0.35 })
+        // Hues too close to tell apart count as one colour; a grey cover has none.
+        XCTAssertEqual(CoverColors.pair([orange, RGB(1.0, 0.55, 0.25)], darkBackground: true).count, 1)
+        XCTAssertEqual(CoverColors.pair([grey], darkBackground: true), [])
     }
 }

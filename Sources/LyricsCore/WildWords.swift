@@ -1,7 +1,8 @@
 import Foundation
 
 /// Big Words, Wild: one word at a time, as big as the screen allows. Each word slams in from
-/// close to the camera, squashes on impact and springs back; the next word knocks it away.
+/// close to the camera, squashes on impact and springs back; its letters wave, bend or stretch as
+/// it lands; the next word knocks it away.
 /// Words sung less than `minGap` apart share a slam, so fast lines don't strobe. The title intro,
 /// the dots and the fade after a long gap are the same as Calm's (`BigWords`).
 public enum WildWords {
@@ -28,8 +29,10 @@ public enum WildWords {
         /// Word indices within the line.
         public var words: Range<Int>
         public var start: TimeInterval
-        /// Stable for this group: picks its tilt, its way in and its colour.
+        /// Stable for this group: picks its tilt, its way in and its move.
         public var seed: Int
+        /// Its place in the line (0 for the first group): with the line, picks its colour.
+        public var index: Int
     }
 
     /// A group on screen.
@@ -61,7 +64,8 @@ public enum WildWords {
         var out: [Group] = []
         var first = 0
         func close(_ end: Int) {
-            out.append(Group(line: i, words: first..<end, start: words[first].start, seed: i * 1009 + out.count))
+            out.append(Group(line: i, words: first..<end, start: words[first].start, seed: i * 1009 + out.count,
+                             index: out.count))
             first = end
         }
         for j in 1..<words.count where words[j].start - words[first].start >= minGap || j - first >= maxGroup {
@@ -135,6 +139,69 @@ public enum WildWords {
         let s = age - slamIn
         guard s >= 0, s < shakeTime else { return 0 }
         return exp(-s / 0.07)
+    }
+
+    /// How much the view has eased back since a word landed: 1 until it lands, then down to
+    /// `1 - pullBack` over 0.6 s (an ease-out), so the word sits whole with room around it.
+    public static func zoom(age: TimeInterval) -> Double {
+        let k = min(1, max(0, (age - slamIn) / 0.6))
+        return 1 - pullBack * (1 - (1 - k) * (1 - k))
+    }
+
+    /// How far the view eases back after a word lands.
+    public static let pullBack = 0.06
+
+    // MARK: Letters
+
+    /// What a word's letters do as it lands.
+    public enum Move: CaseIterable, Sendable {
+        /// The letters ride a wave that runs across the word and settles flat.
+        case wave
+        /// The word lands bent into an arc, springs the other way and straightens.
+        case arc
+        /// A ripple of tall, stretched letters runs across the word, and the letters stretch on the beat.
+        case stretch
+    }
+
+    /// The move for a group, from its seed.
+    public static func move(_ seed: Int) -> Move {
+        Move.allCases[min(2, Int((jitter(seed, 5) + 1) / 2 * 3))]
+    }
+
+    /// How one letter is moved: lifted (in type sizes, up is positive), turned (degrees,
+    /// clockwise) and stretched tall (1 = as drawn).
+    public struct Letter: Equatable, Sendable {
+        public var lift: Double
+        public var turn: Double
+        public var stretch: Double
+
+        public static let still = Letter(lift: 0, turn: 0, stretch: 1)
+    }
+
+    /// One letter of a group `age` seconds after it started flying in. `u` is the letter's place
+    /// across the group, -1 (first) … 1 (last); `bend` (-1…1) says which way an arc bends. All
+    /// still once the word has settled, but for the stretch move's beat.
+    public static func letter(_ move: Move, u: Double, age: TimeInterval, beat: Double, bend: Double) -> Letter {
+        // Dies away to nothing exactly when the word has settled.
+        let fade = pow(max(0, 1 - age / settled), 2)
+        switch move {
+        case .wave:
+            let phase = 2 * Double.pi * (0.9 * u - age / 0.32)
+            return Letter(lift: 0.22 * fade * sin(phase), turn: -14 * fade * cos(phase), stretch: 1)
+        case .arc:
+            // Fully bent while flying in, then springing back and forth from the impact.
+            let spring = age < slamIn ? 1 : cos(2 * .pi * (age - slamIn) / 0.5)
+            let c = (bend < 0 ? -1.0 : 1.0) * 0.32 * fade * spring
+            return Letter(lift: c * (1 - u * u), turn: 40 * c * u, stretch: 1)
+        case .stretch:
+            // Right after landing a tall ripple runs across, first letter to last, in 0.45 s.
+            let s = age - slamIn
+            let p = -1.3 + 2.6 * s / 0.45
+            let ripple = s >= 0 && s < 0.45 ? exp(-(u - p) * (u - p) / 0.08) : 0
+            // On the beat the ends and the middle stretch more than the letters between.
+            let kick = max(0, beat) * (0.5 + 0.5 * cos(2 * .pi * u))
+            return Letter(lift: 0, turn: 0, stretch: 1 + 0.55 * ripple + 0.25 * kick)
+        }
     }
 
     /// How far a knocked word has gone, `gone` seconds after the hit: 0…1, eased in.
