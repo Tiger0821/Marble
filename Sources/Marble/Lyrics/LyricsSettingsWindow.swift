@@ -92,7 +92,7 @@ struct LyricsSettingsView: View {
 
             HStack(spacing: 16) {
                 Toggle("Line up by listening", isOn: Binding(get: { s.syncByListening }, set: { s.syncByListening = $0 }))
-                    .help("Marble listens to Music or Spotify (only how much singing there is; nothing is recorded, kept or sent) and moves the lyrics to match: a check every second until 5 agree, then every 30 s, 5 more times. A song is remembered once it's done. Your own −0.5 s / +0.5 s wins.")
+                    .help("Marble listens to Music or Spotify (only how much singing there is; nothing is recorded, kept or sent) and fine-tunes the lyrics to match, by up to 2 s: a check every second until 5 agree, then every 30 s, 5 more times. A song is remembered once it's done. Your own −0.5 s / +0.5 s wins.")
                 Toggle("Backup lyrics", isOn: Binding(get: { s.backupLyrics }, set: { s.backupLyrics = $0 }))
                     .help("When LRCLIB has no lyrics for a song, or only unsynced ones, Marble asks NetEase Cloud Music too (title and artist only). For Chinese, Japanese and Korean songs it also asks for NetEase's word-by-word timing, which is closer.")
                 Text(lyrics.syncStatus ?? "")

@@ -88,25 +88,37 @@ public enum LyricAligner {
         return points
     }
 
-    /// The best offset within `range` seconds of `around`, or nil when it can't tell.
+    /// The best offset, or nil when it can't tell. Listening only fine-tunes: the answer is never
+    /// further than `maxMove(for:)` from the lyrics' own timing. Lines come at a steady pace, so
+    /// one line matched to the next fits nearly as well as the truth; a search that reaches that
+    /// far picks the wrong one too easily (in a fast song it once moved the lyrics a whole line).
+    /// It looks 1.5 s further, and a best match beyond the limit means "can't tell".
     /// `current` is the offset the lyrics use now: nothing is said until, by it, at least
     /// `minLines` lines have started in what was heard (an intro alone fools it too easily).
-    /// A move of more than `bigMove` needs a clearer lead.
-    public static func estimate(_ heard: [Heard], timeline: LyricTimeline, current: TimeInterval = 0,
-                                around: TimeInterval = 0, range: TimeInterval = 15) -> Estimate? {
+    public static func estimate(_ heard: [Heard], timeline: LyricTimeline, current: TimeInterval = 0) -> Estimate? {
         guard let first = heard.first?.position, let last = heard.last?.position, last - first >= minHeard else { return nil }
         let started = timeline.lines.filter { !$0.isBreak && $0.start >= first - current && $0.start <= last - current }
         guard started.count >= minLines else { return nil }
-        let scores = curve(heard, timeline: timeline, around: around, range: range)
-        guard let best = scores.max(by: { $0.r < $1.r }), best.r >= minMatch else { return nil }
-        let rival = scores.filter { abs($0.offset - best.offset) > 1.0 }.map(\.r).max() ?? -1
+        let limit = maxMove(for: timeline)
+        let scores = curve(heard, timeline: timeline, around: 0, range: limit + 1.5)
+        guard let best = scores.max(by: { $0.r < $1.r }), best.r >= minMatch, abs(best.offset) <= limit else { return nil }
+        let rival = scores.filter { abs($0.offset - best.offset) > 0.8 }.map(\.r).max() ?? -1
         let lead = best.r - rival
-        guard lead >= (abs(best.offset - current) > bigMove ? minBigLead : minLead) else { return nil }
+        guard lead >= minLead else { return nil }
         return Estimate(offset: (best.offset * 100).rounded() / 100, match: best.r, lead: lead)
     }
 
-    static let bigMove = 5.0
-    static let minBigLead = 0.1
+    /// How far listening may move a song's lyrics: at most 2 s, and less than the usual time
+    /// between two lines starting (60% of the median), so it can never slip a whole line.
+    public static func maxMove(for timeline: LyricTimeline) -> TimeInterval {
+        let starts = timeline.lines.filter { !$0.isBreak }.map(\.start)
+        let gaps = zip(starts.dropFirst(), starts).map { $0 - $1 }.filter { $0 > 0.2 }.sorted()
+        guard !gaps.isEmpty else { return limit }
+        return max(0.5, min(limit, 0.6 * gaps[gaps.count / 2]))
+    }
+
+    /// The most listening ever moves lyrics, in seconds.
+    public static let limit = 2.0
 
     /// Where someone surely is or isn't singing, in lyric time, sorted.
     static func stretches(_ tl: LyricTimeline) -> [Stretch] {
