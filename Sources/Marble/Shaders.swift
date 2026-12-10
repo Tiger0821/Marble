@@ -287,7 +287,7 @@ struct CompU {
     float4 hi;
     float4 mid;
     float4 distort;  // displacement (height units), noise frequency, noise strength, density loss
-    float4 density;  // particle density, ground fade length, ground fade strength, shadow floor
+    float4 density;  // particle density, unused, unused, shadow floor
     float4 revealC;  // reveal centre uv (xy), unused, ring life (s)
     float4 bursts[8];// click shockwaves: x, y (px), age (s), strength
 };
@@ -326,7 +326,6 @@ fragment float4 compositeFrag(FullOut in [[stage_in]],
     }
 
     float reveal = u.timing.y;
-    float ground = mix(1.0, smoothstep(0.0, u.density.y, 1.0 - uv.y), u.density.z);
     float2 cell = floor(frag / u.res.z);
     float2 cellUv = (cell + 0.5) * u.res.z / res;
 
@@ -335,7 +334,7 @@ fragment float4 compositeFrag(FullOut in [[stage_in]],
         float4 sc = scene.sample(linS, cellUv);
         if (sc.a < 0.5) return float4(u.bg.rgb, 1.0);
         float v = mix(u.density.w, 1.0, mix(sc.r, 1.0 - sc.r, ink)) * (1.0 - sc.b);
-        float on = step(bayer4(cell), v * ground);
+        float on = step(bayer4(cell), v);
         float3 col = mix(u.mid.rgb, u.hi.rgb, smoothstep(0.08, 0.5, v));
         return float4(mix(u.bg.rgb, col, on), 1.0);
     }
@@ -357,7 +356,7 @@ fragment float4 compositeFrag(FullOut in [[stage_in]],
     float2 smear = (dir * (0.025 + 0.03 * n1) + turb * u.distort.z * 0.6) * disturbed;
     float4 sS = scene.sample(linS, cellUv - smear * toUv);
     float vS = mix(u.density.w, 1.0, mix(sS.r, 1.0 - sS.r, ink)) * (1.0 - sS.b);
-    float onS = step(bayer4(cell), vS * ground) * step(0.5, sS.a);
+    float onS = step(bayer4(cell), vS) * step(0.5, sS.a);
 
     // Particle layer: fine grid, each particle samples the bust from a displaced spot.
     // Every particle keeps one fixed identity (it used to hop to a new random one ~26×/s,
@@ -378,7 +377,7 @@ fragment float4 compositeFrag(FullOut in [[stage_in]],
     float2 pUv = (pcell + 0.5) * u.res.w / res - offset * toUv;
     float4 sP = scene.sample(linS, pUv);
     float vP = mix(sP.r, 1.0 - sP.r, ink) * (1.0 - sP.b);
-    float lumP = (vP * 0.85 + 0.15) * sP.a * ground * fade;
+    float lumP = (vP * 0.85 + 0.15) * sP.a * fade;
     float thin = 1.0 - u.distort.w * disturbed * disturbed;
     float dens = u.density.x * thin * (0.6 + 0.8 * n1) * mix(1.0, 0.75, loose);
     float onP = (lumP * dens > h2) ? 1.0 : 0.0;
