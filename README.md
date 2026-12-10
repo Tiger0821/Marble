@@ -35,8 +35,10 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
 - **Lyrics**: one fixed design (`FocusFillStyle`): the current line is large and fills word by
   word as it is sung, the previous and next lines sit small above and below, dim and lightly
   blurred, and the column glides up on each new line. The tab previews it with an invented demo
-  song and has Show lyrics, On Wallpaper / Floating, timing and the bust bounce. The older styles
-  remain for `--lyrics-snapshot --style` and as a base for more motions later.
+  song and has Show lyrics, On Wallpaper / Floating / Big Words, timing and the bust bounce. The
+  older styles remain for `--lyrics-snapshot --style` and as a base for more motions later.
+  **Big Words** (`BigWordsView`, `LyricsCore/BigWords.swift`) shows only the current line, huge
+  and centred, building word by word; the bust hides while a song with lyrics plays.
 - **About**: version, photo, model, GPU, shortcuts and credits.
 
 The preview only draws while you can see it.
@@ -85,6 +87,7 @@ and drops to half frame rate when idle.
 .build/release/Marble --snapshot /tmp/frame.png --mouse 0.9,0.2 --swipe --click --palette white
 .build/release/Marble --snapshot /tmp/f.png --clicks 12 --frames 8   # consecutive frames, for flicker
 .build/release/Marble --snapshot /tmp/l.png --edge-light --lyrics-at 12.3   # edge light + demo lyrics
+.build/release/Marble --snapshot /tmp/b.png --edge-light --big-words --bounce 0.8 --lyrics-at 11.8   # Big Words
 .build/release/Marble --cover-colors cover.png    # the edge light's colours for a picture
 .build/release/Marble --beats song.wav --summary   # the beats the edge light would bounce to, and the tempo
 ~/Applications/Marble.app/Contents/MacOS/Marble --listen   # beats heard from Music/Spotify as they play (asks for audio permission once)

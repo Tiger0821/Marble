@@ -16,9 +16,17 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
   fixed lyrics design and deleting photos. The app is now 1.4 (build 4), with Edge Light flowing and swelling on the
   beat; a v1.4 release can be made with `scripts/package.sh`.
-- `swift test`: 83 tests, all passing.
+- `swift test`: 95 tests, all passing.
 
 ## In progress
+
+- **Big Words** (branch `claude/lyrics-screen-5f237b`, plan in `BIG_WORDS_PLAN.md`; not merged or
+  installed). A third Where tile in Settings › Lyrics: the current line, huge and centred on the
+  main screen, each word landing in place as it's sung, the sung word in the cover's most vivid
+  colour and swelling on the beat. While a song with lyrics plays, the bust fades away behind a
+  cover in the background colour and stops drawing; it comes back 1.5 s after the music stops.
+  The edge light stays behind the words. Checked with snapshots and a clip of the demo song; not
+  yet seen live in the app.
 
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
