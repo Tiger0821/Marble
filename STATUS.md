@@ -28,6 +28,11 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Morph between pictures** (after obamify, MIT; `Morph.swift`): tiles of the old picture fly to
+  their places in the new one. Skipped with Reduce Motion. Test: `Marble --snapshot out.png --photo A
+  --morph-to B --at 1 --strip 0.3`.
+- **A new picture every minute** (Settings › Wallpaper): the Generate picture of the current minute,
+  hashed as UTC `yyyy-MM-ddTHH:mmZ` (`TimeArt.swift`); the next one is made ~10 s early.
 - **Grain option removed**: dithering is always Medium.
 - **Generate a photo** (Settings › Wallpaper › Photo › Generate…): type anything. Its SHA-256 sets a
   strange attractor and walks the drunken bishop (OpenSSH's randomart, 17×9 board, 2 bits per move);

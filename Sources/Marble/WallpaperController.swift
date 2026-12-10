@@ -136,7 +136,8 @@ final class WallpaperController: NSObject {
     @objc private func wake() { screensAsleep = false; updatePaused() }
     @objc private func reliefChanged() {
         for e in entries {
-            e.renderer.restartReveal()
+            // The first picture condenses out of particles; later ones morph (WallpaperRenderer).
+            if engine.previous == nil || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { e.renderer.restartReveal() }
             if !e.window.isOpaque {
                 e.window.isOpaque = true
                 e.window.backgroundColor = .black

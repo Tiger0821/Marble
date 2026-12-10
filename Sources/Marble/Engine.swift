@@ -98,8 +98,13 @@ final class Engine {
     let modelPSO: MTLRenderPipelineState
     let fieldPSO: MTLRenderPipelineState
     let compositePSO: MTLRenderPipelineState
+    let tilePSO: MTLRenderPipelineState
     let depthState: MTLDepthStencilState
     private(set) var assets: ReliefAssets?
+    /// The relief before the last change, kept so renderers can morph from it (see Morph).
+    private(set) var previous: ReliefAssets?
+    /// Counts relief changes; a renderer that sees a new value starts a morph.
+    private(set) var generation = 0
 
     enum EngineError: LocalizedError {
         case noMetal
@@ -124,6 +129,7 @@ final class Engine {
         modelPSO = try pipeline("modelVert", "modelFrag", .rgba16Float, depth: true)
         fieldPSO = try pipeline("fullscreenVert", "fieldFrag", .rgba16Float, depth: false)
         compositePSO = try pipeline("fullscreenVert", "compositeFrag", .bgra8Unorm, depth: false)
+        tilePSO = try pipeline("tileVert", "tileFrag", .rgba16Float, depth: false)
 
         let ds = MTLDepthStencilDescriptor()
         ds.depthCompareFunction = .less
@@ -132,7 +138,9 @@ final class Engine {
     }
 
     func setRelief(_ relief: Relief) {
+        previous = assets
         assets = ReliefAssets(device: device, relief: relief)
+        generation += 1
         NotificationCenter.default.post(name: .marbleReliefChanged, object: nil)
     }
 }

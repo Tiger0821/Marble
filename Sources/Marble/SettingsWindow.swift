@@ -378,6 +378,15 @@ struct WallpaperSettingsView: View {
                 }
             }
             GridRow {
+                Toggle("A new picture every minute", isOn: Binding(get: { s.timeArt }, set: { s.timeArt = $0 }))
+                    .help("Instead of your photo, the wallpaper becomes a Generate picture made from the time: the current minute in UTC, hashed. Every minute is new and none ever repeats.")
+                Text(s.timeArt ? "Made from the time: this minute is \(TimeArt.stamp(minute: TimeArt.minute())). Pick a photo to go back."
+                               : "Like Generate, with the current minute (UTC) as the text, so no picture ever repeats.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .gridCellColumns(2)
+            }
+            GridRow {
                 Toggle("Static backup wallpaper", isOn: Binding(get: { s.backdropEnabled }, set: { s.backdropEnabled = $0 }))
                     .help("Keeps a still of the wallpaper as your Mac's desktop picture on every screen, so it's still there if Marble quits or can't run. Turn off to get your own wallpaper back.")
                 Text(s.backdropEnabled ? "Your desktop picture is a still of this wallpaper, in case Marble stops."
@@ -754,7 +763,8 @@ final class PreviewView: MTKView, MTKViewDelegate {
         delegate = self
         isPaused = true
         tokens.append(NotificationCenter.default.addObserver(forName: .marbleReliefChanged, object: nil, queue: .main) { [weak self] _ in
-            self?.renderer.restartReveal()
+            guard let self else { return }
+            if self.renderer.engine.previous == nil || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { self.renderer.restartReveal() }
         })
     }
 

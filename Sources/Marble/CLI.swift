@@ -15,7 +15,7 @@ import simd
 ///
 ///   Marble --snapshot <out.png> [--photo <path>] [--size 1512x982] [--scale 1]
 ///          [--palette black|white|graphite|silver] [--time 4] [--mouse 0.7,0.3] [--swipe] [--click]
-///          [--clicks 10] [--frames 3]
+///          [--clicks 10] [--frames 3] [--morph-to <photo> --at 1] [--strip 0.25]
 ///   Marble --backdrop <out.png> [--photo <path>] [--size 3024x1964] [--scale 2] [--palette black]
 ///       Renders the static backup still (head at rest), as bundled in the app.
 ///   Marble --apply-backdrop | --restore-backdrop
@@ -139,6 +139,11 @@ enum CLI {
         let swipeFrom = SIMD2<Float>(0.15, 0.55)
         let clicks = Int(value("--clicks") ?? "0") ?? 0
         let keep = max(1, Int(value("--frames") ?? "1") ?? 1)
+        // --morph-to <photo> [--at seconds]: switch pictures mid-run (the morph);
+        // --strip <seconds>: also save a frame every that many seconds (out-t<frame>.png).
+        let morphTo = value("--morph-to").map { relief(for: $0) }
+        let morphFrame = Int((Double(value("--at") ?? "1") ?? 1) * fps)
+        let strip = Int((Double(value("--strip") ?? "0") ?? 0) * fps)
         var last: MTLCommandBuffer?
         for f in 0..<frames {
             let now = t0 + Double(f) / fps
@@ -156,10 +161,15 @@ enum CLI {
                     renderer.addBurst(px: mouse * size + jitter, at: now)
                 }
             }
+            if let next = morphTo, f == morphFrame { engine.setRelief(next) }
             guard let cb = engine.queue.makeCommandBuffer() else { continue }
             renderer.encode(cb, target: tex, now: now, dt: Float(1 / fps), mousePx: m * size, pointScale: scale)
             cb.commit()
             last = cb
+            if strip > 0, f % strip == 0 {
+                cb.waitUntilCompleted()
+                save(tex, W, H, to: "\((out as NSString).deletingPathExtension)-t\(String(format: "%04d", f)).png")
+            }
             let fromEnd = frames - 1 - f
             if keep > 1 && fromEnd < keep {
                 cb.waitUntilCompleted()

@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     private var engine: Engine!
     private var controller: WallpaperController!
     private var lyrics: LyricsController!
+    private var timeArt: TimeArt!
     private lazy var settings = SettingsWindowController(engine: engine, lyrics: lyrics, photos: self)
     private var statusItem: NSStatusItem!
     private var actions: [MenuAction] = []
@@ -35,7 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         lyrics.start()
         setupMainMenu()
         setupStatusItem()
-        loadInitialPhoto()
+        timeArt = TimeArt(engine: engine)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
+                                               name: .marbleSettingsChanged, object: nil)
+        if Settings.shared.timeArt && !CommandLine.arguments.contains("--photo") { timeArt.start() } else { loadInitialPhoto() }
         // Debug: `--settings [wallpaper|lyrics|about]` opens Settings on that tab without taking focus.
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--settings") {
@@ -79,9 +83,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
 
     var isBuildingBust: Bool { building }
     var buildingRef: String? { buildingPhoto }
-    func usePhoto(_ url: URL, ref: String) { loadPhoto(url, ref: ref) }
+    func usePhoto(_ url: URL, ref: String) { leaveTimeMode(); loadPhoto(url, ref: ref) }
+
+    // MARK: Time pictures
+
+    /// Settings › "A new picture every minute" turned on or off.
+    @objc private func settingsChanged() {
+        let want = Settings.shared.timeArt
+        guard want != timeArt.running else { return }
+        if want { timeArt.start() } else { timeArt.stop(); reloadPhoto() }
+    }
+
+    /// Picking a photo (or generating one) ends time mode without reloading the old photo.
+    private func leaveTimeMode() {
+        guard timeArt.running else { return }
+        timeArt.stop()
+        Settings.shared.timeArt = false
+    }
+
     func generatePhoto(_ text: String) {
         guard !building else { NSSound.beep(); return }
+        leaveTimeMode()
         buildQueue.async { [weak self] in
             let pic = HashArt.render(text)
             let dir = PhotoLibrary.supportDir.appendingPathComponent("Photos", isDirectory: true)
@@ -100,10 +122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     }
 
     func reloadPhoto() {
-        guard let ref = Settings.shared.photoRef, let url = PhotoLibrary.resolve(ref) else { return }
+        guard let ref = Settings.shared.photoRef, let url = PhotoLibrary.resolve(ref) else { loadDefaultPhoto(); return }
         loadPhoto(url, ref: ref)
     }
-    func importPhoto(_ url: URL) { choosePhoto(url, importing: true) }
+    func importPhoto(_ url: URL) { leaveTimeMode(); choosePhoto(url, importing: true) }
     func showPhotoPanel() { openPhotoPanel() }
 
     func deletePhoto(_ url: URL) {
@@ -235,6 +257,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         let photo = s.photoRef.flatMap(PhotoLibrary.resolve).map(PhotoLibrary.displayName) ?? "Sample"
         let screens = NSScreen.screens.count
         var lines: [String]
+        if timeArt.running {
+            let stamp = timeArt.shownMinute.map { TimeArt.stamp(minute: $0) } ?? "making the first one…"
+            lines = ["Time picture · \(stamp.replacingOccurrences(of: "T", with: " ").replacingOccurrences(of: "Z", with: " UTC"))"]
+            if s.paused { lines[0] += " · paused" }
+            if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
+            return lines
+        }
         if building { lines = ["Building the 3D bust…"] }
         else if s.paused { lines = ["\(photo) · paused"] }
         else { lines = ["\(photo) · live on \(screens) screen\(screens == 1 ? "" : "s")"] }

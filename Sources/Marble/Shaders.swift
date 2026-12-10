@@ -257,6 +257,28 @@ fragment float4 fieldFrag(FullOut in [[stage_in]],
     return float4(energy, dir * 0.5 + 0.5, 1.0);
 }
 
+// ------------------------------------------------------------------ morph ---
+// Switching pictures: tiles of the old picture fly to their places in the new one (Morph.swift).
+// Each tile is a small square of luminance drawn into the scene texture, which the composite
+// then dithers like any frame.
+struct TileOut { float4 position [[position]]; float lum; };
+
+vertex TileOut tileVert(uint vid [[vertex_id]], uint iid [[instance_id]],
+                        const device float4* tiles [[buffer(0)]],
+                        constant float4& grid [[buffer(1)]]) {   // tile px, scene w, scene h, scale
+    float4 t = tiles[iid];                                        // x, y (tiles), lum, unused
+    float2 corner = float2(float(vid & 1u), float((vid >> 1u) & 1u)) - 0.5;
+    float2 px = (t.xy + corner * grid.w) * grid.x;
+    TileOut o;
+    o.position = float4(px.x / grid.y * 2.0 - 1.0, 1.0 - px.y / grid.z * 2.0, 0.0, 1.0);
+    o.lum = t.z;
+    return o;
+}
+
+fragment float4 tileFrag(TileOut in [[stage_in]]) {
+    return float4(in.lum, 0.0, 0.0, 1.0);
+}
+
 // --------------------------------------------------------------- composite ---
 struct CompU {
     float4 res;      // width, height (px), dither cell (px), particle size (px)

@@ -91,3 +91,11 @@ Marble opts out of macOS Game Mode (`GCSupportsGameMode` / `LSSupportsGameMode` 
 - `Photos/`: cleaned crops from `TimCookReference/` (bundled into the app)
 - `Models/`: the downloaded Core ML depth model
 - `Sources/Marble/`: the app
+
+## Switching pictures
+
+Switching pictures is a morph, after [obamify](https://github.com/Spu7Nix/obamify) (MIT): the old
+picture is cut into tiles, each tile is paired with a place in the new picture (similar brightness,
+preferably nearby), and the tiles fly there, pulled harder the longer they travel (`Morph.swift`).
+Settings › "A new picture every minute" makes the wallpaper the Generate picture of the current
+minute (UTC, so none ever repeats), switching with the same morph (`TimeArt.swift`).

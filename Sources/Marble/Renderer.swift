@@ -37,6 +37,8 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
     private let epoch = CACurrentMediaTime()
     private var lastTime: Double?
     private var lastActivity = CACurrentMediaTime()
+    private var seenGeneration: Int?
+    private var morph: Morph?
 
     init(engine: Engine) {
         self.engine = engine
@@ -136,44 +138,22 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
         let yawF = yaw + sin(phase) * 0.03
         let pitchF = pitch + sin(phase * 0.53 + 1.1) * 0.012
 
-        // 1 · Scene: relief mesh → luminance + coverage (half resolution).
-        let ss = Float(sceneTex.width) / size.x
-        var su = SceneU(
-            rect: SIMD4(rect.x * ss, rect.y * ss, rect.z * ss, assets.aspect),
-            view: SIMD4(Float(sceneTex.width), Float(sceneTex.height), 3.2, 1.0),
-            rot: SIMD4(yawF, pitchF, 0.35, 0),
-            pivot: SIMD4(assets.headUV.x, assets.headUV.y, assets.neckV, 0.04),
-            light: SIMD4(ReliefBuilder.keyLight, 0.9),
-            tone: SIMD4(0.02, 0.98, 1.0, 0.035),
-            shade: SIMD4(assets.headFill, assets.bodyFill, 0.3, 0.18))
-        let sp = MTLRenderPassDescriptor()
-        sp.colorAttachments[0].texture = sceneTex
-        sp.colorAttachments[0].loadAction = .clear
-        sp.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
-        sp.colorAttachments[0].storeAction = .store
-        sp.depthAttachment.texture = depthTex
-        sp.depthAttachment.loadAction = .clear
-        sp.depthAttachment.clearDepth = 1
-        sp.depthAttachment.storeAction = .dontCare
-        if let enc = cb.makeRenderCommandEncoder(descriptor: sp) {
-            enc.setDepthStencilState(engine.depthState)
-            enc.setVertexBytes(&su, length: MemoryLayout<SceneU>.stride, index: 1)
-            enc.setFragmentBytes(&su, length: MemoryLayout<SceneU>.stride, index: 1)
-            enc.setFragmentTexture(assets.reliefTex, index: 0)
-            enc.setFragmentTexture(assets.normalTex, index: 1)
-            if let model = assets.model, let mi = assets.modelIndices {
-                enc.setRenderPipelineState(engine.modelPSO)
-                enc.setVertexBuffer(model, offset: 0, index: 0)
-                enc.drawIndexedPrimitives(type: .triangle, indexCount: assets.modelIndexCount, indexType: .uint32,
-                                          indexBuffer: mi, indexBufferOffset: 0)
-            } else {
-                enc.setRenderPipelineState(engine.scenePSO)
-                enc.setVertexBuffer(assets.grid, offset: 0, index: 0)
-                enc.setVertexTexture(assets.reliefTex, index: 0)
-                enc.drawIndexedPrimitives(type: .triangle, indexCount: assets.indexCount, indexType: .uint32,
-                                          indexBuffer: assets.indices, indexBufferOffset: 0)
+        // A new picture: morph from the old one (unless Reduce Motion is on or this is the first).
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if seenGeneration != engine.generation {
+            if seenGeneration != nil, let old = engine.previous, !reduceMotion {
+                morph = makeMorph(from: old, to: assets, size: size, yaw: yawF, pitch: pitchF)
             }
-            enc.endEncoding()
+            seenGeneration = engine.generation
+        }
+
+        // 1 · Scene: relief mesh → luminance + coverage (half resolution), or the morph's tiles.
+        if let m = morph {
+            lastActivity = now
+            drawTiles(cb, m.step(dt), m, into: sceneTex)
+            if m.finished { morph = nil }
+        } else {
+            encodeScene(cb, assets: assets, color: sceneTex, depth: depthTex, rect: rect, size: size, yaw: yawF, pitch: pitchF)
         }
 
         // 2 · Field: the cursor's wake.
@@ -207,7 +187,6 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
             b[i] = SIMD4(burst.pos.x, burst.pos.y, Float(now - burst.start), burst.strength)
         }
         let reveal = Float(min(1, max(0, (now - revealStart) / 3.0)))
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         var cu = CompU(
             res: SIMD4(size.x, size.y, max(1, (grain.cell * pointScale).rounded()), max(1, (grain.particle * pointScale).rounded())),
             timing: SIMD4(Float(fmod(now - epoch, 3600)), reveal, reduceMotion ? 0.4 : 1, pal.ink ? 1 : 0),
@@ -228,6 +207,90 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             enc.endEncoding()
         }
+    }
+
+    /// Draws `assets` turned by yaw/pitch into `color` (+ its depth buffer); `rect` is the bust's
+    /// place on a target of `size` pixels, scaled to `color`'s size.
+    private func encodeScene(_ cb: MTLCommandBuffer, assets: ReliefAssets, color: MTLTexture, depth: MTLTexture,
+                             rect: SIMD3<Float>, size: SIMD2<Float>, yaw yawF: Float, pitch pitchF: Float) {
+        let ss = Float(color.width) / size.x
+        var su = SceneU(
+            rect: SIMD4(rect.x * ss, rect.y * ss, rect.z * ss, assets.aspect),
+            view: SIMD4(Float(color.width), Float(color.height), 3.2, 1.0),
+            rot: SIMD4(yawF, pitchF, 0.35, 0),
+            pivot: SIMD4(assets.headUV.x, assets.headUV.y, assets.neckV, 0.04),
+            light: SIMD4(ReliefBuilder.keyLight, 0.9),
+            tone: SIMD4(0.02, 0.98, 1.0, 0.035),
+            shade: SIMD4(assets.headFill, assets.bodyFill, 0.3, 0.18))
+        let sp = MTLRenderPassDescriptor()
+        sp.colorAttachments[0].texture = color
+        sp.colorAttachments[0].loadAction = .clear
+        sp.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+        sp.colorAttachments[0].storeAction = .store
+        sp.depthAttachment.texture = depth
+        sp.depthAttachment.loadAction = .clear
+        sp.depthAttachment.clearDepth = 1
+        sp.depthAttachment.storeAction = .dontCare
+        guard let enc = cb.makeRenderCommandEncoder(descriptor: sp) else { return }
+        enc.setDepthStencilState(engine.depthState)
+        enc.setVertexBytes(&su, length: MemoryLayout<SceneU>.stride, index: 1)
+        enc.setFragmentBytes(&su, length: MemoryLayout<SceneU>.stride, index: 1)
+        enc.setFragmentTexture(assets.reliefTex, index: 0)
+        enc.setFragmentTexture(assets.normalTex, index: 1)
+        if let model = assets.model, let mi = assets.modelIndices {
+            enc.setRenderPipelineState(engine.modelPSO)
+            enc.setVertexBuffer(model, offset: 0, index: 0)
+            enc.drawIndexedPrimitives(type: .triangle, indexCount: assets.modelIndexCount, indexType: .uint32,
+                                      indexBuffer: mi, indexBufferOffset: 0)
+        } else {
+            enc.setRenderPipelineState(engine.scenePSO)
+            enc.setVertexBuffer(assets.grid, offset: 0, index: 0)
+            enc.setVertexTexture(assets.reliefTex, index: 0)
+            enc.drawIndexedPrimitives(type: .triangle, indexCount: assets.indexCount, indexType: .uint32,
+                                      indexBuffer: assets.indices, indexBufferOffset: 0)
+        }
+        enc.endEncoding()
+    }
+
+    // MARK: Morph
+
+    /// Renders the old and the new picture once at tile resolution (one texel per tile), reads
+    /// them back and pairs their tiles. Runs once per picture change.
+    private func makeMorph(from old: ReliefAssets, to new: ReliefAssets, size: SIMD2<Float>,
+                           yaw: Float, pitch: Float) -> Morph? {
+        guard let sceneTex else { return nil }
+        let tile = max(2, Int((Float(sceneTex.width) / 360).rounded()))
+        let cols = sceneTex.width / tile, rows = sceneTex.height / tile
+        guard cols > 4, rows > 4 else { return nil }
+        let dev = engine.device
+        let cd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: cols, height: rows, mipmapped: false)
+        cd.usage = [.renderTarget, .shaderRead]
+        cd.storageMode = .shared
+        let dd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: cols, height: rows, mipmapped: false)
+        dd.usage = .renderTarget
+        dd.storageMode = .private
+        guard let a = dev.makeTexture(descriptor: cd), let b = dev.makeTexture(descriptor: cd),
+              let depth = dev.makeTexture(descriptor: dd), let cb = engine.queue.makeCommandBuffer() else { return nil }
+        encodeScene(cb, assets: old, color: a, depth: depth, rect: bustRect(size: size, assets: old), size: size, yaw: yaw, pitch: pitch)
+        encodeScene(cb, assets: new, color: b, depth: depth, rect: bustRect(size: size, assets: new), size: size, yaw: yaw, pitch: pitch)
+        cb.commit()
+        cb.waitUntilCompleted()
+        return Morph(from: Morph.cells(a), to: Morph.cells(b), cols: cols, rows: rows, tile: tile, device: dev)
+    }
+
+    private func drawTiles(_ cb: MTLCommandBuffer, _ tiles: MTLBuffer, _ m: Morph, into tex: MTLTexture) {
+        let p = MTLRenderPassDescriptor()
+        p.colorAttachments[0].texture = tex
+        p.colorAttachments[0].loadAction = .clear
+        p.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+        p.colorAttachments[0].storeAction = .store
+        guard let enc = cb.makeRenderCommandEncoder(descriptor: p) else { return }
+        var grid = SIMD4<Float>(Float(m.tile), Float(tex.width), Float(tex.height), 1.08)
+        enc.setRenderPipelineState(engine.tilePSO)
+        enc.setVertexBuffer(tiles, offset: 0, index: 0)
+        enc.setVertexBytes(&grid, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+        enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: m.count)
+        enc.endEncoding()
     }
 
     /// Bust image rectangle on the target: x, y (top-left, px) and height (px).

@@ -85,6 +85,11 @@ final class Settings {
         get { (value("localBust") as? Bool) ?? true }
         set { store("localBust", newValue) }
     }
+    /// A new picture every minute, made from the time (TimeArt), instead of the chosen photo.
+    var timeArt: Bool {
+        get { (value("timeArt") as? Bool) ?? false }
+        set { store("timeArt", newValue) }
+    }
     /// "bundle:<file name>" for a bundled photo, otherwise an absolute path.
     var photoRef: String? {
         get { value("photoRef") as? String }
