@@ -54,31 +54,34 @@ final class WildWordsTests: XCTestCase {
 
     func testTheNextWordKnocksTheLastAway() {
         let tl = timeline("[00:10.00]<00:10.00>Paper <00:10.50>boats <00:11.00>drift<00:12.00>\n[00:13.00]Tin moon")
-        var s = WildWords.scene(tl, at: 10.05)
+        // Times are when the words set off, `slamIn` before they're sung.
+        let L = WildWords.slamIn
+        var s = WildWords.scene(tl, at: 10.05 - L)
         XCTAssertEqual(s.hits.count, 1)
         XCTAssertEqual(s.hits[0].age, 0.05, accuracy: 1e-9)
         XCTAssertNil(s.hits[0].gone)
-        s = WildWords.scene(tl, at: 10.6)
+        s = WildWords.scene(tl, at: 10.6 - L)
         XCTAssertEqual(s.hits.map(\.group.words), [0..<1, 1..<2])
         XCTAssertEqual(s.hits[0].gone ?? -1, 0.1, accuracy: 1e-9)
         XCTAssertEqual(s.hits[0].knockedBy, s.hits[1].group.seed)
         XCTAssertNil(s.hits[1].gone)
         // Once it has flown off, only the new word is left.
-        XCTAssertEqual(WildWords.scene(tl, at: 10.5 + WildWords.knock + 0.01).hits.map(\.group.words), [1..<2])
+        XCTAssertEqual(WildWords.scene(tl, at: 10.5 - L + WildWords.knock + 0.01).hits.map(\.group.words), [1..<2])
     }
 
     func testTheNextLineKnocksTheLastWordAway() {
         let tl = timeline("[00:10.00]<00:10.00>Paper <00:10.50>boats<00:11.00>\n[00:12.00]<00:12.00>Tin <00:12.50>moon<00:13.00>")
-        // The last word stays until the next line starts.
-        XCTAssertEqual(WildWords.scene(tl, at: 11.9).hits.map(\.group.words), [1..<2])
-        let s = WildWords.scene(tl, at: 12.1)
+        // The last word stays until the next line's first word sets off.
+        let L = WildWords.slamIn
+        XCTAssertEqual(WildWords.scene(tl, at: 11.9 - L).hits.map(\.group.words), [1..<2])
+        let s = WildWords.scene(tl, at: 12.1 - L)
         XCTAssertEqual(s.hits.map(\.group.line), [0, 1])
         XCTAssertEqual(s.hits[0].gone ?? -1, 0.1, accuracy: 1e-9)
     }
 
     func testABreakKnocksTheWordAwayAndBreathes() {
         let tl = timeline("[00:10.00]<00:10.00>Paper <00:10.50>boats<00:11.00>\n[00:12.00]\n[00:20.00]Tin moon")
-        let s = WildWords.scene(tl, at: 12.1)
+        let s = WildWords.scene(tl, at: 12.1 - WildWords.slamIn)
         XCTAssertEqual(s.hits.count, 1)
         XCTAssertNil(s.hits[0].knockedBy)
         XCTAssertNotNil(s.hits[0].gone)
@@ -97,25 +100,41 @@ final class WildWordsTests: XCTestCase {
         XCTAssertEqual(WildWords.scene(tl, at: 20).dots, 1)
     }
 
+    func testAWordSetsOffEarlyAndLandsAsItIsSung() {
+        let tl = timeline("[00:08.00]<00:08.00>Paper <00:08.50>boats<00:09.00>\n[00:30.00]Tin moon")
+        XCTAssertTrue(WildWords.scene(tl, at: 8 - WildWords.slamIn - 0.01).hits.isEmpty)
+        // The first word flies in while the title is still fading away.
+        let off = WildWords.scene(tl, at: 8 - WildWords.slamIn / 2)
+        XCTAssertEqual(off.hits.first?.age ?? -1, WildWords.slamIn / 2, accuracy: 1e-9)
+        XCTAssertGreaterThan(off.intro, 0)
+        // Landed exactly as it's sung.
+        let sung = WildWords.scene(tl, at: 8)
+        XCTAssertEqual(WildWords.pose(age: sung.hits.first?.age ?? 0).travel, 0)
+        XCTAssertEqual(sung.intro, 0)
+    }
+
     func testAWordSlamsInSquashesAndSettles() {
         let start = WildWords.pose(age: 0)
-        XCTAssertGreaterThan(start.scale, 3.5)
+        XCTAssertEqual(start.scale, 1.6, accuracy: 1e-9)
         XCTAssertEqual(start.travel, 1)
-        XCTAssertLessThan(start.opacity, 0.5)
+        XCTAssertEqual(start.opacity, 0)
         let landed = WildWords.pose(age: WildWords.slamIn)
         XCTAssertEqual(landed.travel, 0)
         XCTAssertEqual(landed.opacity, 1)
-        XCTAssertGreaterThan(landed.squash, 0.3)                          // flattened on impact
-        XCTAssertLessThan(WildWords.pose(age: WildWords.slamIn + 0.1).squash, 0)   // springs back past rest
+        // A soft squash that grows from nothing (no jump on landing), springs back once and settles.
+        XCTAssertEqual(landed.squash, 0, accuracy: 1e-9)
+        XCTAssertGreaterThan(WildWords.pose(age: WildWords.slamIn + 0.1).squash, 0.03)
+        XCTAssertLessThan(WildWords.pose(age: WildWords.slamIn + 0.3).squash, 0)
         XCTAssertEqual(WildWords.pose(age: WildWords.settled).squash, 0)
         XCTAssertEqual(WildWords.pose(age: WildWords.settled).scale, 1, accuracy: 0.01)
+        // Smooth: nothing changes much from one sixtieth of a second to the next.
+        for k in 0..<60 {
+            let a = WildWords.pose(age: Double(k) / 60), b = WildWords.pose(age: Double(k + 1) / 60)
+            XCTAssertLessThan(abs(a.scale - b.scale), 0.11)
+            XCTAssertLessThan(abs(a.squash - b.squash), 0.03)
+        }
         XCTAssertEqual(WildWords.flight(gone: 0), 0)
         XCTAssertEqual(WildWords.flight(gone: WildWords.knock), 1)
-        // The landing shakes the screen, then stops dead (so settled frames stay still).
-        XCTAssertEqual(WildWords.impact(age: WildWords.slamIn - 0.01), 0)
-        XCTAssertEqual(WildWords.impact(age: WildWords.slamIn), 1)
-        XCTAssertLessThan(WildWords.impact(age: WildWords.slamIn + 0.1), 0.3)
-        XCTAssertEqual(WildWords.impact(age: WildWords.slamIn + WildWords.shakeTime), 0)
     }
 
     func testTheLettersWaveBendAndStretchThenSettle() {
@@ -138,17 +157,17 @@ final class WildWordsTests: XCTestCase {
         let mid = WildWords.letter(.arc, u: 0, age: landing, beat: 0, bend: 1)
         let first = WildWords.letter(.arc, u: -1, age: landing, beat: 0, bend: 1)
         let last = WildWords.letter(.arc, u: 1, age: landing, beat: 0, bend: 1)
-        XCTAssertGreaterThan(mid.lift, 0.1)
+        XCTAssertGreaterThan(mid.lift, 0.05)
         XCTAssertEqual(first.lift, 0, accuracy: 1e-9)
         XCTAssertLessThan(first.turn * last.turn, 0)
-        XCTAssertLessThan(WildWords.letter(.arc, u: 0, age: landing, beat: 0, bend: -1).lift, -0.1)
+        XCTAssertLessThan(WildWords.letter(.arc, u: 0, age: landing, beat: 0, bend: -1).lift, -0.05)
         // The stretch ripple runs from the first letter to the last, and the beat stretches too.
         let early = WildWords.slamIn + 0.1, late = WildWords.slamIn + 0.35
         XCTAssertGreaterThan(WildWords.letter(.stretch, u: -0.7, age: early, beat: 0, bend: 1).stretch,
                              WildWords.letter(.stretch, u: 0.7, age: early, beat: 0, bend: 1).stretch)
         XCTAssertGreaterThan(WildWords.letter(.stretch, u: 0.7, age: late, beat: 0, bend: 1).stretch,
                              WildWords.letter(.stretch, u: -0.7, age: late, beat: 0, bend: 1).stretch)
-        XCTAssertGreaterThan(WildWords.letter(.stretch, u: 0, age: WildWords.settled, beat: 1, bend: 1).stretch, 1.2)
+        XCTAssertGreaterThan(WildWords.letter(.stretch, u: 0, age: WildWords.settled, beat: 1, bend: 1).stretch, 1.08)
         // Every move turns up.
         XCTAssertEqual(Set((0..<60).map { "\(WildWords.move($0))" }).count, 3)
     }

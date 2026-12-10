@@ -87,6 +87,23 @@ enum EdgeLightSnapshot {
                                            look: BigWordsLook.resolve(palette: palette, cover: colors),
                                            beat: beat(0), motion: flag("--wild") ? .wild : flag("--flight") ? .flight : .calm,
                                            reduceMotion: false)
+            if let n = value("--bench").flatMap(Int.init), n > 0 {
+                // How long Big Words takes to draw: n frames a sixtieth of a second apart, at 2x.
+                let look = BigWordsLook.resolve(palette: palette, cover: colors)
+                let motion: BigWordsMotion = flag("--wild") ? .wild : flag("--flight") ? .flight : .calm
+                let start = Date()
+                for k in 0..<n {
+                    let tk = t + Double(k) / 60
+                    let f = BigWordsFrame.make(state: state, time: tk, size: CGSize(width: W, height: H), look: look,
+                                               beat: beat(tk - t), motion: motion, reduceMotion: false)
+                    _ = MainActor.assumeIsolated { () -> CGImage? in
+                        let r = ImageRenderer(content: f)
+                        r.scale = 2
+                        return r.cgImage
+                    }
+                }
+                print(String(format: "big words: %.1f ms a frame (%d frames at 2x)", Date().timeIntervalSince(start) * 1000 / Double(n), n))
+            }
             let image: CGImage? = MainActor.assumeIsolated {
                 let r = ImageRenderer(content: frame)
                 r.scale = 1

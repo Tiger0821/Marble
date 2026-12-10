@@ -71,8 +71,6 @@ struct BigWordsFrame: View, Equatable {
     var slams: [Slam] = []
     /// Flight: the stops in view, furthest first.
     var flights: [Flown] = []
-    /// Wild: the screen shake after a word lands, as shares of the screen.
-    var shake = CGSize.zero
     /// Flight: song time for the camera's slow drift.
     var drift = 0.0
     /// How much the sung word swells on the beat now.
@@ -105,11 +103,6 @@ struct BigWordsFrame: View, Equatable {
                 f.intro(scene.intro, state)
                 let landed = scene.hits.contains { $0.gone == nil }
                 f.beat = landed ? (beat * 50).rounded() / 50 : 0
-                if let h = scene.hits.last(where: { $0.gone == nil }) {
-                    let k = WildWords.impact(age: h.age)
-                    let a = 2 * .pi * (h.age - WildWords.slamIn) / 0.06 + WildWords.jitter(h.group.seed, 4) * .pi
-                    f.shake = k == 0 ? .zero : CGSize(width: 0.02 * k * sin(a), height: 0.016 * k * cos(a * 1.3))
-                }
                 if state.estimated { f.caption = "Not synced: allow Automation access to sync" }
                 break
             }
@@ -177,8 +170,7 @@ struct BigWordsFrame: View, Equatable {
     var body: some View {
         ZStack {
             ForEach(shown, id: \.line.index) { s in line(s) }
-            ZStack { ForEach(slams, id: \.hit.group.seed) { s in slam(s) } }
-                .offset(x: shake.width * size.width, y: shake.height * size.height)
+            ForEach(slams, id: \.hit.group.seed) { s in slam(s) }
             ForEach(flights, id: \.item.kind) { f in flown(f) }
             if intro > 0, let title { titleView(title) }
             if let caption {
@@ -201,19 +193,30 @@ struct BigWordsFrame: View, Equatable {
     /// Wild's typefaces, taking turns line by line: heavy sans, serif and rounded (all macOS's own).
     private static func design(_ face: Int) -> Font.Design { [.default, .serif, .rounded][face % 3] }
 
-    /// The black weight of a typeface at size 100, for measuring.
-    private static func measuring(_ face: Int) -> NSFont {
+    /// The black weight of each typeface at size 100, for measuring.
+    @MainActor private static let measuring: [NSFont] = [NSFontDescriptor.SystemDesign.default, .serif, .rounded].map { design in
         let base = NSFont.systemFont(ofSize: 100, weight: .black)
-        let design: NSFontDescriptor.SystemDesign = [.default, .serif, .rounded][face % 3]
         return base.fontDescriptor.withDesign(design).flatMap { NSFont(descriptor: $0, size: 100) } ?? base
+    }
+
+    /// Widths already measured (the same words come back every frame), by typeface and text.
+    @MainActor private static var measured: [String: Double] = [:]
+
+    /// How wide `s` is in a typeface, in type sizes.
+    @MainActor private static func width(_ s: String, face: Int) -> Double {
+        let key = "\(face % 3)|\(s)"
+        if let w = measured[key] { return w }
+        if measured.count > 4000 { measured.removeAll() }
+        let w = Double((s as NSString).size(withAttributes: [.font: measuring[face % 3]]).width) / 100
+        measured[key] = w
+        return w
     }
 
     /// Where each word of a line goes, and the type size, fitted to the screen (`scale` of the
     /// usual biggest size).
     private func place(_ words: [String], scale: Double = 1, width areaW: Double = 0.84, height areaH: Double = 0.62,
                        rows: Int = 3, centre: Double = Self.middle, face: Int = 0) -> (size: Double, words: [Placed]) {
-        let font = Self.measuring(face)
-        func width(_ s: String) -> Double { Double((s as NSString).size(withAttributes: [.font: font]).width) / 100 }
+        func width(_ s: String) -> Double { Self.width(s, face: face) }
         let space = width("x x") - width("xx")
         let trimmed = words.map { $0.trimmingCharacters(in: .whitespaces) }
         let widths = trimmed.map(width)
@@ -278,34 +281,35 @@ struct BigWordsFrame: View, Equatable {
         return CGVector(dx: cos(a), dy: sin(a) * 0.6)
     }
 
-    /// One Wild slam: the words fly in from close to the camera with zoom trails, squash on
-    /// impact and spring back while their letters wave, bend or stretch, kick on the beat, ease
-    /// back a little, and fly off when the next one knocks them away.
+    /// One Wild slam: the words glide in from near the camera with two faint trails, give a soft
+    /// squash while their letters wave, bend or stretch, nod on the beat, ease back a little, and
+    /// drift off and fade when the next word comes.
+    /// Kept light to draw: no blurs, shadows or see-through layers the size of the screen (the
+    /// fading is in each letter's colour), so it stays smooth at the display's frame rate.
     private func slam(_ s: Slam) -> some View {
         let h = s.hit, seed = h.group.seed
-        // Each line in its own typeface; as big as fits with room for the impact.
+        // Each line in its own typeface; big, with room around it.
         let face = h.group.line % 3
-        let (S, placed) = place(s.words, scale: 3.2, width: 0.78, height: 0.7, rows: 2, face: face)
+        let (S, placed) = place(s.words, scale: 3, width: 0.74, height: 0.66, rows: 2, face: face)
         let pose = WildWords.pose(age: h.age)
         let from = Self.way(seed)
-        let tilt = WildWords.jitter(seed, 0) * 7
+        let tilt = WildWords.jitter(seed, 0) * 4
         let current = h.gone == nil
-        let kick = current ? 1 + 0.22 * beat : 1
-        var dx = from.dx * pose.travel * 0.9 * S, dy = from.dy * pose.travel * 0.9 * S
+        let kick = current ? 1 + 0.05 * beat : 1
+        var dx = from.dx * pose.travel * 0.5 * S, dy = from.dy * pose.travel * 0.5 * S
         var scale = pose.scale * kick * WildWords.zoom(age: h.age)
-        var blur = pose.travel * 0.12 * S
-        var opacity = pose.opacity * h.opacity
-        var spin = tilt * (1 + 3 * pose.travel) + (current ? beat * 5 * (WildWords.jitter(seed, 2) < 0 ? -1 : 1) : 0)
+        var alpha = pose.opacity * h.opacity
+        var spin = tilt * (1 + pose.travel) + (current ? beat * 1.5 * (WildWords.jitter(seed, 2) < 0 ? -1 : 1) : 0)
         if let gone = h.gone {
-            // Pushed on by the new word (away from where it came in), or up and away by a new line.
+            // Drifts on (away from where the new word comes in, or up for a new line), shrinking a
+            // little as it fades.
             let f = WildWords.flight(gone: gone)
             let push = h.knockedBy.map { Self.way($0) }.map { CGVector(dx: -$0.dx, dy: -$0.dy) } ?? CGVector(dx: 0, dy: -1)
-            dx += push.dx * f * 1.6 * S
-            dy += push.dy * f * 1.6 * S
-            scale *= 1 + 2 * f
-            blur += f * 0.25 * S
-            opacity *= 1 - f
-            spin += f * 35 * (tilt < 0 ? -1 : 1)
+            dx += push.dx * f * 0.45 * S
+            dy += push.dy * f * 0.45 * S
+            scale *= 1 - 0.15 * f
+            alpha *= (1 - f) * (1 - f)
+            spin += f * 6 * (tilt < 0 ? -1 : 1)
         }
         // The song's two colours, word by word.
         let colour = look.pair.isEmpty ? look.accent : look.pair[(h.group.line + h.group.index) % look.pair.count]
@@ -318,24 +322,10 @@ struct BigWordsFrame: View, Equatable {
             // Leaving room above for the stretch move's tall letters.
             sy = min(sy, size.height * 0.8 / height)
         }
-        let flash = current ? WildWords.impact(age: h.age) : 0
-        return ZStack {
-            if flash > 0 {
-                // The landing flashes the word's colour across the screen (not squashed or turned with
-                // the word, and oversized so the shake never shows its edges).
-                RadialGradient(colors: [colour.opacity((look.dark ? 0.42 : 0.3) * flash), .clear],
-                               center: .center, startRadius: 0, endRadius: max(size.width, size.height) * 0.8)
-                    .frame(width: size.width * 1.2, height: size.height * 1.2)
-                    .position(x: size.width / 2, y: size.height * Self.middle)
-            }
-            slamWords(placed, S, colour, face: face, hit: h, pose: pose, from: from, anchor: anchor)
-                .scaleEffect(x: sx, y: sy, anchor: anchor)
-                .rotationEffect(.degrees(spin), anchor: anchor)
-                .offset(x: dx, y: dy)
-                .blur(radius: blur)
-                .opacity(opacity)
-        }
-        .frame(width: size.width, height: size.height)
+        return slamWords(placed, S, colour, alpha: alpha, face: face, hit: h, pose: pose, from: from, anchor: anchor)
+            .scaleEffect(x: sx, y: sy, anchor: anchor)
+            .rotationEffect(.degrees(spin), anchor: anchor)
+            .offset(x: dx, y: dy)
     }
 
     /// How wide and tall placed words are, in points.
@@ -346,22 +336,19 @@ struct BigWordsFrame: View, Equatable {
         return (max(1, right - left), (ys.max() ?? 0) - (ys.min() ?? 0) + S * Self.lineHeight)
     }
 
-    /// A slam's words with their zoom trails.
-    private func slamWords(_ placed: [Placed], _ S: Double, _ colour: Color, face: Int, hit: WildWords.Hit,
+    /// A slam's words, `alpha` see-through, with their trails.
+    private func slamWords(_ placed: [Placed], _ S: Double, _ colour: Color, alpha: Double, face: Int, hit: WildWords.Hit,
                            pose: WildWords.Pose, from: CGVector, anchor: UnitPoint) -> some View {
         ZStack {
-            if pose.travel > 0.02 {
-                // Zoom trails: fainter, bigger copies behind, back along the way in.
-                ForEach(1...4, id: \.self) { k in
-                    wordLayer(placed, S, colour, face: face)
-                        .scaleEffect(1 + 0.3 * Double(k) * pose.travel, anchor: anchor)
-                        .offset(x: from.dx * pose.travel * 0.35 * S * Double(k), y: from.dy * pose.travel * 0.35 * S * Double(k))
-                        .opacity(0.36 / Double(k) * pose.travel)
+            if pose.travel > 0.05 {
+                // Two faint, slightly bigger copies behind, back along the way in.
+                ForEach(1...2, id: \.self) { k in
+                    wordLayer(placed, S, colour.opacity(alpha * 0.22 / Double(k) * pose.travel), face: face)
+                        .scaleEffect(1 + 0.12 * Double(k) * pose.travel, anchor: anchor)
+                        .offset(x: from.dx * pose.travel * 0.18 * S * Double(k), y: from.dy * pose.travel * 0.18 * S * Double(k))
                 }
             }
-            letterLayer(placed, S, colour, face: face, hit: hit)
-                .compositingGroup()
-                .shadow(color: colour.opacity(look.dark ? 0.55 : 0.25), radius: S * 0.1)
+            letterLayer(placed, S, colour.opacity(alpha), face: face, hit: hit)
         }
         .frame(width: size.width, height: size.height)
     }
@@ -369,13 +356,12 @@ struct BigWordsFrame: View, Equatable {
     /// A slam's words letter by letter, each letter moved by the group's move (a wave, an arc or
     /// a stretch) as it lands.
     private func letterLayer(_ placed: [Placed], _ S: Double, _ colour: Color, face: Int, hit: WildWords.Hit) -> some View {
-        let font = Self.measuring(face)
         let move = WildWords.move(hit.group.seed)
         let bend = WildWords.jitter(hit.group.seed, 6)
         var letters: [(text: String, x: Double, y: Double)] = []
         for p in placed {
             let chars = p.text.map(String.init)
-            let widths = chars.map { Double(($0 as NSString).size(withAttributes: [.font: font]).width) / 100 * S }
+            let widths = chars.map { Self.width($0, face: face) * S }
             var x = p.center.x - widths.reduce(0, +) / 2
             for (c, w) in zip(chars, widths) {
                 letters.append((c, x + w / 2, p.center.y))

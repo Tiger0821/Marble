@@ -1,8 +1,8 @@
 import Foundation
 
-/// Big Words, Wild: one word at a time, as big as the screen allows. Each word slams in from
-/// close to the camera, squashes on impact and springs back; its letters wave, bend or stretch as
-/// it lands; the next word knocks it away.
+/// Big Words, Wild: one word at a time, big. Each word flies in from near the camera, setting off
+/// early so it lands as it's sung, gives a soft squash and springs back; its letters wave, bend or
+/// stretch as it lands; when the next word comes the last one drifts off and fades.
 /// Words sung less than `minGap` apart share a slam, so fast lines don't strobe. The title intro,
 /// the dots and the fade after a long gap are the same as Calm's (`BigWords`).
 public enum WildWords {
@@ -11,12 +11,10 @@ public enum WildWords {
     public static let minGap = 0.25
     /// At most this many words land together.
     public static let maxGroup = 3
-    /// Seconds a word takes to fly in.
-    public static let slamIn = 0.1
-    /// Seconds a knocked word takes to fly off.
-    public static let knock = 0.18
-    /// Seconds the screen shakes after a word lands.
-    public static let shakeTime = 0.3
+    /// Seconds a word takes to fly in. It sets off this long before it's sung, so it lands on time.
+    public static let slamIn = 0.2
+    /// Seconds a knocked word takes to drift off and fade.
+    public static let knock = 0.3
     /// How long the impact takes to settle after landing.
     public static let settleTime = 0.7
     /// After this long the impact has settled and nothing moves (but the beat).
@@ -82,13 +80,17 @@ public enum WildWords {
 
     public static func scene(_ tl: LyricTimeline, at t: TimeInterval) -> Scene {
         let calm = BigWords.scene(tl, at: t)
-        if calm.intro > 0 { return Scene(hits: [], dots: 0, intro: calm.intro) }
-        guard let i = tl.lineIndex(at: t) else { return Scene(hits: [], dots: calm.dots, intro: 0) }
+        // Words set off `slamIn` early, so the moves are timed from then (the intro title can
+        // still be fading as the first word flies in).
+        let ahead = t + slamIn
+        guard let i = tl.lineIndex(at: ahead) else { return Scene(hits: [], dots: calm.dots, intro: calm.intro) }
         // The last group of the line before (it may still be flying off), then this line's.
         var groups: [Group] = []
         if i > 0, let last = Self.groups(tl, i - 1).last { groups.append(last) }
         groups += Self.groups(tl, i)
-        guard let k = groups.lastIndex(where: { $0.start <= t }) else { return Scene(hits: [], dots: calm.dots, intro: 0) }
+        guard let k = groups.lastIndex(where: { $0.start <= ahead }) else {
+            return Scene(hits: [], dots: calm.dots, intro: calm.intro)
+        }
 
         func lineEnd(_ l: Int) -> TimeInterval { l + 1 < tl.lines.count ? tl.lines[l + 1].start : .infinity }
         var hits: [Hit] = []
@@ -96,13 +98,14 @@ public enum WildWords {
             let g = groups[j]
             let next = j + 1 < groups.count && groups[j + 1].start < lineEnd(g.line) ? groups[j + 1] : nil
             let knockAt = next?.start ?? lineEnd(g.line)
-            guard t < knockAt + knock else { continue }
-            let o = BigWords.opacity(tl, g.line, at: min(t, knockAt))
+            guard ahead < knockAt + knock else { continue }
+            // A long gap's fade keeps to the song's own time.
+            let o = BigWords.opacity(tl, g.line, at: min(t, knockAt - slamIn))
             guard o > 0 else { continue }
-            hits.append(Hit(group: g, age: t - g.start, gone: t >= knockAt ? t - knockAt : nil,
+            hits.append(Hit(group: g, age: ahead - g.start, gone: ahead >= knockAt ? ahead - knockAt : nil,
                             knockedBy: next?.seed, opacity: o))
         }
-        return Scene(hits: hits, dots: calm.dots, intro: 0)
+        return Scene(hits: hits, dots: calm.dots, intro: calm.intro)
     }
 
     /// Whether anything moves: a word flying in or off, the impact settling, a fade, the dots.
@@ -126,24 +129,16 @@ public enum WildWords {
 
     public static func pose(age: TimeInterval) -> Pose {
         if age < slamIn {
-            // Accelerating towards the screen, from close to the camera.
+            // Gliding in from near the camera, quick at first and easing as it arrives.
             let k = max(0, age) / slamIn
-            let e = k * k
-            return Pose(scale: 4 - 3 * e, squash: 0, travel: 1 - e, opacity: min(1, 0.15 + k * 2))
+            let e = 1 - (1 - k) * (1 - k)
+            return Pose(scale: 1.6 - 0.6 * e, squash: 0, travel: 1 - e, opacity: min(1, k * 2.5))
         }
-        // The impact: a hard squash that springs back and forth and dies away.
+        // The landing: a soft squash that grows from nothing, springs back once and dies away.
         let s = age - slamIn
-        let squash = 0.32 * exp(-s / 0.09) * cos(2 * .pi * s / 0.2)
         guard s < settleTime - 1e-9 else { return Pose(scale: 1, squash: 0, travel: 0, opacity: 1) }
-        return Pose(scale: 1 + 0.1 * exp(-s / 0.12), squash: squash, travel: 0, opacity: 1)
-    }
-
-    /// 1 → 0 after a word lands: how hard the screen still shakes and the colour still flashes
-    /// (0 before it lands and from `shakeTime` on).
-    public static func impact(age: TimeInterval) -> Double {
-        let s = age - slamIn
-        guard s >= 0, s < shakeTime else { return 0 }
-        return exp(-s / 0.07)
+        let squash = 0.08 * exp(-s / 0.18) * sin(2 * .pi * s / 0.4)
+        return Pose(scale: 1, squash: squash, travel: 0, opacity: 1)
     }
 
     /// How much the view has eased back since a word landed: 1 until it lands, then down to
@@ -191,21 +186,21 @@ public enum WildWords {
         let fade = pow(max(0, 1 - age / settled), 2)
         switch move {
         case .wave:
-            let phase = 2 * Double.pi * (0.9 * u - age / 0.32)
-            return Letter(lift: 0.22 * fade * sin(phase), turn: -14 * fade * cos(phase), stretch: 1)
+            let phase = 2 * Double.pi * (0.8 * u - age / 0.5)
+            return Letter(lift: 0.14 * fade * sin(phase), turn: -8 * fade * cos(phase), stretch: 1)
         case .arc:
-            // Fully bent while flying in, then springing back and forth from the impact.
-            let spring = age < slamIn ? 1 : cos(2 * .pi * (age - slamIn) / 0.5)
-            let c = (bend < 0 ? -1.0 : 1.0) * 0.32 * fade * spring
-            return Letter(lift: c * (1 - u * u), turn: 40 * c * u, stretch: 1)
+            // Fully bent while flying in, then springing back and forth from the landing.
+            let spring = age < slamIn ? 1 : cos(2 * .pi * (age - slamIn) / 0.6)
+            let c = (bend < 0 ? -1.0 : 1.0) * 0.2 * fade * spring
+            return Letter(lift: c * (1 - u * u), turn: 26 * c * u, stretch: 1)
         case .stretch:
-            // Right after landing a tall ripple runs across, first letter to last, in 0.45 s.
+            // Right after landing a tall ripple runs across, first letter to last, in 0.55 s.
             let s = age - slamIn
-            let p = -1.3 + 2.6 * s / 0.45
-            let ripple = s >= 0 && s < 0.45 ? exp(-(u - p) * (u - p) / 0.08) : 0
-            // On the beat the ends and the middle stretch more than the letters between.
+            let p = -1.3 + 2.6 * s / 0.55
+            let ripple = s >= 0 && s < 0.55 ? exp(-(u - p) * (u - p) / 0.1) : 0
+            // On the beat the ends and the middle stretch a little more than the letters between.
             let kick = max(0, beat) * (0.5 + 0.5 * cos(2 * .pi * u))
-            return Letter(lift: 0, turn: 0, stretch: 1 + 0.55 * ripple + 0.25 * kick)
+            return Letter(lift: 0, turn: 0, stretch: 1 + 0.35 * ripple + 0.12 * kick)
         }
     }
 
