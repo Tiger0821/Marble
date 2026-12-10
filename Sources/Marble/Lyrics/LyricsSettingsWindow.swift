@@ -30,7 +30,7 @@ struct LyricsSettingsView: View {
         VStack(alignment: .leading, spacing: 22) {
             LyricsLivePreview(columnWidth: columnWidth, edgeLight: s.edgeLight && s.enabled, bounce: bounce,
                               paletteIndex: Settings.shared.paletteIndex, bigWords: s.mode == .bigWords,
-                              wild: s.bigWordsMotion == .wild)
+                              motion: s.bigWordsMotion)
                 .frame(minHeight: 270, maxHeight: .infinity)
 
             HStack(alignment: .top, spacing: 36) {
@@ -68,8 +68,8 @@ struct LyricsSettingsView: View {
                             ForEach(BigWordsMotion.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
                         .pickerStyle(.segmented)
-                        .frame(width: 220)
-                        .help("Calm builds each line word by word. Wild slams in one word at a time.")
+                        .frame(width: 270)
+                        .help("Calm builds each line word by word. Wild slams in one word at a time. Flight flies forward through the words.")
                     }
                 }
             }
@@ -164,8 +164,8 @@ struct LyricsLivePreview: View {
     var paletteIndex = Settings.shared.paletteIndex
     /// Big Words instead of the column: the whole preview is the screen, with the bust hidden.
     var bigWords = false
-    /// Big Words' Wild motion.
-    var wild = false
+    /// How Big Words moves.
+    var motion = BigWordsMotion.calm
 
     static let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
 
@@ -187,7 +187,7 @@ struct LyricsLivePreview: View {
                                        time: t, size: g.size,
                                        look: BigWordsLook.resolve(palette: Settings.palettes[paletteIndex], cover: DemoPlayback.coverColors),
                                        beat: bounce * BeatBounce.metronome(at: t, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat),
-                                       wild: wild, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+                                       motion: motion, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
                 }
             } else {
                 TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in

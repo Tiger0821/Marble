@@ -14,9 +14,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it and pushed.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.6 (build 6), with Big Words (Calm and Wild) and Edge Light
-  flowing and swelling on the beat; a v1.6 release can be made with `scripts/package.sh`.
-- `swift test`: 127 tests, all passing.
+  fixed lyrics design and deleting photos. The app is now 1.7 (build 7), with Big Words (Calm, Wild and Flight) and Edge Light
+  flowing and swelling on the beat; a v1.7 release can be made with `scripts/package.sh`.
+- `swift test`: 136 tests, all passing.
 
 ## In progress
 
@@ -30,6 +30,12 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Big Words Flight, and Wild bigger** (version 1.7; see the end of
+  `BIG_WORDS_PLAN.md`). A third Motion, Flight: a camera flies forward
+  through the words laid out along a winding path; the word being sung in focus, the next few
+  waiting smaller, higher and hazier ahead, passed words streaking by below; the title is the first
+  stop and gaps are empty. Wild now fills the screen, slams in from 4x, shakes the screen and
+  flashes the colour on landing. Checked with snapshots and demo clips; not yet seen live.
 - **Line up by listening** (偷聽校正; `LyricsCore/VoiceDetector.swift`, `LyricsCore/LyricAligner.swift`):
   while a song with synced lyrics plays and the lyrics are on screen, Marble listens to Music or
   Spotify through the same audio tap as the beat bounce (now stereo). It measures only how much

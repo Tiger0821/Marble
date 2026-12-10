@@ -34,7 +34,7 @@ struct BigWordsView: View {
             TimelineView(.animation(minimumInterval: 1 / fps, paused: !model.bigWordsAnimating)) { _ in
                 let now = Monotonic.now()
                 BigWordsFrame.make(state: model.state, time: model.lyricTime(at: now), size: g.size, look: model.bigWordsLook,
-                                   beat: model.beat?(now) ?? 0, wild: model.bigWordsWild,
+                                   beat: model.beat?(now) ?? 0, motion: model.bigWordsMotion,
                                    reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
                     .equatable()
             }
@@ -59,8 +59,21 @@ struct BigWordsFrame: View, Equatable {
         var hit: WildWords.Hit
     }
 
+    /// Flight: a stop in view.
+    struct Flown: Equatable {
+        /// The words at the stop (none for the title and rests).
+        var words: [String]
+        var item: FlightWords.Item
+    }
+
     var shown: [Shown] = []
     var slams: [Slam] = []
+    /// Flight: the stops in view, furthest first.
+    var flights: [Flown] = []
+    /// Wild: the screen shake after a word lands, as shares of the screen.
+    var shake = CGSize.zero
+    /// Flight: song time for the camera's slow drift.
+    var drift = 0.0
     /// How much the sung word swells on the beat now.
     var beat = 0.0
     var caption: String?
@@ -73,13 +86,13 @@ struct BigWordsFrame: View, Equatable {
     var reduceMotion = false
 
     static func make(state: LyricsRenderState, time t: TimeInterval, size: CGSize, look: BigWordsLook,
-                     beat: Double, wild: Bool = false, reduceMotion: Bool) -> BigWordsFrame {
+                     beat: Double, motion: BigWordsMotion = .calm, reduceMotion: Bool) -> BigWordsFrame {
         var f = BigWordsFrame(look: look, size: size, reduceMotion: reduceMotion)
         switch state.phase {
         case .lyrics:
             guard let tl = state.timeline else { break }
             // Wild: one word at a time, slamming in (Reduce Motion keeps Calm).
-            if wild && !reduceMotion {
+            if motion == .wild && !reduceMotion {
                 var scene = WildWords.scene(tl, at: t)
                 // Paused: the word on screen, settled. Settled words stop ageing, so still frames
                 // compare equal and aren't drawn again.
@@ -91,6 +104,33 @@ struct BigWordsFrame: View, Equatable {
                 f.intro(scene.intro, state)
                 let landed = scene.hits.contains { $0.gone == nil }
                 f.beat = landed ? (beat * 50).rounded() / 50 : 0
+                if let h = scene.hits.last(where: { $0.gone == nil }) {
+                    let k = WildWords.impact(age: h.age)
+                    let a = 2 * .pi * (h.age - WildWords.slamIn) / 0.06 + WildWords.jitter(h.group.seed, 4) * .pi
+                    f.shake = k == 0 ? .zero : CGSize(width: 0.02 * k * sin(a), height: 0.016 * k * cos(a * 1.3))
+                }
+                if state.estimated { f.caption = "Not synced: allow Automation access to sync" }
+                break
+            }
+            // Flight: the camera flies forward through the words (Reduce Motion keeps Calm).
+            if motion == .flight && !reduceMotion {
+                var scene = FlightWords.scene(tl, at: t)
+                // Paused: nothing caught streaking past.
+                if !state.playing { scene.items = scene.items.filter { $0.ahead >= 0 } }
+                f.flights = scene.items.map { item in
+                    guard case .words(let l, let r) = item.kind else { return Flown(words: [], item: item) }
+                    return Flown(words: tl.lines[l].words[r].map(\.text), item: item)
+                }
+                if scene.items.contains(where: { $0.kind == .title }), let track = state.track {
+                    f.title = track.title
+                    f.artist = track.artist.isEmpty ? nil : track.artist
+                }
+                f.drift = t
+                let singing = scene.items.contains { item in
+                    if case .words = item.kind { return abs(item.ahead) < 0.5 }
+                    return false
+                }
+                f.beat = singing ? (beat * 50).rounded() / 50 : 0
                 if state.estimated { f.caption = "Not synced: allow Automation access to sync" }
                 break
             }
@@ -136,7 +176,9 @@ struct BigWordsFrame: View, Equatable {
     var body: some View {
         ZStack {
             ForEach(shown, id: \.line.index) { s in line(s) }
-            ForEach(slams, id: \.hit.group.seed) { s in slam(s) }
+            ZStack { ForEach(slams, id: \.hit.group.seed) { s in slam(s) } }
+                .offset(x: shake.width * size.width, y: shake.height * size.height)
+            ForEach(flights, id: \.item.kind) { f in flown(f) }
             if intro > 0, let title { titleView(title) }
             if let caption {
                 Text(caption)
@@ -156,7 +198,7 @@ struct BigWordsFrame: View, Equatable {
     /// Where each word of a line goes, and the type size, fitted to the screen (`scale` of the
     /// usual biggest size).
     private func place(_ words: [String], scale: Double = 1, width areaW: Double = 0.84, height areaH: Double = 0.62,
-                       rows: Int = 3) -> (size: Double, words: [Placed]) {
+                       rows: Int = 3, centre: Double = Self.middle) -> (size: Double, words: [Placed]) {
         let font = NSFont.systemFont(ofSize: 100, weight: .black)
         func width(_ s: String) -> Double { Double((s as NSString).size(withAttributes: [.font: font]).width) / 100 }
         let space = width("x x") - width("xx")
@@ -167,7 +209,7 @@ struct BigWordsFrame: View, Equatable {
         let fit = BigWords.fit(widths: widths, spaces: spaces, width: size.width * areaW, height: size.height * areaH,
                                lineHeight: Self.lineHeight, maxSize: biggest, minSize: biggest * 0.25, maxRows: rows)
         let S = fit.size, rowH = Self.lineHeight * S
-        let top = size.height * Self.middle - rowH * Double(fit.rows.count) / 2
+        let top = size.height * centre - rowH * Double(fit.rows.count) / 2
         var out = trimmed.map { Placed(text: $0, center: .zero) }
         for (r, row) in fit.rows.enumerated() {
             var x = (size.width - BigWords.rowWidth(widths, spaces, row) * S) / 2
@@ -225,52 +267,70 @@ struct BigWordsFrame: View, Equatable {
     /// One Wild slam: the words fly in from close to the camera with zoom trails, squash on
     /// impact and spring back, kick on the beat, and fly off when the next one knocks them away.
     private func slam(_ s: Slam) -> some View {
-        // Narrower than the screen: the impact squash and the beat's kick widen it for a moment.
-        let (S, placed) = place(s.words, scale: 2.2, width: 0.8, height: 0.6, rows: 2)
+        // Filling the screen; the impact squash and the beat's kick push it past the edges for a moment.
+        let (S, placed) = place(s.words, scale: 3.2, width: 0.94, height: 0.78, rows: 2)
         let h = s.hit, seed = h.group.seed
         let pose = WildWords.pose(age: h.age)
         let from = Self.way(seed)
         let tilt = WildWords.jitter(seed, 0) * 7
         let current = h.gone == nil
-        let kick = current ? 1 + 0.14 * beat : 1
+        let kick = current ? 1 + 0.22 * beat : 1
         var dx = from.dx * pose.travel * 0.9 * S, dy = from.dy * pose.travel * 0.9 * S
         var scale = pose.scale * kick
         var blur = pose.travel * 0.12 * S
         var opacity = pose.opacity * h.opacity
-        var spin = tilt * (1 + 2.5 * pose.travel) + (current ? beat * 3 * (WildWords.jitter(seed, 2) < 0 ? -1 : 1) : 0)
+        var spin = tilt * (1 + 3 * pose.travel) + (current ? beat * 5 * (WildWords.jitter(seed, 2) < 0 ? -1 : 1) : 0)
         if let gone = h.gone {
             // Pushed on by the new word (away from where it came in), or up and away by a new line.
             let f = WildWords.flight(gone: gone)
             let push = h.knockedBy.map { Self.way($0) }.map { CGVector(dx: -$0.dx, dy: -$0.dy) } ?? CGVector(dx: 0, dy: -1)
-            dx += push.dx * f * 1.1 * S
-            dy += push.dy * f * 1.1 * S
-            scale *= 1 + 1.3 * f
-            blur += f * 0.2 * S
+            dx += push.dx * f * 1.6 * S
+            dy += push.dy * f * 1.6 * S
+            scale *= 1 + 2 * f
+            blur += f * 0.25 * S
             opacity *= 1 - f
-            spin += f * 20 * (tilt < 0 ? -1 : 1)
+            spin += f * 35 * (tilt < 0 ? -1 : 1)
         }
         let n = look.accents.count
         let colour = look.accents[((seed % n) + n) % n]
         let anchor = UnitPoint(x: 0.5, y: Self.middle)
+        let flash = current ? WildWords.impact(age: h.age) : 0
         return ZStack {
+            if flash > 0 {
+                // The landing flashes the word's colour across the screen (not squashed or turned with
+                // the word, and oversized so the shake never shows its edges).
+                RadialGradient(colors: [colour.opacity((look.dark ? 0.42 : 0.3) * flash), .clear],
+                               center: .center, startRadius: 0, endRadius: max(size.width, size.height) * 0.8)
+                    .frame(width: size.width * 1.2, height: size.height * 1.2)
+                    .position(x: size.width / 2, y: size.height * Self.middle)
+            }
+            slamWords(placed, S, colour, pose: pose, from: from, anchor: anchor)
+                .scaleEffect(x: scale * (1 + pose.squash), y: scale * (1 - pose.squash), anchor: anchor)
+                .rotationEffect(.degrees(spin), anchor: anchor)
+                .offset(x: dx, y: dy)
+                .blur(radius: blur)
+                .opacity(opacity)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// A slam's words with their zoom trails.
+    private func slamWords(_ placed: [Placed], _ S: Double, _ colour: Color, pose: WildWords.Pose, from: CGVector,
+                           anchor: UnitPoint) -> some View {
+        ZStack {
             if pose.travel > 0.02 {
                 // Zoom trails: fainter, bigger copies behind, back along the way in.
-                ForEach(1...3, id: \.self) { k in
+                ForEach(1...4, id: \.self) { k in
                     wordLayer(placed, S, colour)
-                        .scaleEffect(1 + 0.22 * Double(k) * pose.travel, anchor: anchor)
+                        .scaleEffect(1 + 0.3 * Double(k) * pose.travel, anchor: anchor)
                         .offset(x: from.dx * pose.travel * 0.35 * S * Double(k), y: from.dy * pose.travel * 0.35 * S * Double(k))
-                        .opacity(0.32 / Double(k) * pose.travel)
+                        .opacity(0.36 / Double(k) * pose.travel)
                 }
             }
             wordLayer(placed, S, colour)
                 .shadow(color: colour.opacity(look.dark ? 0.55 : 0.25), radius: S * 0.1)
         }
         .frame(width: size.width, height: size.height)
-        .scaleEffect(x: scale * (1 + pose.squash), y: scale * (1 - pose.squash), anchor: anchor)
-        .rotationEffect(.degrees(spin), anchor: anchor)
-        .offset(x: dx, y: dy)
-        .blur(radius: blur)
-        .opacity(opacity)
     }
 
     private func wordLayer(_ placed: [Placed], _ S: Double, _ colour: Color) -> some View {
@@ -284,6 +344,67 @@ struct BigWordsFrame: View, Equatable {
             }
         }
         .frame(width: size.width, height: size.height)
+    }
+
+    // MARK: Flight
+
+    /// Flight's point in focus: a little below the middle, leaving room for the path ahead.
+    static let focus = 0.56
+
+    /// A Flight stop, drawn where the camera sees it: smaller, higher, softer and fainter with
+    /// distance; bigger, lower and streaking once passed (rests are empty). The beat nudges the camera forward, and
+    /// the camera drifts slowly, nearer things shifting more.
+    private func flown(_ f: Flown) -> some View {
+        let item = f.item
+        let d = item.ahead - 0.06 * max(0, beat)
+        let scale = FlightWords.scale(ahead: d)
+        let sway = CGSize(width: size.width * 0.005 * sin(drift * 0.5), height: size.height * 0.004 * sin(drift * 0.37 + 1))
+        let passing = d < 0 ? min(1, -d / 0.4) : 0
+        let blur = d > 0 ? size.height * 0.0018 * min(d, 3.5) : passing * size.height * 0.03
+        return Group {
+            switch item.kind {
+            case .words: flightWords(f.words, focus: FlightWords.focus(ahead: d))
+            case .title: if let title { flightTitle(title) }
+            case .rest: EmptyView()
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .scaleEffect(scale, anchor: UnitPoint(x: 0.5, y: Self.focus))
+        .offset(x: (size.width * item.side + sway.width) * scale,
+                y: size.height * FlightWords.drop(ahead: d) + sway.height * scale)
+        .blur(radius: blur)
+        .opacity(item.opacity * (1 - 0.65 * FlightWords.haze(ahead: d)))
+    }
+
+    /// Words at a Flight stop: the ink in the distance, turning to the accent (with its glow) as
+    /// they come into focus.
+    private func flightWords(_ words: [String], focus: Double) -> some View {
+        let (S, placed) = place(words, scale: 1.05, width: 0.7, height: 0.32, rows: 2, centre: Self.focus)
+        return ZStack {
+            if focus < 1 { wordLayer(placed, S, look.ink) }
+            if focus > 0 {
+                wordLayer(placed, S, look.accent)
+                    .shadow(color: look.accent.opacity(look.dark ? 0.5 : 0.22), radius: S * 0.14)
+                    .opacity(focus)
+            }
+        }
+    }
+
+    /// The song's title as Flight's first stop, with the artist under it in the accent colour.
+    private func flightTitle(_ title: String) -> some View {
+        let (S, placed) = place(LyricTimeline.tokenize(title), scale: 0.7, centre: Self.focus)
+        let bottom = (placed.map(\.center.y).max() ?? size.height * Self.focus) + S * 0.5
+        return ZStack {
+            wordLayer(placed, S, look.ink)
+            if let artist {
+                Text(artist)
+                    .font(.system(size: max(12, S * 0.32), weight: .bold))
+                    .foregroundStyle(look.accent)
+                    .lineLimit(1)
+                    .frame(maxWidth: size.width * 0.8)
+                    .position(x: size.width / 2, y: bottom + S * 0.32)
+            }
+        }
     }
 
     /// The song's title, big, with the artist under it in the accent colour, rising in at the
