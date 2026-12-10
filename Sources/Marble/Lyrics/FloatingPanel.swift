@@ -2,13 +2,17 @@ import AppKit
 import SwiftUI
 
 /// Lyrics above all windows: a borderless, non-activating, click-through panel. In edit mode it
-/// takes the mouse so it can be dragged and resized; it never activates Marble or steals focus.
+/// takes the mouse so it can be dragged and resized, with Confirm and Cancel just above it; it
+/// never activates Marble or steals focus.
 final class FloatingLyricsPanel: NSPanel {
     /// Called with the new frame after a move or resize.
     var onFrameCommitted: ((NSRect) -> Void)?
 
     private let host: NSHostingView<LyricsView>
     private let overlay = EditOverlayView()
+    private let bar = EditBar()
+    /// Where the panel was when editing began, for Cancel.
+    private var startFrame: NSRect?
 
     private(set) var editing = false
 
@@ -45,33 +49,139 @@ final class FloatingLyricsPanel: NSPanel {
         container.addSubview(overlay)
         contentView = container
 
+        bar.onConfirm = { NotificationCenter.default.post(name: .marbleLyricsEndEditing, object: nil, userInfo: ["keep": true]) }
+        bar.onCancel = { NotificationCenter.default.post(name: .marbleLyricsEndEditing, object: nil, userInfo: ["keep": false]) }
+
         NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSWindow.didMoveNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(resized), name: NSWindow.didResizeNotification, object: self)
     }
 
     override var canBecomeKey: Bool { editing }
     override var canBecomeMain: Bool { false }
 
-    func setEditing(_ on: Bool) {
+    /// Ends with `keep: false` (Cancel, Esc) to put the panel back where it was.
+    func setEditing(_ on: Bool, keep: Bool = true) {
         guard on != editing else { return }
         editing = on
         ignoresMouseEvents = !on
         overlay.isHidden = !on
         overlay.needsDisplay = true
         if on {
+            startFrame = frame
             orderFrontRegardless()
+            addChildWindow(bar, ordered: .above)
+            layoutBar()
+            bar.orderFrontRegardless()
         } else {
+            removeChildWindow(bar)
+            bar.orderOut(nil)
+            if !keep, let f = startFrame, f != frame { setFrame(f, display: true) }
+            startFrame = nil
             onFrameCommitted?(frame)
         }
     }
 
     /// Esc while the panel is key (the global Esc hotkey normally gets there first).
     override func cancelOperation(_ sender: Any?) {
-        NotificationCenter.default.post(name: .marbleLyricsEndEditing, object: nil)
+        NotificationCenter.default.post(name: .marbleLyricsEndEditing, object: nil, userInfo: ["keep": false])
     }
 
     @objc private func moved() {
-        if editing { onFrameCommitted?(frame) }
+        if editing { onFrameCommitted?(frame); layoutBar() }
     }
+
+    @objc private func resized() {
+        if editing { layoutBar() }
+    }
+
+    /// Centred just above the panel; just below it when the panel is at the top of the screen.
+    private func layoutBar() {
+        let s = bar.frame.size
+        var origin = NSPoint(x: frame.midX - s.width / 2, y: frame.maxY + 8)
+        if let vis = (screen ?? NSScreen.main)?.visibleFrame {
+            if origin.y + s.height > vis.maxY { origin.y = frame.minY - 8 - s.height }
+            origin.x = min(max(origin.x, vis.minX + 4), vis.maxX - s.width - 4)
+        }
+        bar.setFrameOrigin(origin)
+    }
+}
+
+/// Cancel and Confirm, shown just above the floating lyrics while they are being moved.
+final class EditBar: NSPanel {
+    var onConfirm: (() -> Void)?
+    var onCancel: (() -> Void)?
+
+    init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 200, height: 44),
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isFloatingPanel = true
+        level = .floating
+        hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = true
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        appearance = NSAppearance(named: .darkAqua)
+
+        let cancel = PillButton(title: "Cancel", fill: NSColor.white.withAlphaComponent(0.16),
+                                target: self, action: #selector(cancelTapped))
+        let confirm = PillButton(title: "Confirm", fill: .controlAccentColor, target: self, action: #selector(confirmTapped))
+        let stack = NSStackView(views: [cancel, confirm])
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        let size = stack.fittingSize
+
+        let fx = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        fx.material = .hudWindow
+        fx.blendingMode = .behindWindow
+        fx.state = .active
+        fx.wantsLayer = true
+        fx.layer?.cornerRadius = 12
+        fx.layer?.masksToBounds = true
+        stack.frame = fx.bounds
+        stack.autoresizingMask = [.width, .height]
+        fx.addSubview(stack)
+        contentView = fx
+        setContentSize(size)
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    @objc private func confirmTapped() { onConfirm?() }
+    @objc private func cancelTapped() { onCancel?() }
+}
+
+/// A filled, rounded button that keeps its colour in a panel that never becomes key (system
+/// buttons draw grey there), and takes the first click.
+private final class PillButton: NSButton {
+    convenience init(title: String, fill: NSColor, target: AnyObject, action: Selector) {
+        self.init(frame: .zero)
+        self.target = target
+        self.action = action
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.backgroundColor = fill.cgColor
+        attributedTitle = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+            .foregroundColor: NSColor.white,
+        ])
+    }
+
+    override var intrinsicContentSize: NSSize {
+        let s = super.intrinsicContentSize
+        return NSSize(width: s.width + 28, height: 28)
+    }
+
+    override var isHighlighted: Bool {
+        didSet { layer?.opacity = isHighlighted ? 0.7 : 1 }
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 extension Notification.Name {
@@ -101,7 +211,7 @@ final class EditOverlayView: NSView {
         NSColor.white.withAlphaComponent(0.85).setStroke()
         path.stroke()
 
-        let hint = "Drag to move · corner to resize · Esc or ⌃⌥⌘L when done" as NSString
+        let hint = "Drag to move · corner to resize" as NSString
         let shadow = NSShadow()
         shadow.shadowColor = .black
         shadow.shadowBlurRadius = 3

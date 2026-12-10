@@ -45,7 +45,9 @@ final class LyricsController {
             self?.updateAppearance()
             self?.layoutWallpaperHost()
         }
-        nc.addObserver(forName: .marbleLyricsEndEditing, object: nil, queue: .main) { [weak self] _ in self?.setEditing(false) }
+        nc.addObserver(forName: .marbleLyricsEndEditing, object: nil, queue: .main) { [weak self] n in
+            self?.setEditing(false, keep: (n.userInfo?["keep"] as? Bool) ?? true)
+        }
         wallpaper.onPrimaryContainerChange = { [weak self] _ in
             self?.detachWallpaperHost()
             self?.apply()
@@ -230,13 +232,14 @@ final class LyricsController {
 
     func toggleEditing() { setEditing(!isEditing) }
 
-    /// Edit mode: the floating panel takes the mouse for moving and resizing. Esc (a temporary
-    /// global hotkey), ⌃⌥⌘L or the menu item ends it.
-    func setEditing(_ on: Bool) {
+    /// Edit mode: the floating panel takes the mouse for moving and resizing. Confirm (or ⌃⌥⌘L,
+    /// or Done in Settings) keeps the new place; Cancel or Esc (a temporary global hotkey) puts
+    /// the panel back.
+    func setEditing(_ on: Bool, keep: Bool = true) {
         guard let panel, settings.mode == .floating || !on else { return }
-        panel.setEditing(on)
+        panel.setEditing(on, keep: keep)
         if model.state.editing != on { model.state.editing = on }
-        escHotKey = on ? HotKey(keyCode: kVK_Escape, modifiers: 0) { [weak self] in self?.setEditing(false) } : nil
+        escHotKey = on ? HotKey(keyCode: kVK_Escape, modifiers: 0) { [weak self] in self?.setEditing(false, keep: false) } : nil
         log("edit mode \(on), Esc hotkey \(escHotKey == nil ? "off" : "on"), click-through \(panel.ignoresMouseEvents)")
     }
 

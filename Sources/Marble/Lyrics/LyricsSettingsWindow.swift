@@ -55,7 +55,7 @@ struct LyricsSettingsView: View {
                         }
                         if s.mode == .floating {
                             Button(lyrics.isEditing ? "Done" : "Move…") { lyrics.toggleEditing() }
-                                .help("Or press ⌃⌥⌘L. Esc finishes.")
+                                .help("Or press ⌃⌥⌘L. Confirm or Cancel above the lyrics when done.")
                                 .padding(.bottom, 22)
                         }
                     }
