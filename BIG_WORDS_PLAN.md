@@ -65,3 +65,27 @@ curves, style names or branding from it.
   - The word kicks and shakes on the beat (Bounce sets how hard).
   - Reduce Motion uses Calm. The intro title, the dots, the long-gap fade and the pause fade are
     shared.
+
+## After 1.6: Flight, and Wild bigger
+
+The user asked for a new motion from the opening of their reference clip, "more mature", and for
+Wild to be even more exaggerated. Studied frame by frame (not copied): in the opening the screen
+shows the word being sung big, with the next few words waiting small in the distance, rising and
+zig-zagging towards a point above the centre. On each word the old one grows, drops and streaks
+past in about 0.13 s while the next glides forward into place in about 0.27 s.
+
+- **Flight**, a third Motion (Calm / Wild / Flight), our own take on a fly-through:
+  - The song is laid out as stops along a path: the title, each group of words (grouped as Wild
+    groups them), and an empty stop for each break or long gap. Lines are further apart than words.
+  - A real perspective camera flies from stop to stop with a brisk start and a long settle, setting
+    off a little before each word so it's nearly there as it's sung (`FlightWords`, tested).
+  - Further stops are smaller, higher (the path climbs to a horizon above the centre), softly out
+    of focus and fainter; they alternate left and right. The word in focus is in the cover's colour
+    with its glow, turning from the ink as it arrives. A passed word grows, drops and blurs away.
+  - The beat nudges the camera forward; the camera drifts slowly, nearer things shifting more.
+  - In a gap the screen empties (no dots, as elsewhere in Big Words since main dropped them): the
+    words ahead fade away and come back just before the singing does.
+  - Reduce Motion uses Calm.
+- **Wild, bigger**: words fill the screen edge to edge (up to 94% of the width), slam in from 4x in
+  0.1 s with four trails, squash harder, and the landing shakes the screen and flashes the word's
+  colour for 0.3 s. Stronger beat kick; faster, further, spinning knock-away.

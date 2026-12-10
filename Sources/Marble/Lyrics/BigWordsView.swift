@@ -297,10 +297,27 @@ struct BigWordsFrame: View, Equatable {
         let flash = current ? WildWords.impact(age: h.age) : 0
         return ZStack {
             if flash > 0 {
-                // The landing flashes the word's colour across the screen.
+                // The landing flashes the word's colour across the screen (not squashed or turned with
+                // the word, and oversized so the shake never shows its edges).
                 RadialGradient(colors: [colour.opacity((look.dark ? 0.42 : 0.3) * flash), .clear],
-                               center: anchor, startRadius: 0, endRadius: max(size.width, size.height) * 0.75)
+                               center: .center, startRadius: 0, endRadius: max(size.width, size.height) * 0.8)
+                    .frame(width: size.width * 1.2, height: size.height * 1.2)
+                    .position(x: size.width / 2, y: size.height * Self.middle)
             }
+            slamWords(placed, S, colour, pose: pose, from: from, anchor: anchor)
+                .scaleEffect(x: scale * (1 + pose.squash), y: scale * (1 - pose.squash), anchor: anchor)
+                .rotationEffect(.degrees(spin), anchor: anchor)
+                .offset(x: dx, y: dy)
+                .blur(radius: blur)
+                .opacity(opacity)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// A slam's words with their zoom trails.
+    private func slamWords(_ placed: [Placed], _ S: Double, _ colour: Color, pose: WildWords.Pose, from: CGVector,
+                           anchor: UnitPoint) -> some View {
+        ZStack {
             if pose.travel > 0.02 {
                 // Zoom trails: fainter, bigger copies behind, back along the way in.
                 ForEach(1...4, id: \.self) { k in
@@ -314,11 +331,6 @@ struct BigWordsFrame: View, Equatable {
                 .shadow(color: colour.opacity(look.dark ? 0.55 : 0.25), radius: S * 0.1)
         }
         .frame(width: size.width, height: size.height)
-        .scaleEffect(x: scale * (1 + pose.squash), y: scale * (1 - pose.squash), anchor: anchor)
-        .rotationEffect(.degrees(spin), anchor: anchor)
-        .offset(x: dx, y: dy)
-        .blur(radius: blur)
-        .opacity(opacity)
     }
 
     private func wordLayer(_ placed: [Placed], _ S: Double, _ colour: Color) -> some View {
