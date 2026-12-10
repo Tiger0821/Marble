@@ -390,17 +390,18 @@ struct WallpaperSettingsView: View {
     }
 }
 
-/// Type anything: its SHA-256 picks the numbers of a strange attractor, previewed as you type.
+/// Type anything: its SHA-256 walks the drunken bishop, drawn as lines and previewed as you type.
 struct GeneratePhotoView: View {
     let add: (String) -> Void
     @State private var text = ""
     @State private var preview: CGImage?
     @State private var info = ""
+    @State private var art = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Generate a photo").font(.headline)
-            Text("Type anything. Its SHA-256 hash picks the numbers of a strange attractor, so the same text always draws the same picture.")
+            Text("Type anything. Its SHA-256 hash, two bits at a time, walks a bishop around a 17×9 board (the drunken bishop, as in SSH's randomart). The walk is drawn as lines, so the same text always draws the same picture.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -411,14 +412,23 @@ struct GeneratePhotoView: View {
                 Color.black
                 if let preview { Image(decorative: preview, scale: 1).resizable().interpolation(.high).scaledToFit() }
             }
-            .frame(width: 300, height: 300)
+            .frame(width: 380, height: 220)
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            HStack(alignment: .top, spacing: 14) {
+                Text(art)
+                    .font(.system(size: 10, design: .monospaced))
+                    .textSelection(.enabled)
+                    .fixedSize()
+                Text(info)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(HashArt.hex(text))
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(info).font(.caption2).foregroundStyle(.tertiary)
             HStack {
                 Spacer()
                 Button("Add to Photos") { add(text) }
@@ -426,19 +436,18 @@ struct GeneratePhotoView: View {
             }
         }
         .padding(16)
-        .frame(width: 332)
+        .frame(width: 412)
         .task(id: text) {
             let t = text
             try? await Task.sleep(nanoseconds: 120_000_000)      // wait for a pause in typing
             guard !Task.isCancelled else { return }
-            let pic = await Task.detached(priority: .userInitiated) {
-                HashArt.render(t, size: 360, iterations: 500_000)
-            }.value
+            let pic = await Task.detached(priority: .userInitiated) { HashArt.render(t, cell: 40) }.value
             guard !Task.isCancelled else { return }
             preview = HashArt.cgImage(pic)
-            let p = pic.params
-            info = String(format: "a %.3f  b %.3f  c %.3f  d %.3f  ·  %d-fold", p.a, p.b, p.c, p.d, p.symmetry)
-                + (p.tries > 0 ? "  ·  re-hashed \(p.tries)×" : "")
+            art = pic.walk.randomart
+            let w = pic.walk
+            let squares = w.visits.filter { $0 > 0 }.count
+            info = "128 moves of 2 bits each\n\(squares) of 153 squares visited\nmost visits on one square: \(w.maxVisits)\nS start · E end"
         }
     }
 }

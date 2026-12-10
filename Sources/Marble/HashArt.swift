@@ -3,126 +3,202 @@ import CryptoKit
 import Foundation
 import ImageIO
 
-/// Turns any text into a picture: SHA-256 of the text picks the numbers of a strange attractor
-/// (x' = sin(a·y) + c·cos(a·x), y' = sin(b·x) + d·cos(b·y)), drawn as a density cloud with k-fold
-/// symmetry. The same text always gives the same picture; one changed letter gives a new one.
-/// The PNG is transparent around the cloud, so Marble uses its alpha as the subject's outline.
+/// Turns any text into a picture with the drunken bishop, the walk OpenSSH uses for its key
+/// "randomart": the SHA-256 of the text is read two bits at a time, each pair moving a bishop one
+/// square diagonally on a 17×9 board (bit 0: left/right, bit 1: up/down), sliding along the walls.
+/// 32 bytes give 128 moves. Marble draws that walk as lines: every pass along the same diagonal
+/// becomes another parallel strand, so the places the bishop keeps returning to turn into ribbons.
+/// The same text always draws the same picture; one changed letter gives a different walk.
+/// The PNG is transparent around the walk, so Marble uses its alpha as the subject's outline,
+/// and a depth map goes beside it (`<picture>.depth`): the lines are raised tubes on a low dome,
+/// rising along the walk from S (farthest) to E (nearest), so where the bishop crosses its own
+/// path the later pass lies on top and the strands separate when the picture turns.
 enum HashArt {
-    struct Params {
-        let digest: [UInt8]        // the SHA-256 that drew it (after any re-hashes)
-        let a, b, c, d: Double
-        let symmetry: Int          // 1…6 rotated copies
-        let gamma: Double          // tone curve for the density
-        let tries: Int             // re-hashes needed to reach a pleasing attractor
+    static let columns = 17, rows = 9
+    /// OpenSSH's symbols for 0…14 visits, then S (start) and E (end).
+    static let symbols = Array(" .o+=*BOX@%&#/^SE")
+
+    struct Walk {
+        let digest: [UInt8]
+        let path: [SIMD2<Int>]       // board squares, start first (129 for SHA-256)
+        let visits: [Int]            // per square (columns × rows), as OpenSSH counts them
         var hex: String { digest.map { String(format: "%02x", $0) }.joined() }
+
+        /// The randomart box, exactly as `ssh-keygen -lv` would draw this digest.
+        var randomart: String {
+            var lines = ["+----[SHA256]-----+"]
+            for y in 0..<HashArt.rows {
+                var row = "|"
+                for x in 0..<HashArt.columns { row.append(HashArt.symbols[visits[y * HashArt.columns + x]]) }
+                lines.append(row + "|")
+            }
+            lines.append("+-----------------+")
+            return lines.joined(separator: "\n")
+        }
+        var maxVisits: Int { visits.filter { $0 < HashArt.symbols.count - 2 }.max() ?? 0 }
     }
 
     struct Picture {
-        let params: Params
-        let size: Int
-        let rgba: [UInt8]          // size×size, straight (non-premultiplied) alpha
+        let walk: Walk
+        let width: Int, height: Int
+        let rgba: [UInt8]            // straight (non-premultiplied) alpha
+        let depth: [Float]           // disparity, larger = nearer (LocalDepth's format)
     }
 
     static func sha256(_ text: String) -> [UInt8] { Array(SHA256.hash(data: Data(text.utf8))) }
     static func hex(_ text: String) -> String { sha256(text).map { String(format: "%02x", $0) }.joined() }
 
-    /// A number in lo…hi from 4 bytes of the digest.
-    private static func number(_ d: [UInt8], _ i: Int, _ lo: Double, _ hi: Double) -> Double {
-        let u = (UInt32(d[i]) << 24) | (UInt32(d[i + 1]) << 16) | (UInt32(d[i + 2]) << 8) | UInt32(d[i + 3])
-        return lo + (hi - lo) * Double(u) / Double(UInt32.max)
+    /// The drunken bishop (OpenSSH sshkey.c, fingerprint_randomart).
+    static func walk(_ digest: [UInt8]) -> Walk {
+        let n = symbols.count - 1                       // 16
+        var visits = [Int](repeating: 0, count: columns * rows)
+        var x = columns / 2, y = rows / 2
+        var path = [SIMD2(x, y)]
+        for byte in digest {
+            var input = byte
+            for _ in 0..<4 {
+                x += (input & 1) != 0 ? 1 : -1
+                y += (input & 2) != 0 ? 1 : -1
+                x = min(max(x, 0), columns - 1)
+                y = min(max(y, 0), rows - 1)
+                if visits[y * columns + x] < n - 2 { visits[y * columns + x] += 1 }
+                path.append(SIMD2(x, y))
+                input >>= 2
+            }
+        }
+        visits[(rows / 2) * columns + columns / 2] = n - 1   // S
+        visits[y * columns + x] = n                          // E
+        return Walk(digest: digest, path: path, visits: visits)
     }
 
-    private static func params(_ d: [UInt8], tries: Int) -> Params {
-        Params(digest: d,
-               a: number(d, 0, -2.4, 2.4), b: number(d, 4, -2.4, 2.4),
-               c: number(d, 8, -1.6, 1.6), d: number(d, 12, -1.6, 1.6),
-               symmetry: 1 + Int(d[16]) % 6,
-               gamma: number(d, 20, 0.45, 0.8),
-               tries: tries)
-    }
+    static func walk(for text: String) -> Walk { walk(sha256(text)) }
 
-    /// Fraction of a coarse grid the attractor visits: tiny means it collapsed to a point or a
-    /// short cycle, which draws nothing worth looking at.
-    private static func spread(_ p: Params) -> Double {
-        let g = 64
-        var seen = [Bool](repeating: false, count: g * g)
-        var x = 0.1, y = 0.1
-        for i in 0..<60_000 {
-            let nx = sin(p.a * y) + p.c * cos(p.a * x)
-            let ny = sin(p.b * x) + p.d * cos(p.b * y)
-            x = nx; y = ny
-            if i < 200 { continue }
-            let r = 1 + max(abs(p.c), abs(p.d))
-            let gx = Int((x / r * 0.5 + 0.5) * Double(g - 1)), gy = Int((y / r * 0.5 + 0.5) * Double(g - 1))
-            if gx >= 0, gx < g, gy >= 0, gy < g { seen[gy * g + gx] = true }
-        }
-        return Double(seen.filter { $0 }.count) / Double(g * g)
-    }
+    /// Draws the walk. `cell` is the board's square size in pixels; the picture is 19×11 squares
+    /// (the board plus a square of margin all round).
+    static func render(_ text: String, cell: Int = 96) -> Picture {
+        let w = walk(for: text)
+        let W = (columns + 2) * cell, H = (rows + 2) * cell
+        let c = CGFloat(cell)
+        func centre(_ p: SIMD2<Int>) -> CGPoint { CGPoint(x: (CGFloat(p.x) + 1.5) * c, y: (CGFloat(p.y) + 1.5) * c) }
 
-    /// The parameters for `text`: its SHA-256, re-hashed (SHA-256 of the digest) until the
-    /// attractor spreads out, so every text gets a real picture and the result stays reproducible.
-    static func params(for text: String) -> Params {
-        var d = sha256(text)
-        for t in 0..<64 {
-            let p = params(d, tries: t)
-            if spread(p) > 0.06 { return p }
-            d = Array(SHA256.hash(data: Data(d)))
+        // Strands: the k-th pass over a diagonal (either direction) is offset sideways by k gaps,
+        // centred on the diagonal, so repeated passes lie side by side instead of on top.
+        struct Key: Hashable { let a: SIMD2<Int>, b: SIMD2<Int> }
+        func key(_ p: SIMD2<Int>, _ q: SIMD2<Int>) -> Key {
+            (p.x, p.y) < (q.x, q.y) ? Key(a: p, b: q) : Key(a: q, b: p)
         }
-        return params(d, tries: 64)
-    }
-
-    static func render(_ text: String, size: Int = 1024, iterations: Int = 2_500_000) -> Picture {
-        let p = params(for: text)
-        let n = size * size
-        var hist = [Float](repeating: 0, count: n)
-
-        // Bounds first (so the cloud fills the frame whatever its numbers), then the density.
-        var x = 0.1, y = 0.1
-        let k = p.symmetry
-        let rots = (0..<k).map { j -> (Double, Double) in
-            let t = 2 * Double.pi * Double(j) / Double(k)
-            return (cos(t), sin(t))
+        var total: [Key: Int] = [:]
+        for i in 1..<w.path.count where w.path[i] != w.path[i - 1] { total[key(w.path[i - 1], w.path[i]), default: 0] += 1 }
+        let gap = c * 0.075
+        var seen: [Key: Int] = [:]
+        var segments: [(CGPoint, CGPoint, CGVector)] = []        // start, end, sideways offset
+        for i in 1..<w.path.count where w.path[i] != w.path[i - 1] {
+            let k = key(w.path[i - 1], w.path[i])
+            let j = seen[k, default: 0]; seen[k] = j + 1
+            let a = centre(k.a), b = centre(k.b)
+            let len = hypot(b.x - a.x, b.y - a.y)
+            let nrm = CGVector(dx: -(b.y - a.y) / len, dy: (b.x - a.x) / len)
+            let off = (CGFloat(j) - CGFloat(total[k]! - 1) / 2) * gap
+            segments.append((centre(w.path[i - 1]), centre(w.path[i]), CGVector(dx: nrm.dx * off, dy: nrm.dy * off)))
         }
-        var rMax = 1e-9
-        for i in 0..<20_000 {
-            let nx = sin(p.a * y) + p.c * cos(p.a * x)
-            let ny = sin(p.b * x) + p.d * cos(p.b * y)
-            x = nx; y = ny
-            if i > 100 { rMax = max(rMax, k > 1 ? (x * x + y * y).squareRoot() : max(abs(x), abs(y))) }
+        // One smooth line through the walk: each corner sits between its two strands' offsets,
+        // and a Catmull-Rom curve runs through the corners.
+        var pts: [CGPoint] = []
+        if let first = segments.first { pts.append(CGPoint(x: first.0.x + first.2.dx, y: first.0.y + first.2.dy)) }
+        for (i, s) in segments.enumerated() {
+            let next = i + 1 < segments.count ? segments[i + 1].2 : s.2
+            pts.append(CGPoint(x: s.1.x + (s.2.dx + next.dx) / 2, y: s.1.y + (s.2.dy + next.dy) / 2))
         }
-        let cx = 0.0, cy = 0.0
-        let scale = Double(size) * 0.46 / (rMax * 1.02)
-        let half = Double(size) / 2
-        for _ in 0..<iterations {
-            let nx = sin(p.a * y) + p.c * cos(p.a * x)
-            let ny = sin(p.b * x) + p.d * cos(p.b * y)
-            x = nx; y = ny
-            for (co, si) in rots {
-                let rx = (x - cx) * co - (y - cy) * si, ry = (x - cx) * si + (y - cy) * co
-                let px = Int(half + rx * scale), py = Int(half - ry * scale)
-                if px >= 0, px < size, py >= 0, py < size { hist[py * size + px] += 1 }
+        let curve = CGMutablePath()
+        var pieces: [CGPath] = []                                   // one per move, for the depth
+        if pts.count > 1 {
+            curve.move(to: pts[0])
+            for i in 0..<(pts.count - 1) {
+                let p0 = pts[max(i - 1, 0)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[min(i + 2, pts.count - 1)]
+                let t: CGFloat = 0.5 / 3
+                let c1 = CGPoint(x: p1.x + (p2.x - p0.x) * t, y: p1.y + (p2.y - p0.y) * t)
+                let c2 = CGPoint(x: p2.x - (p3.x - p1.x) * t, y: p2.y - (p3.y - p1.y) * t)
+                curve.addCurve(to: p2, control1: c1, control2: c2)
+                let piece = CGMutablePath()
+                piece.move(to: p1)
+                piece.addCurve(to: p2, control1: c1, control2: c2)
+                pieces.append(piece)
             }
         }
 
-        // Tone: log density through a gamma curve; outline: the softened footprint of the cloud.
-        let peak = max(hist.max() ?? 1, 1)
-        let lp = log(1 + peak)
-        let tone = hist.map { pow(log(1 + $0) / lp, Float(p.gamma)) }
-        let foot = ImageOps.blur(hist.map { $0 > 0 ? 1 : 0 }, size, size, sigma: Float(size) * 0.012)
-        var rgba = [UInt8](repeating: 0, count: n * 4)
-        for i in 0..<n {
-            let a = smoothstep(0.08, 0.35, foot[i])
-            let v = UInt8(min(255, max(0, (0.06 + 0.94 * tone[i]) * 255)))
+        // Ink: a soft glow, then the line; the board's squares as faint dots, bigger where the
+        // bishop stopped more often; a ring at the start, a dot at the end.
+        var gray = [UInt8](repeating: 0, count: W * H)
+        gray.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+            ctx.translateBy(x: 0, y: CGFloat(H)); ctx.scaleBy(x: 1, y: -1)      // top-left origin, like the board
+            ctx.setLineCap(.round); ctx.setLineJoin(.round)
+            for x in 0..<columns {
+                for y in 0..<rows {
+                    let v = w.visits[y * columns + x]
+                    let p = centre(SIMD2(x, y))
+                    let r = v == 0 ? c * 0.025 : c * (0.04 + 0.018 * CGFloat(min(v, 14)))
+                    ctx.setFillColor(gray: v == 0 ? 0.22 : 0.5, alpha: 1)
+                    ctx.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
+                }
+            }
+            for (width, level) in [(c * 0.20, 0.10), (c * 0.10, 0.22), (c * 0.045, 1.0)] {
+                ctx.addPath(curve)
+                ctx.setStrokeColor(gray: level, alpha: 1)
+                ctx.setBlendMode(level < 1 ? .lighten : .normal)
+                ctx.setLineWidth(width)
+                ctx.strokePath()
+            }
+            ctx.setBlendMode(.normal)
+            if let s = w.path.first, let e = w.path.last {
+                let ps = centre(s), pe = centre(e)
+                ctx.setStrokeColor(gray: 1, alpha: 1); ctx.setLineWidth(c * 0.035)
+                ctx.strokeEllipse(in: CGRect(x: ps.x - c * 0.16, y: ps.y - c * 0.16, width: c * 0.32, height: c * 0.32))
+                ctx.setFillColor(gray: 1, alpha: 1)
+                ctx.fillEllipse(in: CGRect(x: pe.x - c * 0.13, y: pe.y - c * 0.13, width: c * 0.26, height: c * 0.26))
+            }
+        }
+
+        // Height of the line: each move drawn at its time along the walk (0.3 at S → 1 at E), the
+        // highest pass winning where they cross, then softened into a rounded tube.
+        var tube = [Float](repeating: 0, count: W * H)
+        tube.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: W, height: H, bitsPerComponent: 32, bytesPerRow: W * 4,
+                                      space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue | CGBitmapInfo.floatComponents.rawValue
+                                                  | CGBitmapInfo.byteOrder32Little.rawValue) else { return }
+            ctx.translateBy(x: 0, y: CGFloat(H)); ctx.scaleBy(x: 1, y: -1)
+            ctx.setLineCap(.round); ctx.setLineWidth(c * 0.16)
+            ctx.setBlendMode(.lighten)
+            for (i, piece) in pieces.enumerated() {
+                ctx.addPath(piece)
+                ctx.setStrokeColor(gray: 0.3 + 0.7 * CGFloat(i) / CGFloat(max(pieces.count - 1, 1)), alpha: 1)
+                ctx.strokePath()
+            }
+        }
+        tube = ImageOps.blur(tube, W, H, sigma: Float(cell) * 0.07)
+
+        // Outline: the softened footprint of the walk (not of the faint board dots).
+        let line = gray.map { Float($0) / 255 }
+        let foot = ImageOps.blur(line.map { $0 > 0.3 ? 1 : 0 }, W, H, sigma: Float(cell) * 0.45)
+        let dome = ImageOps.blur(foot, W, H, sigma: Float(cell) * 0.8)
+        let domePeak = max(dome.max() ?? 1, 1e-6)
+        var rgba = [UInt8](repeating: 0, count: W * H * 4)
+        var depth = [Float](repeating: 0, count: W * H)
+        for i in 0..<(W * H) {
+            let a = smoothstep(0.012, 0.05, foot[i])
+            let v = UInt8(min(255, line[i] * 255))
             rgba[i * 4] = v; rgba[i * 4 + 1] = v; rgba[i * 4 + 2] = v
             rgba[i * 4 + 3] = UInt8(a * 255)
+            depth[i] = 0.35 * dome[i] / domePeak + tube[i]
         }
-        return Picture(params: p, size: size, rgba: rgba)
+        return Picture(walk: w, width: W, height: H, rgba: rgba, depth: depth)
     }
 
     static func cgImage(_ pic: Picture) -> CGImage? {
-        let data = Data(pic.rgba) as CFData
-        guard let provider = CGDataProvider(data: data) else { return nil }
-        return CGImage(width: pic.size, height: pic.size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: pic.size * 4,
+        guard let provider = CGDataProvider(data: Data(pic.rgba) as CFData) else { return nil }
+        return CGImage(width: pic.width, height: pic.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: pic.width * 4,
                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
@@ -134,6 +210,12 @@ enum HashArt {
               let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return false }
         CGImageDestinationAddImage(dest, img, nil)
         return CGImageDestinationFinalize(dest)
+    }
+
+    /// The picture's depth, for `<picture>.depth` beside the PNG (see LocalDepth).
+    @discardableResult
+    static func writeDepth(_ pic: Picture, to url: URL) -> Bool {
+        LocalDepth.write(pic.depth, pic.width, pic.height, to: url)
     }
 
     /// A file name for the text's picture: the start of the text plus the first 8 hex digits.

@@ -151,9 +151,18 @@ enum ReliefBuilder {
         // Depth: a local SHARP depth map when there is one (and Settings › Face allows it), else
         // Depth Anything V2 when the model is available, otherwise a geometric prior.
         var disparity: [Float]?
+        var wholeTurns = false
         if let u = LocalDepth.url(forPhoto: url), let d = LocalDepth.load(u) {
             disparity = ImageOps.resample(d.values, d.width, d.height, outW, outH)
             notes.append("depth: SHARP, local (\(d.width)×\(d.height))")
+        } else if let u = LocalDepth.beside(forPhoto: url), let d = LocalDepth.load(u) {
+            // Covers the whole photo: take the relief's crop of it. A picture that brings its own
+            // depth is an object, not a person: all of it turns, not just a head.
+            let sx = CGFloat(d.width) / CGFloat(W), sy = CGFloat(d.height) / CGFloat(H)
+            let c = CGRect(x: crop.minX * sx, y: crop.minY * sy, width: crop.width * sx, height: crop.height * sy)
+            disparity = ImageOps.resample(d.values, d.width, d.height, crop: c, outW, outH)
+            wholeTurns = face == nil
+            notes.append("depth: \(u.lastPathComponent) beside the photo")
         } else if let model = DepthModel.shared, let sub = image.cropping(to: crop) {
             do {
                 let d = try model.predict(sub)
@@ -167,7 +176,7 @@ enum ReliefBuilder {
         }
 
         var relief = assemble(lum: lum0, mask: mask, w: outW, h: outH, face: face,
-                              disparity: disparity, shadeFromDepth: false)
+                              disparity: disparity, shadeFromDepth: false, wholeTurns: wholeTurns)
         relief.notes = notes + relief.notes
         relief.source = url
         relief.crop = crop
@@ -221,7 +230,7 @@ enum ReliefBuilder {
     // MARK: - Assembly
 
     private static func assemble(lum lum0: [Float], mask: [Float], w: Int, h: Int, face: FaceGeometry?,
-                                 disparity: [Float]?, shadeFromDepth: Bool) -> Relief {
+                                 disparity: [Float]?, shadeFromDepth: Bool, wholeTurns: Bool = false) -> Relief {
         let n = w * h
         let H = Float(h)
         var notes: [String] = []
@@ -299,6 +308,12 @@ enum ReliefBuilder {
         if let f = face {
             headUV = SIMD2(Float(f.rect.midX) / Float(w), (Float(f.rect.minY) + 0.42 * Float(f.rect.height)) / H)
             neckV = min(0.98, (Float(f.rect.maxY) + 0.12 * Float(f.rect.height)) / H)
+        } else if wholeTurns {
+            // Pivot at the subject's centre, neck line below everything: the whole shape turns.
+            var sx: Float = 0, sy: Float = 0, sw: Float = 0
+            for y in 0..<h { for x in 0..<w where mask[y * w + x] > 0.5 { sx += Float(x); sy += Float(y); sw += 1 } }
+            headUV = sw > 0 ? SIMD2(sx / sw / Float(w), sy / sw / H) : SIMD2(0.5, 0.5)
+            neckV = 1.2
         } else {
             var top = h
             for y in 0..<h where top == h { for x in 0..<w where mask[y * w + x] > 0.5 { top = y; break } }

@@ -37,7 +37,7 @@ struct BustModel {
     static func urls(forPhoto photo: URL) -> [URL] {
         let beside = photo.deletingPathExtension().appendingPathExtension("bust")
         return [localFile(forPhoto: photo), LocalDepth.file(forPhoto: photo),
-                FileManager.default.fileExists(atPath: beside.path) ? beside : nil]
+                FileManager.default.fileExists(atPath: beside.path) ? beside : nil, LocalDepth.beside(forPhoto: photo)]
             .compactMap { $0 }
     }
 
@@ -105,6 +105,21 @@ enum LocalDepth {
         if ProcessInfo.processInfo.environment["MARBLE_NO_LOCAL_BUSTS"] != nil { return nil }
         let u = BustModel.localDir.appendingPathComponent(photo.deletingPathExtension().lastPathComponent + ".depth")
         return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
+    /// A depth map that comes with the photo itself (`<photo>.depth` beside it, e.g. written by
+    /// Generate), covering the whole photo rather than the relief's crop.
+    static func beside(forPhoto photo: URL) -> URL? {
+        let u = photo.deletingPathExtension().appendingPathExtension("depth")
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
+    @discardableResult
+    static func write(_ values: [Float], _ w: Int, _ h: Int, to url: URL) -> Bool {
+        var data = Data("MDEP".utf8)
+        for v in [UInt32(1), UInt32(w), UInt32(h)] { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
+        values.withUnsafeBytes { data.append(contentsOf: $0) }
+        return (try? data.write(to: url, options: .atomic)) != nil
     }
 
     /// The photo's local depth, if it has one and Settings › Face allows it.

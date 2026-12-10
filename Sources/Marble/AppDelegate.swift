@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let url = dir.appendingPathComponent(HashArt.fileName(for: text, hex: HashArt.hex(text)))
             let ok = HashArt.writePNG(pic, to: url)
+                && HashArt.writeDepth(pic, to: url.deletingPathExtension().appendingPathExtension("depth"))
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard ok else { self.alert("Couldn't save the generated photo", url.path); return }
