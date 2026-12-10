@@ -10,9 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     private lazy var settings = SettingsWindowController(engine: engine, lyrics: lyrics, photos: self)
     private var statusItem: NSStatusItem!
     private var actions: [MenuAction] = []
-    private var building = false {
+    /// The photo whose bust is being built, if any.
+    private var buildingPhoto: String? {
         didSet { NotificationCenter.default.post(name: .marbleBuildingChanged, object: nil) }
     }
+    private var building: Bool { buildingPhoto != nil }
     private let buildQueue = DispatchQueue(label: "marble.relief", qos: .userInitiated)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -63,6 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
             loadPhoto(url, ref: ref)
             return
         }
+        loadDefaultPhoto()
+    }
+
+    private func loadDefaultPhoto() {
         let bundled = PhotoLibrary.bundled()
         if let first = bundled.first(where: { $0.lastPathComponent.hasPrefix("tim-wired") }) ?? bundled.first {
             loadPhoto(first, ref: PhotoLibrary.ref(forBundled: first))
@@ -72,9 +78,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     }
 
     var isBuildingBust: Bool { building }
+    var buildingRef: String? { buildingPhoto }
     func usePhoto(_ url: URL, ref: String) { loadPhoto(url, ref: ref) }
     func importPhoto(_ url: URL) { choosePhoto(url, importing: true) }
     func showPhotoPanel() { openPhotoPanel() }
+
+    func deletePhoto(_ url: URL) {
+        guard trash([url]) else { return }
+        photosDeleted([url])
+    }
+
+    func deleteAllPhotos() {
+        let mine = PhotoLibrary.imported()
+        guard !mine.isEmpty, !building else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Delete all \(mine.count) photos you added?"
+        alert.informativeText = "They go to the Trash. The built-in photos stay."
+        alert.addButton(withTitle: "Delete All").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn, trash(mine) else { return }
+        photosDeleted(mine)
+    }
+
+    /// Moves Marble's copies to the Trash, so a mistake can be put back from there.
+    private func trash(_ urls: [URL]) -> Bool {
+        if let ref = buildingPhoto, urls.contains(where: { $0.path == ref }) { NSSound.beep(); return false }
+        for url in urls {
+            do {
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            } catch {
+                alert("Couldn't delete \(PhotoLibrary.displayName(url))", error.localizedDescription)
+                return false
+            }
+        }
+        return true
+    }
+
+    private func photosDeleted(_ urls: [URL]) {
+        urls.forEach(Thumbnails.forget)
+        // The wallpaper was this photo: go back to the built-in one.
+        if let ref = Settings.shared.photoRef, urls.contains(where: { $0.path == ref }) {
+            Settings.shared.photoRef = nil
+            loadDefaultPhoto()
+        }
+        NotificationCenter.default.post(name: .marblePhotosChanged, object: nil)
+    }
 
     private func choosePhoto(_ url: URL, importing: Bool) {
         do {
@@ -86,12 +135,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
     }
 
     private func loadPhoto(_ url: URL, ref: String) {
-        building = true
+        // One bust at a time; the Settings tiles are locked meanwhile.
+        guard !building else { NSSound.beep(); return }
+        buildingPhoto = ref
         buildQueue.async { [weak self] in
             let result = Result { try ReliefBuilder.build(photoAt: url) }
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.building = false
+                self.buildingPhoto = nil
                 switch result {
                 case .success(let relief):
                     self.engine.setRelief(relief)

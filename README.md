@@ -22,7 +22,9 @@ The menu bar icon shows what Marble is doing, **Settings… (⌘,)** and Quit. S
 (`SettingsWindow.swift`) is visual:
 
 - **Wallpaper**: a live preview using the real renderer (the head follows your mouse, and a click
-  sends a bounce); photo thumbnails (drop a photo on the preview to add it); picture tiles for
+  sends a bounce); a photo grid (drop a photo on the preview to add it; right-click a photo you
+  added to delete it, or manage them all under "Your Photos"; deleted photos go to the Trash, and
+  if it was on the wallpaper Marble goes back to Tim Wired); picture tiles for
   Background, Size, Position, Grain and Click Bounce; Pause, Launch at Login, Frame Rate and the
   static backup wallpaper.
 - **Lyrics**: one fixed design (`FocusFillStyle`): the current line is large and fills word by

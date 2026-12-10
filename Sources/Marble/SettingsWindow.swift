@@ -9,14 +9,21 @@ import UniformTypeIdentifiers
 extension Notification.Name {
     /// Posted when a photo starts or finishes turning into a bust.
     static let marbleBuildingChanged = Notification.Name("marbleBuildingChanged")
+    /// Posted when the user adds or deletes a photo.
+    static let marblePhotosChanged = Notification.Name("marblePhotosChanged")
 }
 
 /// What the settings window asks the app to do with photos.
 protocol PhotoActions: AnyObject {
     var isBuildingBust: Bool { get }
+    /// The photo being turned into a bust right now.
+    var buildingRef: String? { get }
     func usePhoto(_ url: URL, ref: String)
     func importPhoto(_ url: URL)
     func showPhotoPanel()
+    /// Moves Marble's copy of a photo the user added to the Trash.
+    func deletePhoto(_ url: URL)
+    func deleteAllPhotos()
 }
 
 enum SettingsTab: String, CaseIterable {
@@ -89,7 +96,7 @@ final class SettingsBridge: ObservableObject {
     private var tokens: [NSObjectProtocol] = []
 
     init() {
-        for name in [Notification.Name.marbleSettingsChanged, .marbleReliefChanged, .marbleBuildingChanged] {
+        for name in [Notification.Name.marbleSettingsChanged, .marbleReliefChanged, .marbleBuildingChanged, .marblePhotosChanged] {
             tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.objectWillChange.send()
             })
@@ -108,6 +115,7 @@ struct WallpaperSettingsView: View {
     let photos: PhotoActions
     @ObservedObject var bridge: SettingsBridge
     @State private var dropTargeted = false
+    @State private var showList = false
     private var s: Settings { .shared }
 
     private static let screenAspect: CGFloat = {
@@ -176,42 +184,86 @@ struct WallpaperSettingsView: View {
 
     // MARK: Photos
 
+    private static let photoColumns = 5
+
     private var photoStrip: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Photo").font(.headline)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(photoChoices, id: \.ref) { p in
-                        PhotoTile(url: p.url, title: PhotoLibrary.displayName(p.url), selected: s.photoRef == p.ref,
-                                  building: photos.isBuildingBust && s.photoRef != p.ref) {
-                            if s.photoRef != p.ref { photos.usePhoto(p.url, ref: p.ref) }
-                        }
+        let choices = photoChoices
+        let mine = choices.filter { !$0.bundled }.count
+        let rows = (choices.count + 1 + Self.photoColumns - 1) / Self.photoColumns
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Photo").font(.headline)
+                Spacer()
+                Button { showList.toggle() } label: { Label("Your Photos (\(mine))", systemImage: "list.bullet") }
+                    .controlSize(.small)
+                    .disabled(mine == 0)
+                    .popover(isPresented: $showList, arrowEdge: .bottom) { YourPhotosList(photos: photos, bridge: bridge) }
+            }
+            ScrollView(.vertical) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(80), spacing: 8), count: Self.photoColumns),
+                          alignment: .leading, spacing: 8) {
+                    addTile
+                    ForEach(choices, id: \.ref) { p in
+                        photoTile(p)
                     }
-                    Button { photos.showPhotoPanel() } label: {
-                        VStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                                .foregroundStyle(.secondary)
-                                .overlay(Image(systemName: "plus").font(.title2).foregroundStyle(.secondary))
-                                .frame(width: 72, height: 72)
-                            Text("Choose…").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .help("Pick a portrait photo, or drop one on the preview. Head-and-shoulders shots work best.")
                 }
                 .padding(2)
+            }
+            .frame(height: rows > 1 ? 196 : 98)
+        }
+    }
+
+    private var addTile: some View {
+        Button { photos.showPhotoPanel() } label: {
+            VStack(spacing: 5) {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    .foregroundStyle(.secondary)
+                    .overlay(Image(systemName: "plus").font(.title2).foregroundStyle(.secondary))
+                    .frame(width: 72, height: 72)
+                Text("Add…").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .disabled(photos.isBuildingBust)
+        .help("Add a portrait photo, or drop one on the preview. Head-and-shoulders shots work best.")
+    }
+
+    private func photoTile(_ p: PhotoChoice) -> some View {
+        let building = photos.buildingRef == p.ref
+        let current = (photos.buildingRef ?? s.photoRef) == p.ref
+        return PhotoTile(url: p.url, title: PhotoLibrary.displayName(p.url), selected: current, busy: building,
+                         locked: photos.isBuildingBust && !building) {
+            if s.photoRef != p.ref { photos.usePhoto(p.url, ref: p.ref) }
+        }
+        .contextMenu {
+            if p.bundled {
+                Button("Built-in photo") {}.disabled(true)
+            } else {
+                Button("Use as Wallpaper") { photos.usePhoto(p.url, ref: p.ref) }
+                    .disabled(s.photoRef == p.ref || photos.isBuildingBust)
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([p.url]) }
+                Divider()
+                Button("Delete Photo", role: .destructive) { photos.deletePhoto(p.url) }
+                    .disabled(building)
             }
         }
     }
 
-    private var photoChoices: [(url: URL, ref: String)] {
-        var list = PhotoLibrary.bundled().map { ($0, PhotoLibrary.ref(forBundled: $0)) }
-        list += PhotoLibrary.imported().map { ($0, $0.path) }
-        if let ref = s.photoRef, !list.contains(where: { $0.1 == ref }), let url = PhotoLibrary.resolve(ref) {
-            list.append((url, ref))
+    struct PhotoChoice {
+        let url: URL
+        let ref: String
+        let bundled: Bool
+    }
+
+    private var photoChoices: [PhotoChoice] {
+        var list = PhotoLibrary.bundled().map { PhotoChoice(url: $0, ref: PhotoLibrary.ref(forBundled: $0), bundled: true) }
+        list += PhotoLibrary.imported().map { PhotoChoice(url: $0, ref: $0.path, bundled: false) }
+        if let ref = s.photoRef, !list.contains(where: { $0.ref == ref }), let url = PhotoLibrary.resolve(ref) {
+            list.append(PhotoChoice(url: url, ref: ref, bundled: ref.hasPrefix("bundle:")))
         }
-        return list.map { (url: $0.0, ref: $0.1) }
+        return list
     }
 
     private func dropPhoto(_ providers: [NSItemProvider]) -> Bool {
@@ -342,7 +394,10 @@ struct PhotoTile: View {
     let url: URL
     let title: String
     let selected: Bool
-    let building: Bool
+    /// Its bust is being built.
+    var busy = false
+    /// Another photo is building; wait.
+    var locked = false
     let action: () -> Void
 
     var body: some View {
@@ -352,6 +407,10 @@ struct PhotoTile: View {
                     Color.black
                     if let image = Thumbnails.image(url) {
                         Image(nsImage: image).resizable().aspectRatio(contentMode: .fill).grayscale(1)
+                    }
+                    if busy {
+                        Color.black.opacity(0.5)
+                        ProgressView().controlSize(.small)
                     }
                 }
                 .frame(width: 72, height: 72)
@@ -366,15 +425,83 @@ struct PhotoTile: View {
                     .fontWeight(selected ? .semibold : .regular)
                     .foregroundStyle(selected ? .primary : .secondary)
                     .lineLimit(1)
+                    .truncationMode(.middle)
                     .frame(width: 80)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .disabled(building)
+        .disabled(locked)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Every photo the user added, each with a delete button.
+struct YourPhotosList: View {
+    let photos: PhotoActions
+    @ObservedObject var bridge: SettingsBridge
+
+    var body: some View {
+        let items = PhotoLibrary.imported()
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Your Photos").font(.headline).padding(12)
+            Divider()
+            if items.isEmpty {
+                Text("No photos added.").foregroundStyle(.secondary).padding(20)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(items, id: \.self) { url in
+                            row(url)
+                            Divider()
+                        }
+                    }
+                }
+                .frame(maxHeight: 300)
+                HStack {
+                    Text("Deleted photos go to the Trash.").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Delete All…", role: .destructive) { photos.deleteAllPhotos() }
+                        .disabled(photos.buildingRef != nil)
+                }
+                .padding(10)
+            }
+        }
+        .frame(width: 360)
+    }
+
+    private func row(_ url: URL) -> some View {
+        let current = Settings.shared.photoRef == url.path
+        let building = photos.buildingRef == url.path
+        return HStack(spacing: 10) {
+            ZStack {
+                Color.black
+                if let image = Thumbnails.image(url) {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill).grayscale(1)
+                }
+            }
+            .frame(width: 40, height: 40)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(PhotoLibrary.displayName(url)).lineLimit(1).truncationMode(.middle)
+                if current || building {
+                    Text(building ? "Building…" : "On your wallpaper").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Button { photos.deletePhoto(url) } label: { Image(systemName: "trash") }
+                .buttonStyle(.borderless)
+                .disabled(building)
+                .help("Delete this photo")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .contextMenu {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Button("Delete Photo", role: .destructive) { photos.deletePhoto(url) }.disabled(building)
+        }
     }
 }
 
@@ -393,6 +520,9 @@ enum Thumbnails {
         cache[url] = image
         return image
     }
+
+    /// After a photo is deleted or replaced by one with the same name.
+    static func forget(_ url: URL) { cache[url] = nil }
 }
 
 extension Color {
