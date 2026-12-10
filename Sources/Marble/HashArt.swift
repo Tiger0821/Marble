@@ -10,9 +10,9 @@ import ImageIO
 /// becomes another parallel strand, so the places the bishop keeps returning to turn into ribbons.
 /// The same text always draws the same picture; one changed letter gives a different walk.
 /// The PNG is transparent around the walk, so Marble uses its alpha as the subject's outline,
-/// and a depth map goes beside it (`<picture>.depth`): the lines are raised tubes on a low dome,
-/// rising along the walk from S (farthest) to E (nearest), so where the bishop crosses its own
-/// path the later pass lies on top and the strands separate when the picture turns.
+/// and a depth map goes beside it (`<picture>.depth`): only the lines have depth, rising along the
+/// walk from S (farthest) to E (nearest), so where the bishop crosses its own path the later pass
+/// floats in front and the strands separate when the picture turns.
 enum HashArt {
     static let columns = 17, rows = 9
     /// OpenSSH's symbols for 0…14 visits, then S (start) and E (end).
@@ -143,7 +143,7 @@ enum HashArt {
                     ctx.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
                 }
             }
-            for (width, level) in [(c * 0.20, 0.10), (c * 0.10, 0.22), (c * 0.045, 1.0)] {
+            for (width, level) in [(c * 0.20, 0.10), (c * 0.10, 0.22), (c * 0.032, 1.0)] {
                 ctx.addPath(curve)
                 ctx.setStrokeColor(gray: level, alpha: 1)
                 ctx.setBlendMode(level < 1 ? .lighten : .normal)
@@ -179,19 +179,23 @@ enum HashArt {
         }
         tube = ImageOps.blur(tube, W, H, sigma: Float(cell) * 0.07)
 
-        // Outline: the softened footprint of the walk (not of the faint board dots).
+        // Outline: just the lines and their glow, so the gaps between strands stay empty and the
+        // walk floats in space instead of sitting on a slab.
         let line = gray.map { Float($0) / 255 }
-        let foot = ImageOps.blur(line.map { $0 > 0.3 ? 1 : 0 }, W, H, sigma: Float(cell) * 0.45)
-        let dome = ImageOps.blur(foot, W, H, sigma: Float(cell) * 0.8)
-        let domePeak = max(dome.max() ?? 1, 1e-6)
+        let glow = ImageOps.blur(line.map { $0 > 0.06 ? 1 : 0 }, W, H, sigma: Float(cell) * 0.05)
+        // Depth lives on the lines; spread it a little into the glow (each glow pixel takes the
+        // height of the strands near it) so the halo travels with its line when the picture turns.
+        let hit = tube.map { $0 > 0.01 ? Float(1) : 0 }
+        let num = ImageOps.blur(tube, W, H, sigma: Float(cell) * 0.12)
+        let den = ImageOps.blur(hit, W, H, sigma: Float(cell) * 0.12)
         var rgba = [UInt8](repeating: 0, count: W * H * 4)
         var depth = [Float](repeating: 0, count: W * H)
         for i in 0..<(W * H) {
-            let a = smoothstep(0.012, 0.05, foot[i])
+            let a = smoothstep(0.08, 0.45, glow[i])
             let v = UInt8(min(255, line[i] * 255))
             rgba[i * 4] = v; rgba[i * 4 + 1] = v; rgba[i * 4 + 2] = v
             rgba[i * 4 + 3] = UInt8(a * 255)
-            depth[i] = 0.35 * dome[i] / domePeak + tube[i]
+            depth[i] = max(tube[i], den[i] > 0.02 ? num[i] / den[i] : 0)
         }
         return Picture(walk: w, width: W, height: H, rgba: rgba, depth: depth)
     }

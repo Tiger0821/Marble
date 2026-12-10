@@ -255,8 +255,14 @@ enum ReliefBuilder {
             dn = dn.map { min(max(($0 - lo) / max(hi - lo, 1e-4), 0), 1) }
             let range = 1.05 * fw
             for i in 0..<n {
-                let edge = smoothstep(0, 0.08, infl[i])
-                depth[i] = dn[i] * range * edge + 0.22 * compress(infl[i])
+                if wholeTurns {
+                    // The picture's own depth (e.g. Generate's lines): used as it is, no rounding
+                    // toward the outline, which would flatten thin shapes to nothing.
+                    depth[i] = dn[i] * range
+                } else {
+                    let edge = smoothstep(0, 0.08, infl[i])
+                    depth[i] = dn[i] * range * edge + 0.22 * compress(infl[i])
+                }
             }
             notes.append(String(format: "disparity quantiles %.3f…%.3f, range %.3f", lo, hi, range))
         } else {

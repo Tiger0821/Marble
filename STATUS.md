@@ -31,8 +31,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - **Grain option removed**: dithering is always Medium.
 - **Generate a photo** (Settings › Wallpaper › Photo › Generate…): type anything; its SHA-256 walks the
   drunken bishop (OpenSSH's randomart, 17×9 board, 2 bits per move; `HashArt.swift`). The walk is drawn
-  as lines, with parallel strands where it repeats, and saved with its own depth (`<photo>.depth`
-  beside it: tubes rising from S to E), so the whole picture turns in 3D. The popover shows the
+  as glowing lines, with parallel strands where it repeats, and saved with its own depth
+  (`<photo>.depth` beside it: only the lines, rising from S to E), so the lines float and the whole
+  picture turns in 3D. Marble uses such a depth as it is (no rounding toward the outline). The popover shows the
   randomart box too. `Marble --hash-art <text> <out.png>` draws it from the command line.
 - **Delete your own photos**: right-click a photo you added, or use the "Your Photos" list. They go
   to the Trash with their `.bust` model; deleting the wallpaper's photo goes back to Tim Wired.
