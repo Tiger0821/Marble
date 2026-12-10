@@ -104,6 +104,7 @@ enum EdgeLightSnapshot {
             }
         }
         ImageOps.writePNG(bytes: rgba, W, H, channels: 4, to: URL(fileURLWithPath: file))
-        print("wrote \(file) with \(flag("--edge-light") ? "the edge light" : "")\(songTime != nil ? " and lyrics" : "")")
+        let added = [flag("--edge-light") ? "the edge light" : nil, songTime != nil ? "lyrics" : nil].compactMap { $0 }
+        print("wrote \(file) with \(added.joined(separator: " and "))")
     }
 }
