@@ -9,7 +9,7 @@ import simd
 ///   Marble --dump-relief <photo> <out-dir>
 ///       Writes the intermediate planes (luminance, colour, depth, mask, normals, shaded depth).
 ///
-///   Marble --hash-art <text> <out.png> [--size 1024]
+///   Marble --hash-art <text> <out.png> [--size 2048]
 ///       Draws the picture Settings › Generate makes for <text> (SHA-256 → a strange attractor
 ///       steered by the drunken bishop) and its depth, and prints the randomart box.
 ///
@@ -42,7 +42,7 @@ enum CLI {
             return true
         }
         if let i = args.firstIndex(of: "--hash-art"), i + 2 < args.count {
-            let pic = HashArt.render(args[i + 1], size: Int(value("--size") ?? "") ?? 1024)
+            let pic = value("--size").flatMap { Int($0) }.map { HashArt.render(args[i + 1], size: $0) } ?? HashArt.render(args[i + 1])
             let out = URL(fileURLWithPath: args[i + 2])
             HashArt.writePNG(pic, to: out)
             HashArt.writeDepth(pic, to: out.deletingPathExtension().appendingPathExtension("depth"))

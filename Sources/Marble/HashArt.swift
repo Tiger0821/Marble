@@ -134,7 +134,7 @@ enum HashArt {
     /// How far the bishop's walk moves a and b: the board's edges are ±`nudge`.
     static let nudge = 0.05
 
-    static func render(_ text: String, size: Int = 1024, iterations: Int = 2_600_000) -> Picture {
+    static func render(_ text: String, size: Int = 2048, iterations: Int = 24_000_000) -> Picture {
         let p = params(for: text)
         let walk = walk(for: text)
         let steps = walk.path.count                                  // 129
