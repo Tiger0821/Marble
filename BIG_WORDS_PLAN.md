@@ -89,3 +89,30 @@ past in about 0.13 s while the next glides forward into place in about 0.27 s.
 - **Wild, bigger**: words fill the screen edge to edge (up to 94% of the width), slam in from 4x in
   0.1 s with four trails, squash harder, and the landing shakes the screen and flashes the word's
   colour for 0.3 s. Stronger beat kick; faster, further, spinning knock-away.
+
+## After 1.7: Wild with two colours and moving letters
+
+The user asked for Wild to use only a few colours per song, to animate the words themselves ("like
+changing the font to swigilly thingy"), and to zoom out a little so a word is seen whole. Studied
+the reference reels (not copied): each song or scene keeps to two colours, and the letters move as
+a word arrives (bent into an arc, rippling, stretched tall), with the typeface changing between
+scenes.
+
+- **Two colours per song** (`CoverColors.pair`, tested): the cover's most vivid colour and the
+  colour most unlike it in hue (at least 30° away), both made readable. Words take turns between
+  them through the song; a cover with one colour pairs it with the ink.
+- **Moving letters** (`WildWords.Move` and `WildWords.letter`, tested): Wild draws each letter on its
+  own, and each group lands with one of three moves, picked by its seed:
+  - wave: a wave runs across the letters and settles flat;
+  - arc: the word arrives bent, springs the other way on impact and straightens;
+  - stretch: a ripple of tall letters runs first to last after the impact, and the letters
+    stretch on the beat.
+  Every move is still once the word has settled (but for the stretch move's beat).
+- **Three typefaces**, taking turns line by line: macOS's own heavy sans, serif and rounded.
+- **Zoomed out a little**: words fit 78% of the width instead of 94%, a landed word is always kept
+  whole on screen whatever the squash, overshoot or kick, and the view eases back 6% over 0.6 s
+  after each landing (`WildWords.zoom`, tested).
+- **Word-by-word timing** (NetEase's, for Chinese, Japanese and Korean songs): checked on invented
+  Chinese lines with `--lrc <file>`. Characters sung close together land together (up to three),
+  a word that is only a space never starts a group, and a group lands when its first real word is
+  sung (tested for Wild and Flight). Chinese serif lines use macOS's Song-style serif.

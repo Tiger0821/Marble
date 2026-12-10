@@ -7,6 +7,30 @@ final class FlightWordsTests: XCTestCase {
         LyricTimeline(LRCParser.parse(lrc), duration: duration)
     }
 
+    func testWordByWordChineseTimingFliesSmoothlyWithNoEmptyStops() {
+        // Invented placeholder words, one character at a time, with a chunk that is only a space.
+        let tl = timeline("""
+        [00:10.00]<00:10.00>纸<00:10.12>船<00:10.24> <00:10.30>漂<00:10.70>过<00:10.85>水<00:11.00>面<00:11.60>
+        [00:12.00]<00:12.00> <00:12.40>安<00:12.55>静<00:13.20>
+        """)
+        let stops = FlightWords.stops(tl, from: 0, current: nil, after: .infinity)
+        var words = 0
+        for s in stops {
+            guard case .words(let line, let range) = s.kind else { continue }
+            words += 1
+            XCTAssertFalse(tl.lines[line].words[range].allSatisfy { $0.text.allSatisfy(\.isWhitespace) })
+        }
+        XCTAssertGreaterThanOrEqual(words, 4)
+        // No jumps: the camera moves only a little from one sixtieth of a second to the next.
+        var last = FlightWords.camera(stops, at: 9.5)
+        for k in 1...300 {
+            let c = FlightWords.camera(stops, at: 9.5 + Double(k) / 60)
+            XCTAssertLessThan(abs(c.depth - last.depth), 0.2)
+            XCTAssertLessThan(abs(c.side - last.side), 0.05)
+            last = c
+        }
+    }
+
     private let song = """
     [00:10.00]<00:10.00>Paper <00:10.50>boats <00:11.00>drift<00:11.50>
     [00:12.00]<00:12.00>Tin <00:12.50>moon<00:13.00>

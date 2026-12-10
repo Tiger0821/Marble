@@ -7,6 +7,33 @@ final class WildWordsTests: XCTestCase {
         LyricTimeline(LRCParser.parse(lrc), duration: duration)
     }
 
+    func testWordByWordChineseTimingGroupsCharactersAndNeverSlamsASpace() {
+        // Invented placeholder words, timed one character at a time (as NetEase's word timing is),
+        // with chunks that are only a space, one of them starting a line.
+        let tl = timeline("""
+        [00:10.00]<00:10.00>纸<00:10.12>船<00:10.24> <00:10.30>漂<00:10.70>过<00:10.85>水<00:11.00>面<00:11.60>
+        [00:14.00]<00:14.00> <00:14.40>安<00:14.55>静<00:15.20>
+        [00:16.00]<00:16.00> <00:16.50>
+        """)
+        XCTAssertTrue(tl.lines[0].exactWords)
+        for i in 0..<2 {
+            let groups = WildWords.groups(tl, i)
+            XCTAssertFalse(groups.isEmpty)
+            for g in groups {
+                let real = g.words.filter { !tl.lines[i].words[$0].text.allSatisfy(\.isWhitespace) }
+                XCTAssertFalse(real.isEmpty, "a group of only spaces in line \(i)")
+                XCTAssertLessThanOrEqual(real.count, WildWords.maxGroup)
+                // It lands when its first real word is sung.
+                XCTAssertEqual(g.start, tl.lines[i].words[real[0]].start, accuracy: 1e-9)
+            }
+        }
+        // Characters sung fast land together.
+        XCTAssertEqual(WildWords.groups(tl, 0).first.map { tl.lines[0].words[$0.words].map(\.text).joined() }, "纸船 ")
+        XCTAssertEqual(WildWords.groups(tl, 1).first?.start ?? 0, 14.4, accuracy: 1e-9)
+        // A line that is only a space has nothing to slam.
+        XCTAssertTrue(WildWords.groups(tl, 2).isEmpty)
+    }
+
     func testFastWordsLandTogetherAndGroupsStayInTheirLine() {
         let tl = timeline("""
         [00:10.00]<00:10.00>I <00:10.08>was <00:10.14>so <00:10.60>far <00:11.30>away<00:12.00>
@@ -91,6 +118,48 @@ final class WildWordsTests: XCTestCase {
         XCTAssertEqual(WildWords.impact(age: WildWords.slamIn + WildWords.shakeTime), 0)
     }
 
+    func testTheLettersWaveBendAndStretchThenSettle() {
+        let landing = WildWords.slamIn + 0.05
+        // Every move moves the letters as the word lands, and none once it has settled.
+        for move in WildWords.Move.allCases {
+            let moved = stride(from: -1.0, through: 1.0, by: 0.25).map {
+                WildWords.letter(move, u: $0, age: move == .stretch ? WildWords.slamIn + 0.2 : landing, beat: 0, bend: 1)
+            }
+            XCTAssertTrue(moved.contains { $0 != .still }, "\(move)")
+            for u in stride(from: -1.0, through: 1.0, by: 0.25) {
+                XCTAssertEqual(WildWords.letter(move, u: u, age: WildWords.settled, beat: 0, bend: 1), .still, "\(move)")
+            }
+        }
+        // The wave lifts some letters and drops others.
+        let wave = stride(from: -1.0, through: 1.0, by: 0.1).map { WildWords.letter(.wave, u: $0, age: landing, beat: 0, bend: 1).lift }
+        XCTAssertGreaterThan(wave.max() ?? 0, 0.05)
+        XCTAssertLessThan(wave.min() ?? 0, -0.05)
+        // An arc lifts the middle and turns the ends opposite ways; the other bend goes the other way.
+        let mid = WildWords.letter(.arc, u: 0, age: landing, beat: 0, bend: 1)
+        let first = WildWords.letter(.arc, u: -1, age: landing, beat: 0, bend: 1)
+        let last = WildWords.letter(.arc, u: 1, age: landing, beat: 0, bend: 1)
+        XCTAssertGreaterThan(mid.lift, 0.1)
+        XCTAssertEqual(first.lift, 0, accuracy: 1e-9)
+        XCTAssertLessThan(first.turn * last.turn, 0)
+        XCTAssertLessThan(WildWords.letter(.arc, u: 0, age: landing, beat: 0, bend: -1).lift, -0.1)
+        // The stretch ripple runs from the first letter to the last, and the beat stretches too.
+        let early = WildWords.slamIn + 0.1, late = WildWords.slamIn + 0.35
+        XCTAssertGreaterThan(WildWords.letter(.stretch, u: -0.7, age: early, beat: 0, bend: 1).stretch,
+                             WildWords.letter(.stretch, u: 0.7, age: early, beat: 0, bend: 1).stretch)
+        XCTAssertGreaterThan(WildWords.letter(.stretch, u: 0.7, age: late, beat: 0, bend: 1).stretch,
+                             WildWords.letter(.stretch, u: -0.7, age: late, beat: 0, bend: 1).stretch)
+        XCTAssertGreaterThan(WildWords.letter(.stretch, u: 0, age: WildWords.settled, beat: 1, bend: 1).stretch, 1.2)
+        // Every move turns up.
+        XCTAssertEqual(Set((0..<60).map { "\(WildWords.move($0))" }).count, 3)
+    }
+
+    func testTheViewEasesBackAfterTheWordLands() {
+        XCTAssertEqual(WildWords.zoom(age: 0), 1)
+        XCTAssertEqual(WildWords.zoom(age: WildWords.slamIn), 1)
+        XCTAssertLessThan(WildWords.zoom(age: WildWords.slamIn + 0.3), 1)
+        XCTAssertEqual(WildWords.zoom(age: WildWords.settled), 1 - WildWords.pullBack, accuracy: 1e-9)
+    }
+
     func testJitterIsRepeatableAndSpread() {
         XCTAssertEqual(WildWords.jitter(42, 0), WildWords.jitter(42, 0))
         let values = (0..<200).map { WildWords.jitter($0, 1) }
@@ -113,5 +182,19 @@ final class WildWordsTests: XCTestCase {
         XCTAssertTrue(dark.allSatisfy { $0.luma >= 0.5 })
         XCTAssertTrue(CoverColors.accents([grey, navy, orange], darkBackground: false).allSatisfy { $0.luma <= 0.35 })
         XCTAssertEqual(CoverColors.accents([grey], darkBackground: true), [])
+    }
+
+    func testASongGetsTwoColoursTheMostVividAndTheMostUnlikeIt() {
+        let grey = RGB(0.5, 0.5, 0.5), navy = RGB(0.08, 0.1, 0.45), orange = RGB(1.0, 0.48, 0.22)
+        let red = RGB(0.9, 0.2, 0.2), teal = RGB(0.1, 0.7, 0.65)
+        // Orange first (most vivid); teal is further from it in hue than red.
+        let pair = CoverColors.pair([red, grey, teal, orange], darkBackground: true)
+        XCTAssertEqual(pair.count, 2)
+        XCTAssertEqual(pair.first, CoverColors.readable(orange, darkBackground: true))
+        XCTAssertEqual(pair.last, CoverColors.readable(teal, darkBackground: true))
+        XCTAssertTrue(CoverColors.pair([navy, orange], darkBackground: false).allSatisfy { $0.luma <= 0.35 })
+        // Hues too close to tell apart count as one colour; a grey cover has none.
+        XCTAssertEqual(CoverColors.pair([orange, RGB(1.0, 0.55, 0.25)], darkBackground: true).count, 1)
+        XCTAssertEqual(CoverColors.pair([grey], darkBackground: true), [])
     }
 }

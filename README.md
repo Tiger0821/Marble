@@ -39,7 +39,8 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   older styles remain for `--lyrics-snapshot --style` and as a base for more motions later.
   **Big Words** (`BigWordsView`, `LyricsCore/BigWords.swift`) shows only the current line, huge
   and centred, building word by word; the bust hides while a song with lyrics plays. Its Wild
-  motion (`LyricsCore/WildWords.swift`) slams in one word at a time instead, and Flight
+  motion (`LyricsCore/WildWords.swift`) slams in one word at a time instead, in two colours per
+  song, its letters waving, bending or stretching as they land and each line in its own typeface; Flight
   (`LyricsCore/FlightWords.swift`) flies a camera forward through the words. Lyrics fade away
   after 5 s of pause. Lyrics come from LRCLIB; when it has none (or only unsynced text), the
   **Backup lyrics** switch (on by default) asks NetEase Cloud Music (`LyricsCore/NetEase.swift`)
