@@ -51,7 +51,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - **Restore Original Wallpaper** (Settings > Wallpaper): one click hides Marble and puts back the
   desktop picture you had before it (or macOS's default if that file is gone). macOS only changes
   the current Space, so the others switch back as you visit them while Marble is in the menu bar.
-  "Turn Marble Back On" is in Settings and the menu bar menu.
+  "Turn Marble Back On" is in Settings.
 - **Morph between pictures** (after obamify, MIT; `Morph.swift`): tiles of the old picture fly to
   their places in the new one. Skipped with Reduce Motion. Test: `Marble --snapshot out.png --photo A
   --morph-to B --at 1 --strip 0.3`.
@@ -72,7 +72,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - **Lyrics, one fixed design** ("Focus Fill"): the current line is large and fills word by word,
   with small, lightly blurred lines above and below. The Lyrics page in Settings is now short.
 - **Settings window** (⌘,) with Wallpaper, Lyrics and About tabs; the menu bar menu only shows
-  status, Settings… and Quit.
+  the version, Settings… and Quit.
 - `scripts/package.sh`: signed DMG and zip for sharing.
 - **Static backup wallpaper**: a still of the bust is set as the desktop picture in case Marble stops.
 - **Real 3D bust** for Tim Wired: Hunyuan3D-2mini → Blender cleanup → fitted to the photo's face

@@ -265,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         statusItem.menu = menu
     }
 
-    /// Name and version, what the wallpaper is doing, Settings… and Quit.
+    /// Just the name and version, Settings… and Quit; everything else is in Settings.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         actions.removeAll()
@@ -279,53 +279,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         head.attributedTitle = title
         head.isEnabled = false
         menu.addItem(head)
-        for line in statusLines() {
-            let i = NSMenuItem(title: line, action: nil, keyEquivalent: "")
-            i.isEnabled = false
-            menu.addItem(i)
-        }
         menu.addItem(.separator())
-        if !Settings.shared.wallpaperOn {
-            menu.addItem(item("Turn Marble Back On", checked: false) { Settings.shared.wallpaperOn = true })
-        }
         let open = item("Settings…", checked: false) { [weak self] in self?.settings.show() }
         open.keyEquivalent = ","
         menu.addItem(open)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Marble", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-    }
-
-    private func statusLines() -> [String] {
-        let s = Settings.shared
-        let photo = s.photoRef.flatMap(PhotoLibrary.resolve).map(PhotoLibrary.displayName) ?? "Sample"
-        let screens = NSScreen.screens.count
-        var lines: [String]
-        if !s.wallpaperOn {
-            lines = ["Off · your own wallpaper is showing"]
-            if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
-            return lines
-        }
-        if timeArt.running {
-            let stamp = timeArt.shownMinute.map { TimeArt.stamp(minute: $0) } ?? "making the first one…"
-            lines = ["Time picture · \(stamp.replacingOccurrences(of: "T", with: " ").replacingOccurrences(of: "Z", with: " UTC"))"]
-            if s.paused { lines[0] += " · paused" }
-            if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
-            return lines
-        }
-        if building { lines = ["Building the 3D bust…"] }
-        else if s.paused { lines = ["\(photo) · paused"] }
-        else { lines = ["\(photo) · live on \(screens) screen\(screens == 1 ? "" : "s")"] }
-        if let url = s.photoRef.flatMap(PhotoLibrary.resolve) {
-            if BustModel.localURL(forPhoto: url) != nil { lines.append("Face: SHARP (local bust)") }
-            else if LocalDepth.url(forPhoto: url) != nil { lines.append("Depth: SHARP (local)") }
-        }
-        let sharp = SharpAuto.shared
-        if let doing = sharp.running {
-            let more = sharp.remaining - 1
-            lines.append("SHARP: making \(PhotoLibrary.displayName(doing))" + (more > 0 ? " (\(more) more after)" : "") + "…")
-        }
-        if LyricsSettings.shared.enabled { lines.append("Lyrics: \(lyrics.statusLine)") }
-        return lines
     }
 
     // MARK: Main menu

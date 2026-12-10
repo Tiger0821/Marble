@@ -20,7 +20,7 @@ scripts/build-app.sh --run    # builds, signs and installs ~/Applications/Marble
 scripts/package.sh            # dist/Marble-<version>.dmg and .zip for sharing (live app keeps running)
 ```
 
-The menu bar icon shows what Marble is doing, **Settings… (⌘,)** and Quit. Settings
+The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Settings
 (`SettingsWindow.swift`) is visual:
 
 - **Wallpaper**: a live preview using the real renderer (the head follows your mouse, and a click
@@ -31,7 +31,7 @@ The menu bar icon shows what Marble is doing, **Settings… (⌘,)** and Quit. S
   Background, Size, Position and Click Bounce; Pause, Launch at Login, Frame Rate and the
   static backup wallpaper; and **Restore Original Wallpaper**, which turns Marble off and puts back
   the desktop picture you had before it (other Spaces switch back as you visit them; turn Marble
-  back on there or from the menu bar).
+  back on there).
 - **Lyrics**: one fixed design (`FocusFillStyle`): the current line is large and fills word by
   word as it is sung, the previous and next lines sit small above and below, dim and lightly
   blurred, and the column glides up on each new line. The tab previews it with an invented demo
