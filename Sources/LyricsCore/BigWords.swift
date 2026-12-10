@@ -1,7 +1,8 @@
 import Foundation
 
 /// Big Words: the current lyric line, huge and centred, built word by word as it's sung. The old
-/// line drifts away when the next one starts, and long gaps turn into three breathing dots.
+/// line drifts away when the next one starts, the song's title shows until the singing starts,
+/// and later gaps turn into three breathing dots.
 /// Everything here is a pure function of the timeline and the song time.
 public enum BigWords {
     /// Seconds a word takes to land.
@@ -36,16 +37,22 @@ public enum BigWords {
         public var lines: [Line]
         /// 0…1: how much the breathing dots show.
         public var dots: Double
+        /// 0…1: how much the song's title shows (only before the singing starts).
+        public var intro = 0.0
 
         public static let empty = Scene(lines: [], dots: 0)
     }
 
     public static func scene(_ tl: LyricTimeline, at t: TimeInterval) -> Scene {
         let lines = tl.lines
-        guard let first = lines.first else { return .empty }
-        guard let i = tl.lineIndex(at: t) else {
-            // The intro: dots, until just before the first line.
-            return Scene(lines: [], dots: first.isBreak ? 1 : 1 - LyricTimeline.progress(t, first.start - fade, first.start))
+        guard !lines.isEmpty else { return .empty }
+        // The intro, before the first sung line (empty lines before it included): the title,
+        // fading in, and out just before the singing starts.
+        let firstSung = lines.firstIndex { !$0.isBreak }
+        guard let i = tl.lineIndex(at: t), let firstSung, i >= firstSung else {
+            let start = firstSung.map { lines[$0].start } ?? .infinity
+            let show = min(LyricTimeline.progress(t, 0, fade), 1 - LyricTimeline.progress(t, start - fade, start))
+            return Scene(lines: [], dots: 0, intro: show)
         }
         var out: [Line] = []
         let start = lines[i].start
@@ -95,7 +102,7 @@ public enum BigWords {
     /// Whether anything in the scene moves at `t` (a word landing, a line leaving or fading, the
     /// dots): the view can stop drawing in between.
     public static func moving(_ s: Scene) -> Bool {
-        s.dots > 0 || s.lines.contains { l in
+        s.dots > 0 || (s.intro > 0 && s.intro < 1) || s.lines.contains { l in
             (l.opacity > 0 && l.opacity < 1) || (l.leaving > 0 && l.leaving < 1) || l.words.contains { $0.appear > 0 && $0.appear < 1 }
         }
     }
@@ -169,14 +176,26 @@ extension CoverColors {
     /// dark background) or darkened (on a light one) until it reads. Nil for a grey cover.
     public static func accent(_ colors: [RGB], darkBackground: Bool) -> RGB? {
         guard let best = colors.max(by: { $0.hsv.s * $0.hsv.v < $1.hsv.s * $1.hsv.v }), best.hsv.s >= 0.2 else { return nil }
-        var c = best
+        return readable(best, darkBackground: darkBackground)
+    }
+
+    /// Every colourful colour of the cover, each made readable, most vivid first; [] for a grey one.
+    public static func accents(_ colors: [RGB], darkBackground: Bool) -> [RGB] {
+        colors.filter { $0.hsv.s >= 0.2 }
+            .sorted { $0.hsv.s * $0.hsv.v > $1.hsv.s * $1.hsv.v }
+            .map { readable($0, darkBackground: darkBackground) }
+    }
+
+    /// Lightens a colour (on a dark background) or darkens it (on a light one) until it reads.
+    public static func readable(_ c: RGB, darkBackground: Bool) -> RGB {
+        var out = c
         for k in stride(from: 0.0, through: 1.0, by: 0.05) {
-            c = darkBackground
-                ? RGB(best.r + (1 - best.r) * k, best.g + (1 - best.g) * k, best.b + (1 - best.b) * k)
-                : RGB(best.r * (1 - k), best.g * (1 - k), best.b * (1 - k))
-            if darkBackground ? c.luma >= 0.5 : c.luma <= 0.35 { break }
+            out = darkBackground
+                ? RGB(c.r + (1 - c.r) * k, c.g + (1 - c.g) * k, c.b + (1 - c.b) * k)
+                : RGB(c.r * (1 - k), c.g * (1 - k), c.b * (1 - k))
+            if darkBackground ? out.luma >= 0.5 : out.luma <= 0.35 { break }
         }
-        return c
+        return out
     }
 }
 

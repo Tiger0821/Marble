@@ -58,17 +58,29 @@ final class BigWordsTests: XCTestCase {
         XCTAssertEqual(BigWords.scene(tl, at: 14.9).dots, 0)
     }
 
-    func testTheIntroAndBreaksBreathe() {
+    func testTheIntroShowsTheTitleAndBreaksBreathe() {
         let tl = timeline("[00:08.00]Paper boats drift\n[00:12.00]\n[00:20.00]Tin moon rising")
-        XCTAssertEqual(BigWords.scene(tl, at: 2).dots, 1)
-        XCTAssertLessThan(BigWords.scene(tl, at: 7.8).dots, 1)
+        // The title fades in at the start, stays, and goes just before the singing starts.
+        XCTAssertEqual(BigWords.scene(tl, at: 0).intro, 0)
+        XCTAssertEqual(BigWords.scene(tl, at: 2).intro, 1)
+        XCTAssertEqual(BigWords.scene(tl, at: 2).dots, 0)
+        XCTAssertLessThan(BigWords.scene(tl, at: 7.8).intro, 1)
+        XCTAssertEqual(BigWords.scene(tl, at: 8.1).intro, 0)
         let brk = BigWords.scene(tl, at: 15)
+        XCTAssertEqual(brk.intro, 0)
         XCTAssertEqual(brk.dots, 1)
         XCTAssertTrue(brk.lines.isEmpty)
         // The line before a break still drifts away.
         XCTAssertEqual(BigWords.scene(tl, at: 12.1).lines.map(\.index), [0])
         XCTAssertEqual(BigWords.scene(tl, at: 12.1).lines[0].leaving, 0.25, accuracy: 1e-6)
         XCTAssertEqual(BigWords.scene(timeline(""), at: 5), .empty)
+    }
+
+    func testEmptyLinesBeforeTheSingingAreStillTheIntro() {
+        let tl = timeline("[00:00.00]\n[00:15.00]Paper boats drift")
+        XCTAssertEqual(BigWords.scene(tl, at: 6).intro, 1)
+        XCTAssertEqual(BigWords.scene(tl, at: 6).dots, 0)
+        XCTAssertEqual(BigWords.scene(tl, at: 15.1).lines.map(\.index), [1])
     }
 
     func testUntimedWordsAreSpreadInOrderBeforeTheLineEnds() {

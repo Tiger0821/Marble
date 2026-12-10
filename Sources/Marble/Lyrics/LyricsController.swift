@@ -26,6 +26,9 @@ final class LyricsController {
     private var curtain: NSView?
     private var curtainUp = false
     private var curtainTimer: Timer?
+    /// Hides the lyrics once the music has been paused `pauseHide` seconds.
+    private var pauseTimer: Timer?
+    static let pauseHide = 5.0
     private var edgeLight: EdgeLightView?
     /// Hears the player for the edge light's bounce (a `BeatListener`, macOS 14.2+).
     private var beatListener: AnyObject?
@@ -186,6 +189,9 @@ final class LyricsController {
         result = nil
         status = NowPlayingStatus()
         model.state = LyricsRenderState(appearance: model.state.appearance)
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        model.pausedLong = true
     }
 
     private func updateAppearance() {
@@ -194,6 +200,8 @@ final class LyricsController {
         if settings.style != model.state.style { model.state.style = settings.style }
         let look = BigWordsLook.resolve(cover: model.coverColors)
         if look != model.bigWordsLook { model.bigWordsLook = look }
+        let wild = settings.bigWordsMotion == .wild
+        if wild != model.bigWordsWild { model.bigWordsWild = wild }
         curtain?.layer?.backgroundColor = Self.background.cgColor
         layoutWallpaperHost()
     }
@@ -310,18 +318,20 @@ final class LyricsController {
         return NSColor(srgbRed: CGFloat(bg.x), green: CGFloat(bg.y), blue: CGFloat(bg.z), alpha: 1)
     }
 
-    /// Big Words hides the bust while a song with lyrics plays (or its lyrics load), and brings it
-    /// back a moment after the music stops, so a song change doesn't flash it.
+    /// Big Words hides the bust while a song with lyrics plays (or its lyrics load). A pause keeps
+    /// it hidden until the words fade (`pausedLong`), so the words never sit over the bust; other
+    /// changes bring it back a moment later, so a song change doesn't flash it.
     private func updateCurtain() {
         let st = model.state
-        let want = settings.enabled && settings.mode == .bigWords && bigWordsHost != nil && st.playing
-            && (st.phase == .lyrics || st.phase == .loading)
+        let want = settings.enabled && settings.mode == .bigWords && bigWordsHost != nil && !model.pausedLong
+            && st.track != nil && (st.phase == .lyrics || st.phase == .loading)
         if want {
             curtainTimer?.invalidate()
             curtainTimer = nil
             setCurtain(true)
         } else if curtainUp, curtainTimer == nil {
-            let wait = settings.enabled && settings.mode == .bigWords ? 1.5 : 0
+            // Paused a while: the words are fading now, so the bust comes back with them.
+            let wait = settings.enabled && settings.mode == .bigWords && !model.pausedLong ? 1.5 : 0
             let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
                 self?.curtainTimer = nil
                 self?.setCurtain(false)
@@ -639,11 +649,34 @@ final class LyricsController {
             log("phase \(st.phase), track \(st.track?.id ?? "none"), playing \(st.playing), "
                 + "\(st.timeline?.lines.count ?? 0) lines, estimated \(st.estimated)")
         }
+        let wasPlaying = model.state.playing
         model.state = st
+        if st.playing != wasPlaying { notePlaying(st.playing) }
         if coarse {
             postStatus()
             updateCurtain()
         }
+    }
+
+    /// Playing shows the lyrics at once; a pause hides them after `pauseHide` seconds (and Big
+    /// Words gives the bust back at the same moment).
+    private func notePlaying(_ playing: Bool) {
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        if playing {
+            if model.pausedLong { model.pausedLong = false }
+            return
+        }
+        guard !model.pausedLong else { return }
+        let timer = Timer(timeInterval: Self.pauseHide, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.pauseTimer = nil
+            self.log("paused \(Self.pauseHide) s: hiding the lyrics")
+            self.model.pausedLong = true
+            self.updateCurtain()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pauseTimer = timer
     }
 
     private func postStatus() {

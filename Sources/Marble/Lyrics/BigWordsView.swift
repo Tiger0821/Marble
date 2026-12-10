@@ -8,13 +8,17 @@ struct BigWordsLook: Equatable {
     var ink: Color
     /// The word being sung: the cover's most vivid colour, or the ink.
     var accent: Color
+    /// Wild's colours, taking turns: every colourful cover colour, made readable.
+    var accents: [Color]
     /// A dark wallpaper (light type).
     var dark: Bool
 
     static func resolve(palette: Palette = Settings.shared.palette, cover: [RGB]) -> BigWordsLook {
         let ink = Color(palette.hi)
-        let accent = CoverColors.accent(cover, darkBackground: !palette.ink).map { Color(.sRGB, red: $0.r, green: $0.g, blue: $0.b) }
-        return BigWordsLook(ink: ink, accent: accent ?? ink, dark: !palette.ink)
+        func color(_ c: RGB) -> Color { Color(.sRGB, red: c.r, green: c.g, blue: c.b) }
+        let accent = CoverColors.accent(cover, darkBackground: !palette.ink).map(color) ?? ink
+        let accents = CoverColors.accents(cover, darkBackground: !palette.ink).map(color)
+        return BigWordsLook(ink: ink, accent: accent, accents: accents.isEmpty ? [accent] : accents, dark: !palette.ink)
     }
 }
 
@@ -30,11 +34,14 @@ struct BigWordsView: View {
             TimelineView(.animation(minimumInterval: 1 / fps, paused: !model.bigWordsAnimating)) { _ in
                 let now = Monotonic.now()
                 BigWordsFrame.make(state: model.state, time: model.lyricTime(at: now), size: g.size, look: model.bigWordsLook,
-                                   beat: model.beat?(now) ?? 0,
+                                   beat: model.beat?(now) ?? 0, wild: model.bigWordsWild,
                                    reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
                     .equatable()
             }
         }
+        // Fades away after the music has been paused a while, as the bust comes back.
+        .opacity(model.pausedLong ? 0 : 1)
+        .animation(.easeInOut(duration: 0.8), value: model.pausedLong)
         .allowsHitTesting(false)
     }
 }
@@ -46,25 +53,64 @@ struct BigWordsFrame: View, Equatable {
         var line: BigWords.Line
     }
 
+    /// Wild: the word on screen and the one being knocked away.
+    struct Slam: Equatable {
+        var words: [String]
+        var hit: WildWords.Hit
+    }
+
     var shown: [Shown] = []
+    var slams: [Slam] = []
     var dots = 0.0
     /// Song time for the dots' breathing; 0 while they're hidden (so still frames compare equal).
     var breath = 0.0
     /// How much the sung word swells on the beat now.
     var beat = 0.0
     var caption: String?
+    /// The song's title and artist, shown before the singing starts, and how much (0…1).
+    var title: String?
+    var artist: String?
+    var intro = 0.0
     var look: BigWordsLook
     var size: CGSize
     var reduceMotion = false
 
     static func make(state: LyricsRenderState, time t: TimeInterval, size: CGSize, look: BigWordsLook,
-                     beat: Double, reduceMotion: Bool) -> BigWordsFrame {
+                     beat: Double, wild: Bool = false, reduceMotion: Bool) -> BigWordsFrame {
         var f = BigWordsFrame(look: look, size: size, reduceMotion: reduceMotion)
         switch state.phase {
         case .lyrics:
             guard let tl = state.timeline else { break }
-            let scene = BigWords.scene(tl, at: t)
+            // Wild: one word at a time, slamming in (Reduce Motion keeps Calm).
+            if wild && !reduceMotion {
+                var scene = WildWords.scene(tl, at: t)
+                // Paused: the word on screen, settled. Settled words stop ageing, so still frames
+                // compare equal and aren't drawn again.
+                if !state.playing { scene.hits = scene.hits.filter { $0.gone == nil } }
+                for i in scene.hits.indices where scene.hits[i].gone == nil {
+                    scene.hits[i].age = state.playing ? min(scene.hits[i].age, WildWords.settled) : WildWords.settled
+                }
+                f.slams = scene.hits.map { h in Slam(words: tl.lines[h.group.line].words[h.group.words].map(\.text), hit: h) }
+                f.intro(scene.intro, state)
+                f.dots = scene.dots
+                f.breath = scene.dots > 0 ? t : 0
+                let landed = scene.hits.contains { $0.gone == nil }
+                f.beat = landed ? (beat * 50).rounded() / 50 : 0
+                if state.estimated { f.caption = "Not synced: allow Automation access to sync" }
+                break
+            }
+            var scene = BigWords.scene(tl, at: t)
+            if !state.playing {
+                // Paused: show the words settled, not frozen halfway in or out.
+                scene.lines = scene.lines.filter { $0.leaving == 0 }
+                for i in scene.lines.indices {
+                    for j in scene.lines[i].words.indices where scene.lines[i].words[j].appear > 0 {
+                        scene.lines[i].words[j].appear = 1
+                    }
+                }
+            }
             f.shown = scene.lines.map { Shown(words: tl.lines[$0.index].words.map(\.text), line: $0) }
+            f.intro(scene.intro, state)
             f.dots = scene.dots
             f.breath = scene.dots > 0 && !reduceMotion ? t : 0
             let singing = scene.lines.contains { $0.words.contains(where: \.current) }
@@ -82,6 +128,13 @@ struct BigWordsFrame: View, Equatable {
         return f
     }
 
+    private mutating func intro(_ intro: Double, _ state: LyricsRenderState) {
+        guard intro > 0, let track = state.track else { return }
+        self.intro = (intro * 50).rounded() / 50
+        title = track.title
+        artist = track.artist.isEmpty ? nil : track.artist
+    }
+
     /// Rows are this many sizes apart.
     static let lineHeight = 1.06
     /// The words sit a little above the middle, where the eye expects the centre.
@@ -90,7 +143,9 @@ struct BigWordsFrame: View, Equatable {
     var body: some View {
         ZStack {
             ForEach(shown, id: \.line.index) { s in line(s) }
+            ForEach(slams, id: \.hit.group.seed) { s in slam(s) }
             if dots > 0 { dotsView }
+            if intro > 0, let title { titleView(title) }
             if let caption {
                 Text(caption)
                     .font(.system(size: max(11, size.height * 0.02), weight: .semibold))
@@ -106,17 +161,19 @@ struct BigWordsFrame: View, Equatable {
         var center: CGPoint
     }
 
-    /// Where each word of a line goes, and the type size, fitted to the screen.
-    private func place(_ words: [String]) -> (size: Double, words: [Placed]) {
+    /// Where each word of a line goes, and the type size, fitted to the screen (`scale` of the
+    /// usual biggest size).
+    private func place(_ words: [String], scale: Double = 1, width areaW: Double = 0.84, height areaH: Double = 0.62,
+                       rows: Int = 3) -> (size: Double, words: [Placed]) {
         let font = NSFont.systemFont(ofSize: 100, weight: .black)
         func width(_ s: String) -> Double { Double((s as NSString).size(withAttributes: [.font: font]).width) / 100 }
         let space = width("x x") - width("xx")
         let trimmed = words.map { $0.trimmingCharacters(in: .whitespaces) }
         let widths = trimmed.map(width)
         let spaces = zip(words, trimmed).map { Double($0.count - $1.count) * space }
-        let biggest = min(size.width * 0.11, size.height * 0.19)
-        let fit = BigWords.fit(widths: widths, spaces: spaces, width: size.width * 0.84, height: size.height * 0.62,
-                               lineHeight: Self.lineHeight, maxSize: biggest, minSize: biggest * 0.25)
+        let biggest = min(size.width * 0.11, size.height * 0.19) * scale
+        let fit = BigWords.fit(widths: widths, spaces: spaces, width: size.width * areaW, height: size.height * areaH,
+                               lineHeight: Self.lineHeight, maxSize: biggest, minSize: biggest * 0.25, maxRows: rows)
         let S = fit.size, rowH = Self.lineHeight * S
         let top = size.height * Self.middle - rowH * Double(fit.rows.count) / 2
         var out = trimmed.map { Placed(text: $0, center: .zero) }
@@ -163,6 +220,107 @@ struct BigWordsFrame: View, Equatable {
             .blur(radius: (1 - e) * 0.1 * S)
             .opacity(reduceMotion ? w.appear : e)
             .position(x: p.center.x, y: p.center.y + (1 - e) * 0.22 * S)
+    }
+
+    // MARK: Wild
+
+    /// Where a group flies in from, as a direction (squashed vertically: screens are wide).
+    private static func way(_ seed: Int) -> CGVector {
+        let a = WildWords.jitter(seed, 1) * .pi
+        return CGVector(dx: cos(a), dy: sin(a) * 0.6)
+    }
+
+    /// One Wild slam: the words fly in from close to the camera with zoom trails, squash on
+    /// impact and spring back, kick on the beat, and fly off when the next one knocks them away.
+    private func slam(_ s: Slam) -> some View {
+        // Narrower than the screen: the impact squash and the beat's kick widen it for a moment.
+        let (S, placed) = place(s.words, scale: 2.2, width: 0.8, height: 0.6, rows: 2)
+        let h = s.hit, seed = h.group.seed
+        let pose = WildWords.pose(age: h.age)
+        let from = Self.way(seed)
+        let tilt = WildWords.jitter(seed, 0) * 7
+        let current = h.gone == nil
+        let kick = current ? 1 + 0.14 * beat : 1
+        var dx = from.dx * pose.travel * 0.9 * S, dy = from.dy * pose.travel * 0.9 * S
+        var scale = pose.scale * kick
+        var blur = pose.travel * 0.12 * S
+        var opacity = pose.opacity * h.opacity
+        var spin = tilt * (1 + 2.5 * pose.travel) + (current ? beat * 3 * (WildWords.jitter(seed, 2) < 0 ? -1 : 1) : 0)
+        if let gone = h.gone {
+            // Pushed on by the new word (away from where it came in), or up and away by a new line.
+            let f = WildWords.flight(gone: gone)
+            let push = h.knockedBy.map { Self.way($0) }.map { CGVector(dx: -$0.dx, dy: -$0.dy) } ?? CGVector(dx: 0, dy: -1)
+            dx += push.dx * f * 1.1 * S
+            dy += push.dy * f * 1.1 * S
+            scale *= 1 + 1.3 * f
+            blur += f * 0.2 * S
+            opacity *= 1 - f
+            spin += f * 20 * (tilt < 0 ? -1 : 1)
+        }
+        let n = look.accents.count
+        let colour = look.accents[((seed % n) + n) % n]
+        let anchor = UnitPoint(x: 0.5, y: Self.middle)
+        return ZStack {
+            if pose.travel > 0.02 {
+                // Zoom trails: fainter, bigger copies behind, back along the way in.
+                ForEach(1...3, id: \.self) { k in
+                    wordLayer(placed, S, colour)
+                        .scaleEffect(1 + 0.22 * Double(k) * pose.travel, anchor: anchor)
+                        .offset(x: from.dx * pose.travel * 0.35 * S * Double(k), y: from.dy * pose.travel * 0.35 * S * Double(k))
+                        .opacity(0.32 / Double(k) * pose.travel)
+                }
+            }
+            wordLayer(placed, S, colour)
+                .shadow(color: colour.opacity(look.dark ? 0.55 : 0.25), radius: S * 0.1)
+        }
+        .frame(width: size.width, height: size.height)
+        .scaleEffect(x: scale * (1 + pose.squash), y: scale * (1 - pose.squash), anchor: anchor)
+        .rotationEffect(.degrees(spin), anchor: anchor)
+        .offset(x: dx, y: dy)
+        .blur(radius: blur)
+        .opacity(opacity)
+    }
+
+    private func wordLayer(_ placed: [Placed], _ S: Double, _ colour: Color) -> some View {
+        ZStack {
+            ForEach(Array(placed.enumerated()), id: \.offset) { _, p in
+                Text(p.text)
+                    .font(.system(size: S, weight: .black))
+                    .foregroundStyle(colour)
+                    .fixedSize()
+                    .position(p.center)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// The song's title, big, with the artist under it in the accent colour, rising in at the
+    /// start and fading before the first line.
+    private func titleView(_ title: String) -> some View {
+        let (S, placed) = place(LyricTimeline.tokenize(title), scale: 0.7)
+        let e = reduceMotion ? 1 : 1 - pow(1 - intro, 3)
+        let bottom = (placed.map(\.center.y).max() ?? size.height * Self.middle) + S * 0.5
+        return ZStack {
+            ForEach(Array(placed.enumerated()), id: \.offset) { _, p in
+                Text(p.text)
+                    .font(.system(size: S, weight: .black))
+                    .foregroundStyle(look.ink)
+                    .fixedSize()
+                    .position(p.center)
+            }
+            if let artist {
+                Text(artist)
+                    .font(.system(size: max(12, S * 0.32), weight: .bold))
+                    .foregroundStyle(look.accent)
+                    .lineLimit(1)
+                    .frame(maxWidth: size.width * 0.8)
+                    .position(x: size.width / 2, y: bottom + S * 0.32)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .offset(y: (1 - e) * 0.2 * S)
+        .blur(radius: (1 - e) * 0.08 * S)
+        .opacity(e)
     }
 
     private var dotsView: some View {

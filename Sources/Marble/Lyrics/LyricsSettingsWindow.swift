@@ -29,7 +29,8 @@ struct LyricsSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             LyricsLivePreview(columnWidth: columnWidth, edgeLight: s.edgeLight && s.enabled, bounce: bounce,
-                              paletteIndex: Settings.shared.paletteIndex, bigWords: s.mode == .bigWords)
+                              paletteIndex: Settings.shared.paletteIndex, bigWords: s.mode == .bigWords,
+                              wild: s.bigWordsMotion == .wild)
                 .frame(minHeight: 270, maxHeight: .infinity)
 
             HStack(alignment: .top, spacing: 36) {
@@ -61,6 +62,14 @@ struct LyricsSettingsView: View {
                                 .help("Or press ⌃⌥⌘L. Confirm or Cancel above the lyrics when done.")
                                 .padding(.bottom, 22)
                         }
+                    }
+                    if s.mode == .bigWords {
+                        Picker("Motion", selection: Binding(get: { s.bigWordsMotion }, set: { s.bigWordsMotion = $0 })) {
+                            ForEach(BigWordsMotion.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 220)
+                        .help("Calm builds each line word by word. Wild slams in one word at a time.")
                     }
                 }
             }
@@ -142,6 +151,8 @@ struct LyricsLivePreview: View {
     var paletteIndex = Settings.shared.paletteIndex
     /// Big Words instead of the column: the whole preview is the screen, with the bust hidden.
     var bigWords = false
+    /// Big Words' Wild motion.
+    var wild = false
 
     static let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
 
@@ -163,7 +174,7 @@ struct LyricsLivePreview: View {
                                        time: t, size: g.size,
                                        look: BigWordsLook.resolve(palette: Settings.palettes[paletteIndex], cover: DemoPlayback.coverColors),
                                        beat: bounce * BeatBounce.metronome(at: t, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat),
-                                       reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+                                       wild: wild, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
                 }
             } else {
                 TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
