@@ -13,6 +13,7 @@ final class LyricsController {
     private let settings = LyricsSettings.shared
     private let service = NowPlayingService()
     private let client = LRCLIBClient(cache: LyricsCache(directory: LyricsCLI.cacheDirectory))
+    private let netEase = NetEaseLyrics()
     private let offsets = OffsetStore()
     private let cover = CoverArt()
     /// Track id the cover colours belong to (or are being looked up for).
@@ -132,6 +133,7 @@ final class LyricsController {
         } else {
             service.start()
         }
+        updateBackup()
         updateAppearance()
         switch settings.mode {
         case .wallpaper:
@@ -163,6 +165,17 @@ final class LyricsController {
         updateCover()
         updateEdgeLight()
         updateCurtain()
+    }
+
+    /// Switches the NetEase backup on or off; turning it on looks the song up again if LRCLIB had
+    /// nothing or only plain text for it.
+    private func updateBackup() {
+        let want = settings.backupLyrics
+        guard want != (client.backup != nil) else { return }
+        client.backup = want ? netEase : nil
+        log("backup lyrics \(want ? "on" : "off")")
+        guard want, demo == nil, let track = model.state.track, let r = result, LRCLIBClient.wantsBackup(r) else { return }
+        load(track)
     }
 
     private func stopEverything() {

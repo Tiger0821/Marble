@@ -7,7 +7,7 @@ import LyricsCore
 ///   Marble --now-playing [--watch]
 ///       Prints what Music or Spotify is playing. --watch keeps printing changes until Ctrl-C.
 ///
-///   Marble --lyrics "Artist" "Title" [--album A] [--duration 215] [--no-cache] [--summary]
+///   Marble --lyrics "Artist" "Title" [--album A] [--duration 215] [--no-cache] [--no-backup] [--summary]
 ///       Looks the song up on LRCLIB (through the on-disk cache) and prints the parsed lyrics
 ///       with their times. --summary prints only counts and times, no lyric text.
 ///
@@ -49,7 +49,7 @@ enum LyricsCLI {
         }
         if let i = args.firstIndex(of: "--lyrics") {
             guard i + 2 < args.count else {
-                print("usage: Marble --lyrics \"Artist\" \"Title\" [--album A] [--duration seconds] [--no-cache] [--summary]")
+                print("usage: Marble --lyrics \"Artist\" \"Title\" [--album A] [--duration seconds] [--no-cache] [--no-backup] [--summary]")
                 exit(64)
             }
             func value(_ k: String) -> String? {
@@ -58,7 +58,7 @@ enum LyricsCLI {
             }
             let q = LyricsQuery(artist: args[i + 1], title: args[i + 2], album: value("--album") ?? "",
                                 duration: Double(value("--duration") ?? "") ?? 0)
-            lookup(q, useCache: !args.contains("--no-cache"), summary: args.contains("--summary"))
+            lookup(q, useCache: !args.contains("--no-cache"), backup: !args.contains("--no-backup"), summary: args.contains("--summary"))
             return true
         }
         return false
@@ -137,9 +137,10 @@ enum LyricsCLI {
         LyricsCache.defaultDirectory(bundleID: Bundle.main.bundleIdentifier ?? "local.marble.livewallpaper")
     }
 
-    private static func lookup(_ q: LyricsQuery, useCache: Bool, summary: Bool) {
+    private static func lookup(_ q: LyricsQuery, useCache: Bool, backup: Bool, summary: Bool) {
         setvbuf(stdout, nil, _IOLBF, 0)
         let client = LRCLIBClient(cache: useCache ? LyricsCache(directory: cacheDirectory) : nil)
+        if backup { client.backup = NetEaseLyrics() }
         let t0 = Monotonic.now()
         Task {
             do {

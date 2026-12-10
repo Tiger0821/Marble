@@ -86,6 +86,8 @@ struct LyricsSettingsView: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 50, alignment: .leading)
                 Spacer()
+                Toggle("Backup lyrics", isOn: Binding(get: { s.backupLyrics }, set: { s.backupLyrics = $0 }))
+                    .help("When LRCLIB has no lyrics for a song, or only unsynced ones, Marble asks NetEase Cloud Music too (title and artist only).")
                 Toggle("Bounce the bust on each line", isOn: Binding(get: { s.reactToLyrics }, set: { s.reactToLyrics = $0 }))
             }
             .disabled(!s.enabled)

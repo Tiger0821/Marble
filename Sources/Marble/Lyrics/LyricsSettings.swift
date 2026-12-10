@@ -96,6 +96,11 @@ final class LyricsSettings {
         get { (value("bigWordsMotion") as? String).flatMap(BigWordsMotion.init) ?? .calm }
         set { store("bigWordsMotion", newValue.rawValue) }
     }
+    /// When LRCLIB has no lyrics (or only unsynced text), ask NetEase Cloud Music too. On by default.
+    var backupLyrics: Bool {
+        get { (value("backupLyrics") as? Bool) ?? true }
+        set { store("backupLyrics", newValue) }
+    }
     /// Each new line sends a soft ripple through the bust. Off by default.
     var reactToLyrics: Bool {
         get { (value("react") as? Bool) ?? false }
