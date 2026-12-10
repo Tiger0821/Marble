@@ -4,3 +4,8 @@ build/
 .swiftpm/
 # Fetched by scripts/fetch-model.sh (≈50 MB)
 Models/
+
+# Local Claude Code settings and worktrees
+.claude/
+# Packaged releases (scripts/package.sh)
+dist/
