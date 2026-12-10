@@ -324,24 +324,29 @@ struct WallpaperSettingsView: View {
             .frame(width: 240)
             .disabled(!has || photos.isBuildingBust)
             if !has {
-                if s.timeArt {
-                    Text("Time pictures have their own depth.")
-                } else if let photo, sharp.isWaiting(photo) {
-                    ProgressView().controlSize(.small)
-                    Text(sharp.running?.path == photo.path ? "Making the SHARP version…" : "Waiting its turn for SHARP…")
-                } else if let photo, sharp.bringsOwnDepth(photo) {
-                    Text("This picture has its own depth.")
-                } else if !sharp.available {
-                    Text("SHARP isn't set up on this Mac.")
-                } else {
-                    Text("No SHARP version yet.")
-                }
+                let (busy, short, why) = faceReason(photo, sharp)
+                if busy { ProgressView().controlSize(.small) }
+                Text(short).lineLimit(1).fixedSize().help(why)
             }
             Spacer(minLength: 0)
         }
         .font(.callout)
         .foregroundStyle(has ? .primary : .secondary)
         .help("With SHARP uses this photo's local SHARP result (a bust with a SHARP face, or a SHARP depth map), made with Apple's SHARP model on this Mac. Marble makes one for each photo by itself when SHARP is set up. Without SHARP uses the regular bust or depth.")
+    }
+
+    /// Why the Face switch is greyed out: a few words for beside it (keep them under ~110 pt, the
+    /// row has 145), and the full reason for its tooltip.
+    private func faceReason(_ photo: URL?, _ sharp: SharpAuto) -> (busy: Bool, short: String, why: String) {
+        if s.timeArt { return (false, "Has its own depth", "Time pictures bring their own depth, so SHARP isn't needed.") }
+        if let photo, sharp.isWaiting(photo) {
+            return sharp.running?.path == photo.path
+                ? (true, "Making…", "SHARP is making this photo's version now (about a minute).")
+                : (true, "Queued", "SHARP will make this photo's version after the one it's working on.")
+        }
+        if let photo, sharp.bringsOwnDepth(photo) { return (false, "Has its own depth", "Generated pictures bring their own depth, so SHARP isn't needed.") }
+        if !sharp.available { return (false, "SHARP isn't set up", "SHARP isn't set up on this Mac (see tools/3d/README.md), so there are no SHARP versions.") }
+        return (false, "Not made yet", "This photo has no SHARP version yet. Marble makes one by itself when SHARP is set up.")
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
