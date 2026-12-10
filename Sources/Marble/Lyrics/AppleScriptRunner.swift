@@ -31,6 +31,10 @@ final class AppleScriptRunner {
 
     private static func error(_ info: NSDictionary?) -> NowPlayingError {
         let code = (info?[NSAppleScript.errorNumber] as? NSNumber)?.intValue ?? -2700
+        if ProcessInfo.processInfo.environment["MARBLE_LYRICS_DEBUG"] != nil, code != -600 {
+            let message = info?[NSAppleScript.errorMessage] as? String ?? "?"
+            FileHandle.standardError.write(Data("[lyrics] AppleScript error \(code): \(message)\n".utf8))
+        }
         return NowPlayingError(code: code)
     }
 

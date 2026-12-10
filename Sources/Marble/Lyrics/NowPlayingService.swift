@@ -28,6 +28,8 @@ final class NowPlayingService {
     // Touched only on the runner queue.
     private var permission: [PlayerKind: OSStatus] = [:]
     private var lastPermissionCheck: [PlayerKind: TimeInterval] = [:]
+    private var lastError: [PlayerKind: NowPlayingError] = [:]
+    private static let debug = ProcessInfo.processInfo.environment["MARBLE_LYRICS_DEBUG"] != nil
     // Touched only on the main thread.
     private var playingSince: [PlayerKind: TimeInterval] = [:]
     /// What each player last announced in its notification: the fallback without Automation access.
@@ -87,8 +89,14 @@ final class NowPlayingService {
                 case .failure(let e) where e.isPermissionProblem: problems[player] = e
                 case .failure(.noTrack):
                     readings.append(NowPlaying(player: player, state: .stopped, track: nil, position: 0, sampledAt: Monotonic.now()))
-                case .failure: break
+                case .failure(let e):
+                    if Self.debug, self.lastError[player] != e {
+                        FileHandle.standardError.write(Data("[lyrics] reading \(player) failed: \(e)\n".utf8))
+                    }
+                    self.lastError[player] = e
+                    continue
                 }
+                self.lastError[player] = nil
             }
             DispatchQueue.main.async { self.finish(readings, problems, running) }
         }
@@ -119,7 +127,7 @@ final class NowPlayingService {
     private func read(_ player: PlayerKind) -> Result<NowPlaying, NowPlayingError> {
         if let problem = permissionProblem(player) { return .failure(problem) }
         let t0 = Monotonic.now()
-        let result = runner.run(Self.script(for: player))
+        let result = runner.run(PlayerScripts.nowPlaying(player))
         let t1 = Monotonic.now()
         switch result {
         case .success(let d):
@@ -154,7 +162,7 @@ final class NowPlayingService {
             return nil  // let the regular script try again
         case nil:
             lastPermissionCheck[player] = now
-            switch runner.run(Self.consentScript(for: player)) {
+            switch runner.run(PlayerScripts.consent(player)) {
             case .success:
                 permission[player] = noErr
                 return nil
@@ -164,51 +172,5 @@ final class NowPlayingService {
                 return e.isPermissionProblem ? e : nil
             }
         }
-    }
-
-    /// One harmless read, given time for the user to answer macOS's prompt.
-    static func consentScript(for player: PlayerKind) -> String {
-        """
-        if application id "\(player.bundleID)" is not running then error "not running" number -600
-        with timeout of 120 seconds
-            tell application id "\(player.bundleID)" to get player state
-        end timeout
-        """
-    }
-
-    /// `tell application id …` guarded by `is running`, so the script never launches a player.
-    static func script(for player: PlayerKind) -> String {
-        let idProperty = player == .music ? "persistent ID" : "id"
-        return """
-        if application id "\(player.bundleID)" is not running then error "not running" number -600
-        with timeout of 1 second
-            tell application id "\(player.bundleID)"
-                set st to player state as string
-                if st is "stopped" then return {st}
-                set t to current track
-                set n to ""
-                set ar to ""
-                set al to ""
-                set d to missing value
-                set i to ""
-                try
-                    set n to name of t
-                end try
-                try
-                    set ar to artist of t
-                end try
-                try
-                    set al to album of t
-                end try
-                try
-                    set d to duration of t
-                end try
-                try
-                    set i to \(idProperty) of t
-                end try
-                return {st, n, ar, al, d, player position, i}
-            end tell
-        end timeout
-        """
     }
 }
