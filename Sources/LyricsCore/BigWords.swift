@@ -2,7 +2,7 @@ import Foundation
 
 /// Big Words: the current lyric line, huge and centred, built word by word as it's sung. The old
 /// line drifts away when the next one starts, the song's title shows until the singing starts,
-/// and later gaps turn into three breathing dots.
+/// and in a long gap the line fades away (`dots` says how far; Marble leaves that blank).
 /// Everything here is a pure function of the timeline and the song time.
 public enum BigWords {
     /// Seconds a word takes to land.

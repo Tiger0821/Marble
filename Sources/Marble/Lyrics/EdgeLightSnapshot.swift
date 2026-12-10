@@ -103,7 +103,7 @@ enum EdgeLightSnapshot {
                 "\"\(s.words.joined().trimmingCharacters(in: .whitespaces))\" age \(String(format: "%.2f", s.hit.age))"
                     + (s.hit.gone.map { " gone \(String(format: "%.2f", $0))" } ?? "")
             }
-            print("big words: \((shown + slams).joined(separator: ", ")), dots \(String(format: "%.2f", frame.dots)), "
+            print("big words: \((shown + slams).joined(separator: ", ")), "
                   + "beat \(String(format: "%.2f", frame.beat))")
         } else if let t = songTime, column.width > 0 {
             var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette)

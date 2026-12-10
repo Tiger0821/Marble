@@ -30,6 +30,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **No fade at the bottom, no dots in Big Words**: the bust used to thin out over the bottom 8% of
+  the screen; now it runs solid to the edge (the composite's "ground" fade is gone). Big Words no
+  longer shows three breathing dots in a long gap between lines: the screen just stays empty.
 - **Big Words Wild, the intro title, and hiding lyrics on pause** (version 1.6; see the end of
   `BIG_WORDS_PLAN.md`). Lyrics fade away after
   5 s of pause in every mode, and Big Words gives the bust back at that moment (in 1.5 the words

@@ -61,9 +61,6 @@ struct BigWordsFrame: View, Equatable {
 
     var shown: [Shown] = []
     var slams: [Slam] = []
-    var dots = 0.0
-    /// Song time for the dots' breathing; 0 while they're hidden (so still frames compare equal).
-    var breath = 0.0
     /// How much the sung word swells on the beat now.
     var beat = 0.0
     var caption: String?
@@ -92,8 +89,6 @@ struct BigWordsFrame: View, Equatable {
                 }
                 f.slams = scene.hits.map { h in Slam(words: tl.lines[h.group.line].words[h.group.words].map(\.text), hit: h) }
                 f.intro(scene.intro, state)
-                f.dots = scene.dots
-                f.breath = scene.dots > 0 ? t : 0
                 let landed = scene.hits.contains { $0.gone == nil }
                 f.beat = landed ? (beat * 50).rounded() / 50 : 0
                 if state.estimated { f.caption = "Not synced: allow Automation access to sync" }
@@ -111,8 +106,6 @@ struct BigWordsFrame: View, Equatable {
             }
             f.shown = scene.lines.map { Shown(words: tl.lines[$0.index].words.map(\.text), line: $0) }
             f.intro(scene.intro, state)
-            f.dots = scene.dots
-            f.breath = scene.dots > 0 && !reduceMotion ? t : 0
             let singing = scene.lines.contains { $0.words.contains(where: \.current) }
             f.beat = singing && !reduceMotion ? (beat * 50).rounded() / 50 : 0
             if state.estimated { f.caption = "Not synced: allow Automation access to sync" }
@@ -144,7 +137,6 @@ struct BigWordsFrame: View, Equatable {
         ZStack {
             ForEach(shown, id: \.line.index) { s in line(s) }
             ForEach(slams, id: \.hit.group.seed) { s in slam(s) }
-            if dots > 0 { dotsView }
             if intro > 0, let title { titleView(title) }
             if let caption {
                 Text(caption)
@@ -321,22 +313,5 @@ struct BigWordsFrame: View, Equatable {
         .offset(y: (1 - e) * 0.2 * S)
         .blur(radius: (1 - e) * 0.08 * S)
         .opacity(e)
-    }
-
-    private var dotsView: some View {
-        let d = min(size.width, size.height) * 0.03
-        return HStack(spacing: d * 1.1) {
-            ForEach(0..<3, id: \.self) { k in
-                let b = reduceMotion ? 0.7 : 0.5 + 0.5 * sin(2 * .pi * (breath / 1.6 - Double(k) * 0.18))
-                Circle()
-                    .fill(look.accent)
-                    .frame(width: d, height: d)
-                    .shadow(color: look.accent.opacity(look.dark ? 0.6 : 0.3), radius: d * 0.8 * b)
-                    .scaleEffect(0.6 + 0.4 * b)
-                    .opacity(0.35 + 0.65 * b)
-            }
-        }
-        .opacity(dots)
-        .position(x: size.width / 2, y: size.height * Self.middle)
     }
 }
