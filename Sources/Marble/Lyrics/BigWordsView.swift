@@ -133,7 +133,10 @@ struct BigWordsFrame: View, Equatable {
 
     private func line(_ s: Shown) -> some View {
         let (S, placed) = place(s.words)
-        let leave = s.line.leaving * s.line.leaving * (3 - 2 * s.line.leaving)
+        // Leaves fast (an ease-out), so it's mostly gone before the new line's first word lands
+        // in the same place.
+        let k = s.line.leaving
+        let leave = 1 - (1 - k) * (1 - k)
         return ZStack {
             ForEach(Array(placed.enumerated()), id: \.offset) { j, p in
                 let w = s.line.words[j]
@@ -141,9 +144,10 @@ struct BigWordsFrame: View, Equatable {
             }
         }
         .frame(width: size.width, height: size.height)
-        .offset(y: reduceMotion ? 0 : -leave * 0.3 * S)
-        .blur(radius: reduceMotion ? 0 : leave * 0.05 * S)
-        .opacity(s.line.opacity)
+        .scaleEffect(reduceMotion ? 1 : 1 - 0.06 * leave)
+        .offset(y: reduceMotion ? 0 : -leave * 0.45 * S)
+        .blur(radius: reduceMotion ? 0 : leave * 0.12 * S)
+        .opacity(s.line.opacity * (1 - k) * (1 - k))
     }
 
     @ViewBuilder private func word(_ p: Placed, _ w: BigWords.Word, size S: Double) -> some View {
