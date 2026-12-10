@@ -167,7 +167,7 @@ public final class LRCLIBClient: @unchecked Sendable {
             result = try await fetch(simple)
         }
         var asked = false
-        if let backup, Self.wantsBackup(result) {
+        if let backup, Self.wantsBackup(result, for: query) {
             // The backup being down never costs LRCLIB's answer; it's asked again next time.
             if let other = try? await backup.lyrics(for: query) {
                 asked = true
@@ -178,15 +178,38 @@ public final class LRCLIBClient: @unchecked Sendable {
         return result
     }
 
-    /// Nothing, or only plain text: the backup may have synced lyrics. Instrumental is trusted.
-    public static func wantsBackup(_ r: LyricsResult) -> Bool {
-        if case .plain = r { return true }
-        return r == .notFound
+    /// What the backup is asked about: nothing or only plain text (it may have synced lyrics),
+    /// and, for a song with a Chinese, Japanese or Korean title or artist, lyrics timed only line
+    /// by line (NetEase often has those word by word, timed more closely). Instrumental is trusted.
+    public static func wantsBackup(_ r: LyricsResult, for q: LyricsQuery? = nil) -> Bool {
+        switch r {
+        case .plain, .notFound: return true
+        case .instrumental: return false
+        case .synced: return !hasWordTiming(r) && (q.map { looksCJK($0.title) || looksCJK($0.artist) } ?? false)
+        }
+    }
+
+    /// Asking the backup changed in version 2 (word-by-word lyrics): older answers are asked again once.
+    public static let backupVersion = 2
+
+    /// Synced lyrics with `<mm:ss.xx>` word tags.
+    public static func hasWordTiming(_ r: LyricsResult) -> Bool {
+        guard case .synced(let text) = r else { return false }
+        return text.range(of: #"<\d+:\d+(?:[.:]\d+)?>"#, options: .regularExpression) != nil
+    }
+
+    /// Han, kana or Hangul in it.
+    static func looksCJK(_ s: String) -> Bool {
+        s.unicodeScalars.contains { u in
+            let v = u.value
+            return (0x3040...0x30FF).contains(v) || (0x3400...0x9FFF).contains(v) || (0xAC00...0xD7AF).contains(v)
+                || (0xF900...0xFAFF).contains(v)
+        }
     }
 
     static func rank(_ r: LyricsResult) -> Int {
         switch r {
-        case .synced: return 3
+        case .synced: return hasWordTiming(r) ? 4 : 3
         case .plain: return 2
         case .instrumental: return 1
         case .notFound: return 0
@@ -279,6 +302,8 @@ public final class LyricsCache: @unchecked Sendable {
         var result: LyricsResult
         /// Whether the backup was asked too (missing in entries from before there was one).
         var backup: Bool?
+        /// The `LRCLIBClient.backupVersion` it was asked with (missing: 1 if it was asked).
+        var backupVersion: Int?
     }
 
     public let directory: URL
@@ -315,7 +340,8 @@ public final class LyricsCache: @unchecked Sendable {
               TrackInfo.key(artist: e.artist, title: e.title) == q.key else { return nil }
         if e.duration > 0, q.duration > 0, abs(e.duration - q.duration) > LRCLIBClient.durationTolerance { return nil }
         if e.result == .notFound, now().timeIntervalSince(e.fetchedAt) > notFoundTTL { return nil }
-        if withBackup, e.backup != true, LRCLIBClient.wantsBackup(e.result) {
+        let asked = e.backupVersion ?? (e.backup == true ? 1 : 0)
+        if withBackup, asked < LRCLIBClient.backupVersion, LRCLIBClient.wantsBackup(e.result, for: q) {
             return nil
         }
         return e.result
@@ -324,7 +350,7 @@ public final class LyricsCache: @unchecked Sendable {
     public func store(_ result: LyricsResult, for q: LyricsQuery, backupAsked: Bool = false) {
         lock.lock(); defer { lock.unlock() }
         let e = Entry(artist: q.artist, title: q.title, duration: q.duration, fetchedAt: now(), result: result,
-                      backup: backupAsked ? true : nil)
+                      backup: backupAsked ? true : nil, backupVersion: backupAsked ? LRCLIBClient.backupVersion : nil)
         guard let data = try? JSONEncoder().encode(e) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: file(for: q.key), options: .atomic)
