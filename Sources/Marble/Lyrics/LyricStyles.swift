@@ -164,8 +164,8 @@ struct FadeSlideStyle: LyricStyle {
                 Text(c.timeline.lines[k].isBreak ? " " : c.timeline.lines[k].text)
                     .font(a.font())
                     .foregroundStyle(a.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.4)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.7)
                     .scaleEffect(scale, anchor: a.anchor)
                     .opacity(opacity)
             )
@@ -220,8 +220,8 @@ struct BlurFocusStyle: LyricStyle {
                 Text(line.isBreak ? " " : line.text)
                     .font(a.font())
                     .foregroundStyle(away < 0.5 ? a.text : a.dim)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.4)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.7)
                     .scaleEffect(1 - 0.16 * min(1, away), anchor: a.anchor)
                     .blur(radius: a.fontSize * 0.2 * away)
                     .opacity(1 - 0.45 * min(1, away))
@@ -306,19 +306,64 @@ struct RollingColumn: View {
 
     var body: some View {
         let a = c.appearance
-        let slot = a.fontSize * 1.45
         let i = c.current ?? -1
         let u = i >= 0 ? Ease.outCubic(c.entrance(i, over: duration)) : 1
         let focus = Double(i) - distance * (1 - u)
         let reach = Double(a.lines) / 2 + 0.6
         let visible = c.timeline.lines.indices.filter { abs(Double($0) - focus) <= reach }
-        return ZStack(alignment: Alignment(horizontal: a.horizontal, vertical: .center)) {
-            Color.clear
+        return RollingStack(focus: focus, first: visible.first ?? 0, gap: a.fontSize * 0.4,
+                            slot: a.fontSize * 1.45, alignment: a.alignment) {
             ForEach(visible, id: \.self) { k in
-                let d = Double(k) - focus
-                draw(d, k, u)
-                    .offset(y: d * slot)
+                draw(Double(k) - focus, k, u)
             }
+        }
+    }
+}
+
+/// Stacks lines by their real heights (a long line can wrap onto two rows) and slides the
+/// stack so the fractional line index `focus` sits in the middle.
+struct RollingStack: Layout {
+    var focus: Double
+    /// Line index of the first subview.
+    var first: Int
+    var gap: CGFloat
+    /// Spacing used past either end of the stack.
+    var slot: CGFloat
+    var alignment: LyricsAlignment
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)) }
+        var centres: [CGFloat] = []
+        var y: CGFloat = 0
+        for s in sizes {
+            centres.append(y + s.height / 2)
+            y += s.height + gap
+        }
+        // Centre of line k in stack coordinates, extended at `slot` spacing past either end.
+        func centre(_ k: Int) -> CGFloat {
+            if k < 0 { return centres[0] + CGFloat(k) * slot }
+            if k >= centres.count { return centres[centres.count - 1] + CGFloat(k - centres.count + 1) * slot }
+            return centres[k]
+        }
+        let f = focus - Double(first)
+        let lo = Int(f.rounded(.down))
+        let focusY = centre(lo) + (centre(lo + 1) - centre(lo)) * CGFloat(f - Double(lo))
+        let shift = bounds.midY - focusY
+        for (k, s) in sizes.enumerated() {
+            let w = min(s.width, bounds.width)
+            let x: CGFloat
+            switch alignment {
+            case .leading: x = bounds.minX
+            case .center: x = bounds.midX - w / 2
+            case .trailing: x = bounds.maxX - w
+            }
+            subviews[k].place(at: CGPoint(x: x, y: shift + centres[k] - s.height / 2), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: w, height: s.height))
         }
     }
 }
