@@ -390,7 +390,8 @@ struct WallpaperSettingsView: View {
     }
 }
 
-/// Type anything: its SHA-256 walks the drunken bishop, drawn as lines and previewed as you type.
+/// Type anything: its SHA-256 sets a strange attractor and walks the drunken bishop, which steers
+/// the attractor; previewed as you type.
 struct GeneratePhotoView: View {
     let add: (String) -> Void
     @State private var text = ""
@@ -401,7 +402,7 @@ struct GeneratePhotoView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Generate a photo").font(.headline)
-            Text("Type anything. Its SHA-256 hash, two bits at a time, walks a bishop around a 17×9 board (the drunken bishop, as in SSH's randomart). The walk is drawn as lines, so the same text always draws the same picture.")
+            Text("Type anything. Its SHA-256 hash sets the numbers of a strange attractor, and walks a bishop around a 17×9 board two bits at a time (the drunken bishop, as in SSH's randomart). As the bishop walks, it steers the attractor; its steps become the depth. Same text, same picture.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -412,7 +413,7 @@ struct GeneratePhotoView: View {
                 Color.black
                 if let preview { Image(decorative: preview, scale: 1).resizable().interpolation(.high).scaledToFit() }
             }
-            .frame(width: 380, height: 220)
+            .frame(width: 300, height: 300)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             HStack(alignment: .top, spacing: 14) {
                 Text(art)
@@ -441,13 +442,16 @@ struct GeneratePhotoView: View {
             let t = text
             try? await Task.sleep(nanoseconds: 120_000_000)      // wait for a pause in typing
             guard !Task.isCancelled else { return }
-            let pic = await Task.detached(priority: .userInitiated) { HashArt.render(t, cell: 40) }.value
+            let pic = await Task.detached(priority: .userInitiated) { HashArt.render(t, size: 360, iterations: 500_000) }.value
             guard !Task.isCancelled else { return }
             preview = HashArt.cgImage(pic)
             art = pic.walk.randomart
             let w = pic.walk
             let squares = w.visits.filter { $0 > 0 }.count
-            info = "128 moves of 2 bits each\n\(squares) of 153 squares visited\nmost visits on one square: \(w.maxVisits)\nS start · E end"
+            let p = pic.params
+            info = "128 moves of 2 bits each\n\(squares) of 153 squares visited\nmost visits on one square: \(w.maxVisits)\n\n"
+                + String(format: "a %.2f ± %.2f\nb %.2f ± %.2f\nc %.2f   d %.2f\n%d-fold", p.a, HashArt.nudge, p.b, HashArt.nudge, p.c, p.d, p.symmetry)
+                + "\nS (back) → E (front)"
         }
     }
 }

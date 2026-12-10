@@ -9,9 +9,9 @@ import simd
 ///   Marble --dump-relief <photo> <out-dir>
 ///       Writes the intermediate planes (luminance, colour, depth, mask, normals, shaded depth).
 ///
-///   Marble --hash-art <text> <out.png> [--cell 96]
-///       Draws the picture Settings › Generate makes for <text> (SHA-256 → drunken bishop walk)
-///       and prints the randomart box.
+///   Marble --hash-art <text> <out.png> [--size 1024]
+///       Draws the picture Settings › Generate makes for <text> (SHA-256 → a strange attractor
+///       steered by the drunken bishop) and its depth, and prints the randomart box.
 ///
 ///   Marble --snapshot <out.png> [--photo <path>] [--size 1512x982] [--scale 1]
 ///          [--palette black|white|graphite|silver] [--time 4] [--mouse 0.7,0.3] [--swipe] [--click]
@@ -42,12 +42,15 @@ enum CLI {
             return true
         }
         if let i = args.firstIndex(of: "--hash-art"), i + 2 < args.count {
-            let pic = HashArt.render(args[i + 1], cell: Int(value("--cell") ?? "") ?? 96)
+            let pic = HashArt.render(args[i + 1], size: Int(value("--size") ?? "") ?? 1024)
             let out = URL(fileURLWithPath: args[i + 2])
             HashArt.writePNG(pic, to: out)
             HashArt.writeDepth(pic, to: out.deletingPathExtension().appendingPathExtension("depth"))
             print("sha256 \(pic.walk.hex)")
             print(pic.walk.randomart)
+            let p = pic.params
+            print(String(format: "a %.3f b %.3f (± %.2f with the bishop) c %.3f d %.3f, %d-fold, re-hashes %d",
+                         p.a, p.b, HashArt.nudge, p.c, p.d, p.symmetry, p.tries))
             print("wrote \(args[i + 2]) (\(pic.width)×\(pic.height))")
             return true
         }
