@@ -5,6 +5,8 @@ desktop. The head turns to follow your cursor, moving the mouse scatters the eng
 particles, and clicking bare desktop sends a shockwave through it. Monochrome only for V1
 (Black, White, Graphite, Silver backgrounds).
 
+**Working on Marble?** Start with [STATUS.md](STATUS.md): what's done, what's next, and the ground rules.
+
 Inspired by the "3D sculpture" portfolio reel (3d-sculpture-website.vercel.app). That site is a
 WebGL 2.5D trick: one photo plus a depth map draped over a grid, Bayer-dithered, with a
 cursor-driven particle field. Marble rebuilds the same idea natively, and generates the depth
