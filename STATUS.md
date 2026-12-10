@@ -15,10 +15,15 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - `main` is the working version. Everything below is on it and pushed.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
   fixed lyrics design and deleting photos. A v1.1 can be made with `scripts/package.sh`.
-- `swift test`: 47 tests, all passing.
+- `swift test`: 66 tests, all passing.
 
 ## In progress
 
+- **Edge Light** (branch `claude/lyrics-screen-5f237b`, plan in `EDGE_LIGHT_PLAN.md`; built, not merged
+  yet): Settings › Lyrics › Edge light (off by default) puts soft light in the playing song's cover
+  colours along the wallpaper's edges. It drifts, swells as each lyric line starts, and fades out on
+  pause. Covers come from Music or Spotify, else iTunes Search (artist and album only).
+  `Marble --snapshot … --edge-light --lyrics-at 12` draws it with the demo song.
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
   a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.
@@ -74,13 +79,15 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 ## Ideas, not started
 
 - More lyric motions. Original designs only (see the rules below and `REFERENCE_NOTES.md`).
+- Big lyrics a word or two at a time, centred (the other half of the Edge Light reference). Our own design.
 - A v1.1 release with the new Settings.
 - A better face shape for the bust: SHARP is being tried locally (see In progress).
 
 ## Ground rules
 
 - **$0 budget**: free tools and free services only.
-- **V1 is monochrome**: pure black and white, dithered.
+- **V1 is monochrome**: pure black and white, dithered. The one exception is Edge Light: colour from the
+  song's cover, and only when you turn it on.
 - **Public Apple APIs only**. No private frameworks (no MediaRemote). The playing song comes from
   Music and Spotify through AppleScript and their public notifications.
 - **Never commit song lyrics.** Lyrics are fetched while the app runs, from LRCLIB. The demo song
