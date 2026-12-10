@@ -192,7 +192,7 @@ final class WallpaperRenderer: NSObject, MTKViewDelegate {
             timing: SIMD4(Float(fmod(now - epoch, 3600)), reveal, reduceMotion ? 0.4 : 1, pal.ink ? 1 : 0),
             bg: SIMD4(pal.bg, 1), hi: SIMD4(pal.hi, 1), mid: SIMD4(pal.mid, 1),
             distort: SIMD4(0.24 * min(1.4, settings.intensity), 3.2, 0.04, 0.6),
-            density: SIMD4(1.3, 0.08, 0.5, pal.ink ? 0 : 0.07),
+            density: SIMD4(1.3, 0, 0, pal.ink ? 0 : 0.07),   // the bust no longer fades out at the bottom
             revealC: SIMD4(headPx.x / size.x, headPx.y / size.y, 0, Float(Self.burstLife)),
             b0: b[0], b1: b[1], b2: b[2], b3: b[3], b4: b[4], b5: b[5], b6: b[6], b7: b[7])
         let cp = MTLRenderPassDescriptor()

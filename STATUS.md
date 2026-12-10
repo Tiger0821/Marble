@@ -16,17 +16,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
   fixed lyrics design and deleting photos. The app is now 1.6 (build 6), with Big Words (Calm and Wild) and Edge Light
   flowing and swelling on the beat; a v1.6 release can be made with `scripts/package.sh`.
-- `swift test`: 106 tests, all passing.
+- `swift test`: 118 tests, all passing.
 
 ## In progress
-
-- **Big Words Wild, the intro title, and hiding lyrics on pause** (version 1.6, branch
-  `claude/lyrics-screen-5f237b`; see the end of `BIG_WORDS_PLAN.md`). Lyrics fade away after
-  5 s of pause in every mode, and Big Words gives the bust back at that moment (in 1.5 the words
-  stayed over the bust). Big Words shows the song's title in the intro. A Motion choice (Calm /
-  Wild) under Where: Wild slams in one word at a time from close to the camera with zoom trails,
-  squashes on impact, kicks on the beat, and the next word knocks it away; colours take turns
-  through the cover's. Checked with snapshots and a demo clip; not yet seen live.
 
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
@@ -38,6 +30,23 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Backup lyrics from NetEase** (`LyricsCore/NetEase.swift`): when LRCLIB has no lyrics, or only
+  unsynced text, Marble asks NetEase Cloud Music with the title and artist. It only takes a song
+  whose title matches (Traditional and Simplified Chinese count as the same) and whose length is
+  within 3 s, by the same artist or within 1.5 s. Credit lines and 【…】 notices are dropped.
+  Settings › Lyrics › Backup lyrics (on by default). NetEase's endpoints aren't an official public
+  API: if they change, songs just go back to "No lyrics found". Old "not found" answers in the cache
+  are looked up again once. `Marble --lyrics "Artist" "Title" [--no-backup]` checks a song.
+- **No fade at the bottom, no dots in Big Words**: the bust used to thin out over the bottom 8% of
+  the screen; now it runs solid to the edge (the composite's "ground" fade is gone). Big Words no
+  longer shows three breathing dots in a long gap between lines: the screen just stays empty.
+- **Big Words Wild, the intro title, and hiding lyrics on pause** (version 1.6; see the end of
+  `BIG_WORDS_PLAN.md`). Lyrics fade away after
+  5 s of pause in every mode, and Big Words gives the bust back at that moment (in 1.5 the words
+  stayed over the bust). Big Words shows the song's title in the intro. A Motion choice (Calm /
+  Wild) under Where: Wild slams in one word at a time from close to the camera with zoom trails,
+  squashes on impact, kicks on the beat, and the next word knocks it away; colours take turns
+  through the cover's. Checked with snapshots and a demo clip; not yet seen live.
 - **Big Words** (version 1.5, plan in `BIG_WORDS_PLAN.md`). A third Where tile in Settings › Lyrics: the current line, huge and centred on the
   main screen, each word landing in place as it's sung, the sung word in the cover's most vivid
   colour and swelling on the beat. While a song with lyrics plays, the bust fades away behind a
@@ -123,7 +132,8 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   song's cover, and only when you turn it on.
 - **Public Apple APIs only**. No private frameworks (no MediaRemote). The playing song comes from
   Music and Spotify through AppleScript and their public notifications.
-- **Never commit song lyrics.** Lyrics are fetched while the app runs, from LRCLIB. The demo song
+- **Never commit song lyrics.** Lyrics are fetched while the app runs, from LRCLIB (NetEase Cloud
+  Music as the backup). Tests use invented lines only. The demo song
   (`--lyrics-demo`) is invented for this project.
 - **Lyrics look is our own.** VoxelVerse is only a reference for the general feel. Don't copy its
   code, assets, fonts, style names or branding, and don't download, decompile or work around the paid app.
@@ -159,7 +169,7 @@ signature (then macOS may ask for Automation permission again after each build).
 |---|---|
 | `Sources/Marble/` | The app: `AppDelegate`, `Engine`, `Renderer`, `Shaders`, `ReliefBuilder` (photo → relief), `PictureLayout` (where the picture and lyrics go), `BustModel` (the `.bust` mesh), `SettingsWindow`, `StaticBackdrop`, `PhotoLibrary` |
 | `Sources/Marble/Lyrics/` | Lyrics: now playing, controller, styles, floating panel, settings |
-| `Sources/LyricsCore/` | LRC parser, timeline and LRCLIB client (covered by `Tests/LyricsCoreTests`) |
+| `Sources/LyricsCore/` | LRC parser, timeline, LRCLIB client and the NetEase backup (covered by `Tests/LyricsCoreTests`) |
 | `Photos/` | Built-in photos, and `tim-wired.bust` (the 3D model) |
 | `tools/3d/` | The 3D bust pipeline (Python + Blender) |
 | `scripts/` | `build-app.sh`, `package.sh`, `fetch-model.sh` |

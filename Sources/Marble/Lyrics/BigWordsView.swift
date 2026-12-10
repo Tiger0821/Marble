@@ -74,9 +74,6 @@ struct BigWordsFrame: View, Equatable {
     var shake = CGSize.zero
     /// Flight: song time for the camera's slow drift.
     var drift = 0.0
-    var dots = 0.0
-    /// Song time for the dots' breathing; 0 while they're hidden (so still frames compare equal).
-    var breath = 0.0
     /// How much the sung word swells on the beat now.
     var beat = 0.0
     var caption: String?
@@ -105,8 +102,6 @@ struct BigWordsFrame: View, Equatable {
                 }
                 f.slams = scene.hits.map { h in Slam(words: tl.lines[h.group.line].words[h.group.words].map(\.text), hit: h) }
                 f.intro(scene.intro, state)
-                f.dots = scene.dots
-                f.breath = scene.dots > 0 ? t : 0
                 let landed = scene.hits.contains { $0.gone == nil }
                 f.beat = landed ? (beat * 50).rounded() / 50 : 0
                 if let h = scene.hits.last(where: { $0.gone == nil }) {
@@ -130,7 +125,6 @@ struct BigWordsFrame: View, Equatable {
                     f.title = track.title
                     f.artist = track.artist.isEmpty ? nil : track.artist
                 }
-                f.breath = scene.dots > 0 ? t : 0
                 f.drift = t
                 let singing = scene.items.contains { item in
                     if case .words = item.kind { return abs(item.ahead) < 0.5 }
@@ -152,8 +146,6 @@ struct BigWordsFrame: View, Equatable {
             }
             f.shown = scene.lines.map { Shown(words: tl.lines[$0.index].words.map(\.text), line: $0) }
             f.intro(scene.intro, state)
-            f.dots = scene.dots
-            f.breath = scene.dots > 0 && !reduceMotion ? t : 0
             let singing = scene.lines.contains { $0.words.contains(where: \.current) }
             f.beat = singing && !reduceMotion ? (beat * 50).rounded() / 50 : 0
             if state.estimated { f.caption = "Not synced: allow Automation access to sync" }
@@ -187,7 +179,6 @@ struct BigWordsFrame: View, Equatable {
             ZStack { ForEach(slams, id: \.hit.group.seed) { s in slam(s) } }
                 .offset(x: shake.width * size.width, y: shake.height * size.height)
             ForEach(flights, id: \.item.kind) { f in flown(f) }
-            if dots > 0 { dotsView(at: Self.middle).opacity(dots) }
             if intro > 0, let title { titleView(title) }
             if let caption {
                 Text(caption)
@@ -349,7 +340,7 @@ struct BigWordsFrame: View, Equatable {
     static let focus = 0.56
 
     /// A Flight stop, drawn where the camera sees it: smaller, higher, softer and fainter with
-    /// distance; bigger, lower and streaking once passed. The beat nudges the camera forward, and
+    /// distance; bigger, lower and streaking once passed (rests are empty). The beat nudges the camera forward, and
     /// the camera drifts slowly, nearer things shifting more.
     private func flown(_ f: Flown) -> some View {
         let item = f.item
@@ -362,7 +353,7 @@ struct BigWordsFrame: View, Equatable {
             switch item.kind {
             case .words: flightWords(f.words, focus: FlightWords.focus(ahead: d))
             case .title: if let title { flightTitle(title) }
-            case .rest: dotsView(at: Self.focus)
+            case .rest: EmptyView()
             }
         }
         .frame(width: size.width, height: size.height)
@@ -431,21 +422,5 @@ struct BigWordsFrame: View, Equatable {
         .offset(y: (1 - e) * 0.2 * S)
         .blur(radius: (1 - e) * 0.08 * S)
         .opacity(e)
-    }
-
-    private func dotsView(at y: Double) -> some View {
-        let d = min(size.width, size.height) * 0.03
-        return HStack(spacing: d * 1.1) {
-            ForEach(0..<3, id: \.self) { k in
-                let b = reduceMotion ? 0.7 : 0.5 + 0.5 * sin(2 * .pi * (breath / 1.6 - Double(k) * 0.18))
-                Circle()
-                    .fill(look.accent)
-                    .frame(width: d, height: d)
-                    .shadow(color: look.accent.opacity(look.dark ? 0.6 : 0.3), radius: d * 0.8 * b)
-                    .scaleEffect(0.6 + 0.4 * b)
-                    .opacity(0.35 + 0.65 * b)
-            }
-        }
-        .position(x: size.width / 2, y: size.height * y)
     }
 }

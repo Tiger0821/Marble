@@ -40,7 +40,10 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   **Big Words** (`BigWordsView`, `LyricsCore/BigWords.swift`) shows only the current line, huge
   and centred, building word by word; the bust hides while a song with lyrics plays. Its Wild
   motion (`LyricsCore/WildWords.swift`) slams in one word at a time instead. Lyrics fade away
-  after 5 s of pause.
+  after 5 s of pause. Lyrics come from LRCLIB; when it has none (or only unsynced text), the
+  **Backup lyrics** switch (on by default) asks NetEase Cloud Music (`LyricsCore/NetEase.swift`)
+  with the title and artist, keeping only a song whose title and length match. Its credit lines
+  (作词, 作曲 …) and 【…】 notices are dropped.
 - **About**: version, photo, model, GPU, shortcuts and credits.
 
 The preview only draws while you can see it.

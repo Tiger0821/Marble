@@ -132,7 +132,8 @@ public enum LRCLIBError: Error, Equatable {
 }
 
 /// Client for the free LRCLIB API (https://lrclib.net/docs): `/api/get` for an exact match,
-/// then `/api/search`. Results, including "not found", are cached on disk.
+/// then `/api/search`, then the `backup` (if set) when that found nothing or only plain text.
+/// Results, including "not found", are cached on disk.
 public final class LRCLIBClient: @unchecked Sendable {
     public static let defaultBase = URL(string: "https://lrclib.net")!
     /// Generic client name: no user or machine details.
@@ -143,6 +144,14 @@ public final class LRCLIBClient: @unchecked Sendable {
     private let http: HTTPClient
     private let cache: LyricsCache?
     private let base: URL
+    private let lock = NSLock()
+    private var _backup: LyricsBackup?
+
+    /// Asked when LRCLIB has nothing, or only plain text (NetEase, when switched on).
+    public var backup: LyricsBackup? {
+        get { lock.lock(); defer { lock.unlock() }; return _backup }
+        set { lock.lock(); _backup = newValue; lock.unlock() }
+    }
 
     public init(http: HTTPClient = URLSessionHTTPClient(), cache: LyricsCache? = nil, base: URL = LRCLIBClient.defaultBase) {
         self.http = http
@@ -151,13 +160,37 @@ public final class LRCLIBClient: @unchecked Sendable {
     }
 
     public func lyrics(for query: LyricsQuery) async throws -> LyricsResult {
-        if let hit = cache?.lookup(query) { return hit }
+        let backup = self.backup
+        if let hit = cache?.lookup(query, withBackup: backup != nil) { return hit }
         var result = try await fetch(query)
         if result == .notFound, let simple = query.simplified {
             result = try await fetch(simple)
         }
-        cache?.store(result, for: query)
+        var asked = false
+        if let backup, Self.wantsBackup(result) {
+            // The backup being down never costs LRCLIB's answer; it's asked again next time.
+            if let other = try? await backup.lyrics(for: query) {
+                asked = true
+                if Self.rank(other) > Self.rank(result) { result = other }
+            }
+        }
+        cache?.store(result, for: query, backupAsked: asked)
         return result
+    }
+
+    /// Nothing, or only plain text: the backup may have synced lyrics. Instrumental is trusted.
+    public static func wantsBackup(_ r: LyricsResult) -> Bool {
+        if case .plain = r { return true }
+        return r == .notFound
+    }
+
+    static func rank(_ r: LyricsResult) -> Int {
+        switch r {
+        case .synced: return 3
+        case .plain: return 2
+        case .instrumental: return 1
+        case .notFound: return 0
+        }
     }
 
     private func fetch(_ q: LyricsQuery) async throws -> LyricsResult {
@@ -244,6 +277,8 @@ public final class LyricsCache: @unchecked Sendable {
         var duration: TimeInterval
         var fetchedAt: Date
         var result: LyricsResult
+        /// Whether the backup was asked too (missing in entries from before there was one).
+        var backup: Bool?
     }
 
     public let directory: URL
@@ -271,19 +306,25 @@ public final class LyricsCache: @unchecked Sendable {
         return directory.appendingPathComponent(String(format: "%016llx.json", h))
     }
 
-    public func lookup(_ q: LyricsQuery) -> LyricsResult? {
+    /// `withBackup`: a backup is switched on, so "not found" or plain text that it wasn't asked
+    /// about is a miss (it may do better).
+    public func lookup(_ q: LyricsQuery, withBackup: Bool = false) -> LyricsResult? {
         lock.lock(); defer { lock.unlock() }
         guard let data = try? Data(contentsOf: file(for: q.key)),
               let e = try? JSONDecoder().decode(Entry.self, from: data),
               TrackInfo.key(artist: e.artist, title: e.title) == q.key else { return nil }
         if e.duration > 0, q.duration > 0, abs(e.duration - q.duration) > LRCLIBClient.durationTolerance { return nil }
         if e.result == .notFound, now().timeIntervalSince(e.fetchedAt) > notFoundTTL { return nil }
+        if withBackup, e.backup != true, LRCLIBClient.wantsBackup(e.result) {
+            return nil
+        }
         return e.result
     }
 
-    public func store(_ result: LyricsResult, for q: LyricsQuery) {
+    public func store(_ result: LyricsResult, for q: LyricsQuery, backupAsked: Bool = false) {
         lock.lock(); defer { lock.unlock() }
-        let e = Entry(artist: q.artist, title: q.title, duration: q.duration, fetchedAt: now(), result: result)
+        let e = Entry(artist: q.artist, title: q.title, duration: q.duration, fetchedAt: now(), result: result,
+                      backup: backupAsked ? true : nil)
         guard let data = try? JSONEncoder().encode(e) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? data.write(to: file(for: q.key), options: .atomic)

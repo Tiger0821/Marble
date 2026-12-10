@@ -50,7 +50,7 @@ separate app.
 - Now-playing detection for Spotify and Apple Music, via AppleScript. It only polls apps that
   are already running and never launches them.
 - Lyrics from the free LRCLIB API: synced LRC first, then plain text, then "No lyrics found",
-  cached on disk.
+  cached on disk. NetEase Cloud Music is the backup when LRCLIB has nothing or only plain text.
 - An LRC parser that handles multiple timestamps per line and the `[offset:]` tag.
 - A smooth sync engine: interpolated position, binary-search line lookup, and word progress
   estimated by character count. It handles seeking, pausing and track changes.
