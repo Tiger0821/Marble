@@ -86,6 +86,7 @@ and drops to half frame rate when idle.
 .build/release/Marble --snapshot /tmp/f.png --clicks 12 --frames 8   # consecutive frames, for flicker
 .build/release/Marble --snapshot /tmp/l.png --edge-light --lyrics-at 12.3   # edge light + demo lyrics
 .build/release/Marble --cover-colors cover.png    # the edge light's colours for a picture
+.build/release/Marble --beats song.wav --summary   # the beats the edge light would bounce to, and the tempo
 ```
 
 Marble opts out of macOS Game Mode (`GCSupportsGameMode` / `LSSupportsGameMode` = false).
