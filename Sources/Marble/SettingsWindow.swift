@@ -237,6 +237,9 @@ struct WallpaperSettingsView: View {
                     .frame(width: 72, height: 72)
                 Text("Add…").font(.caption).foregroundStyle(.secondary)
             }
+            // A plain button only takes clicks on what it draws: make the whole tile (the empty
+            // inside of the dashed box too) clickable.
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
