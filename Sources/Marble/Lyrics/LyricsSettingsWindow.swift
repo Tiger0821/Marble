@@ -22,11 +22,14 @@ final class LyricsSettingsBridge: ObservableObject {
 struct LyricsSettingsView: View {
     let lyrics: LyricsController
     @ObservedObject var bridge: LyricsSettingsBridge
+    /// The Bounce slider while it's dragged: the preview follows it, and it's saved on release.
+    @State private var bounce = LyricsSettings.shared.bounce
     private var s: LyricsSettings { .shared }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            LyricsLivePreview(columnWidth: columnWidth, edgeLight: s.edgeLight && s.enabled, paletteIndex: Settings.shared.paletteIndex)
+            LyricsLivePreview(columnWidth: columnWidth, edgeLight: s.edgeLight && s.enabled, bounce: bounce,
+                              paletteIndex: Settings.shared.paletteIndex)
                 .frame(minHeight: 270, maxHeight: .infinity)
 
             HStack(alignment: .top, spacing: 48) {
@@ -91,6 +94,25 @@ struct LyricsSettingsView: View {
             }
             .disabled(!s.enabled)
             .help("Takes the colours from the cover in Music or Spotify, or finds it by artist and album on iTunes Search.")
+
+            HStack(spacing: 12) {
+                Text("Bounce").font(.headline)
+                HStack(spacing: 6) {
+                    Text("Off").font(.caption).foregroundStyle(.secondary)
+                    Slider(value: $bounce, in: 0...1) { editing in
+                        if !editing { s.bounce = bounce }
+                    }
+                    .frame(width: 180)
+                    Text("Wild").font(.caption).foregroundStyle(.secondary)
+                }
+                Text(lyrics.beatStatus ?? "The light punches on the music's beat. macOS asks once to let Marble hear Music or Spotify.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .disabled(!s.enabled || !s.edgeLight)
+            .help("Marble measures only how loud Music or Spotify is, to find the beat. Nothing is recorded, kept or sent. Off: the light only swells with each lyric line.")
         }
         .padding(24)
     }
@@ -114,6 +136,7 @@ struct LyricsLivePreview: View {
     let columnWidth: CGFloat
     /// Passed in (not read from settings) so the preview redraws when they change.
     var edgeLight = false
+    var bounce = 0.0
     var paletteIndex = Settings.shared.paletteIndex
 
     static let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
@@ -126,7 +149,7 @@ struct LyricsLivePreview: View {
     var body: some View {
         GeometryReader { g in
             if edgeLight {
-                EdgeLightPreview(palette: Settings.palettes[paletteIndex])
+                EdgeLightPreview(palette: Settings.palettes[paletteIndex], bounce: bounce)
             }
             TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
                 let t = Self.songTime(context.date)
@@ -151,19 +174,25 @@ struct LyricsLivePreview: View {
 }
 
 /// The edge light in the Lyrics preview, with the demo song's invented colours, swelling with
-/// the demo lyrics.
+/// the demo lyrics and bouncing on its pretend beat.
 struct EdgeLightPreview: NSViewRepresentable {
     let palette: Palette
+    var bounce = 0.0
 
     func makeNSView(context: Context) -> EdgeLightView {
         let v = EdgeLightView(frame: .zero)
         v.light.setColors(DemoPlayback.coverColors, fade: 0)
-        v.source = { (true, LyricsLivePreview.timeline.swell(at: LyricsLivePreview.songTime(Date()))) }
+        v.source = {
+            let t = LyricsLivePreview.songTime(Date())
+            return (true, LyricsLivePreview.timeline.swell(at: t),
+                    BeatBounce.metronome(at: t, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat))
+        }
         return v
     }
 
     func updateNSView(_ v: EdgeLightView, context: Context) {
         v.light.dark = !palette.ink
+        v.bounce = bounce
         v.wake()
     }
 }

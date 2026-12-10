@@ -21,6 +21,12 @@ final class LyricsController {
 
     private var wallpaperHost: NSHostingView<LyricsView>?
     private var edgeLight: EdgeLightView?
+    /// Hears the player for the edge light's bounce (a `BeatListener`, macOS 14.2+).
+    private var beatListener: AnyObject?
+    private var beats = BeatBounce()
+    private var listeningSince: TimeInterval?
+    private var hearingBeats = false
+    private var beatStatusTimer: Timer?
     private var panel: FloatingLyricsPanel?
     private var editHotKey: HotKey?
     private var escHotKey: HotKey?
@@ -141,6 +147,7 @@ final class LyricsController {
     private func stopEverything() {
         cover.cancel()
         coverFor = nil
+        stopBeats()
         edgeLight?.removeFromSuperview()
         edgeLight = nil
         service.stop()
@@ -261,6 +268,7 @@ final class LyricsController {
     /// the lyrics. Called on every poll; it only wakes the light when there's something to show.
     private func updateEdgeLight() {
         guard settings.enabled, settings.edgeLight, let container = wallpaper.primaryContainer else {
+            stopBeats()
             edgeLight?.removeFromSuperview()
             edgeLight = nil
             return
@@ -268,7 +276,7 @@ final class LyricsController {
         if edgeLight?.superview !== container {
             edgeLight?.removeFromSuperview()
             let v = EdgeLightView(frame: container.bounds)
-            v.source = { [weak self] in self?.edgeLightSource() ?? (false, 0) }
+            v.source = { [weak self] in self?.edgeLightSource() ?? (false, 0, 0) }
             container.addSubview(v, positioned: .above, relativeTo: container.subviews.first { $0 is MTKView })
             edgeLight = v
             log("edge light on, \(container.bounds)")
@@ -277,16 +285,86 @@ final class LyricsController {
         let palette = Settings.shared.palette
         v.light.dark = !palette.ink
         v.light.setColors(model.coverColors.isEmpty ? EdgeLightLayer.fallback(palette) : model.coverColors, fade: 1.5)
+        v.bounce = settings.bounce
         v.visible = wallpaper.primaryVisible
+        updateBeats()
         v.wake()
     }
 
-    /// Whether music plays, and how much the light swells for the current lyric line.
-    private func edgeLightSource() -> (playing: Bool, swell: Double) {
+    /// Whether music plays, how much the light swells for the current lyric line, and the beat's
+    /// throw (heard from the player, or the demo song's pretend beat).
+    private func edgeLightSource() -> (playing: Bool, swell: Double, beat: Double) {
         let st = model.state
         let playing = st.playing && st.track != nil
-        guard playing, st.phase == .lyrics, let tl = st.timeline else { return (playing, 0) }
-        return (true, tl.swell(at: model.lyricTime(at: Monotonic.now())))
+        let now = Monotonic.now()
+        guard playing else { return (false, 0, 0) }
+        let beat = demo != nil
+            ? BeatBounce.metronome(at: model.lyricTime(at: now), bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat)
+            : beats.value(at: now)
+        guard st.phase == .lyrics, let tl = st.timeline else { return (true, 0, beat) }
+        return (true, tl.swell(at: model.lyricTime(at: now)), beat)
+    }
+
+    // MARK: Beat bounce
+
+    /// Listens to the player while the light is up with Bounce on, a song plays and the wallpaper
+    /// shows; otherwise lets go (so macOS's recording indicator goes away too).
+    private func updateBeats() {
+        guard #available(macOS 14.2, *) else { return }
+        guard settings.bounce > 0, edgeLight != nil, wallpaper.primaryVisible, demo == nil,
+              model.state.playing, let player = status.current?.player else {
+            stopBeats()
+            return
+        }
+        let listener: BeatListener
+        if let l = beatListener as? BeatListener {
+            listener = l
+        } else {
+            listener = BeatListener()
+            listener.onBeat = { [weak self] b in self?.beats.hit(b) }
+            listener.onHearingChange = { [weak self] hearing in
+                guard let self else { return }
+                self.log("beats: \(hearing ? "hearing sound" : "hearing nothing")")
+                self.hearingBeats = hearing
+                self.postStatus()
+            }
+            beatListener = listener
+        }
+        let wasListening = !listener.processes.isEmpty
+        let ok = listener.listen(to: player)
+        if ok && !wasListening {
+            log("beats: listening to \(player.displayName)")
+            listeningSince = Monotonic.now()
+            // Settings says so if nothing comes through (no permission) after a few seconds.
+            beatStatusTimer?.invalidate()
+            beatStatusTimer = Timer.scheduledTimer(withTimeInterval: 3.5, repeats: false) { [weak self] _ in self?.postStatus() }
+        } else if !ok {
+            listeningSince = nil
+        }
+    }
+
+    private func stopBeats() {
+        if #available(macOS 14.2, *) { (beatListener as? BeatListener)?.stop() }
+        beatListener = nil
+        beats.reset()
+        listeningSince = nil
+        beatStatusTimer?.invalidate()
+        beatStatusTimer = nil
+        if hearingBeats {
+            hearingBeats = false
+            postStatus()
+        }
+    }
+
+    /// A line for Settings about the bounce, or nil when there's nothing to say.
+    var beatStatus: String? {
+        guard settings.enabled, settings.edgeLight, settings.bounce > 0 else { return nil }
+        guard #available(macOS 14.2, *) else { return "Bouncing on the beat needs macOS 14.2 or later." }
+        if hearingBeats { return "Hearing the beat." }
+        if let since = listeningSince, Monotonic.now() - since > 3 {
+            return "Not hearing the music. Allow Marble in System Settings › Privacy & Security › Screen & System Audio Recording."
+        }
+        return nil
     }
 
     // MARK: Floating panel

@@ -132,36 +132,49 @@ struct Biquad {
 }
 
 /// How far the edge light is thrown by the beats: a quick punch up to the beat's strength, then a
-/// springy fall that dips a little below rest before it settles, like a bounce.
+/// springy fall that dips a little below rest before it settles, like a bounce. Beats can be
+/// added before they're due (the listener moves them later by the speakers' delay).
 public struct BeatBounce {
     /// Seconds to reach the top, how quickly the bounce dies away (1/e), and the spring's period.
     public static let attack = 0.03
-    public static let decay = 0.11
-    public static let period = 0.42
+    public static let decay = 0.15
+    public static let period = 0.5
 
-    private var last: Beat?
-    private var previous: Beat?
+    private var beats: [Beat] = []
 
     public init() {}
 
-    /// A beat hit at `time` (any clock, as long as `value(at:)` uses the same one).
+    /// A beat that hits at `beat.time` (any clock, as long as `value(at:)` uses the same one).
     public mutating func hit(_ beat: Beat) {
-        previous = last
-        last = beat
+        beats.append(beat)
+        beats.sort { $0.time < $1.time }
+        if beats.count > 6 { beats.removeFirst(beats.count - 6) }
     }
 
-    public mutating func reset() {
-        last = nil
-        previous = nil
-    }
+    public mutating func reset() { beats.removeAll() }
 
     /// The throw at `time`, about -0.15…1. While a new beat rises, the old one isn't cut off.
     public func value(at time: TimeInterval) -> Double {
-        guard let last else { return 0 }
+        guard let i = beats.lastIndex(where: { $0.time <= time }) else { return 0 }
+        let last = beats[i]
         let now = Self.shape(time - last.time) * last.strength
-        if time - last.time < Self.attack, let previous {
+        if time - last.time < Self.attack, i > 0 {
+            let previous = beats[i - 1]
             return max(now, Self.shape(time - previous.time) * previous.strength)
         }
+        return now
+    }
+
+    /// The throw for a steady pretend beat (the demo song and the Settings preview): `bpm` beats a
+    /// minute from `start`, the first of every four a little harder.
+    public static func metronome(at time: TimeInterval, bpm: Double, start: TimeInterval = 0) -> Double {
+        let gap = 60 / bpm
+        guard time >= start, gap > 0 else { return 0 }
+        let k = ((time - start) / gap).rounded(.down)
+        let strength = { (k: Double) in k.truncatingRemainder(dividingBy: 4) == 0 ? 1.0 : 0.75 }
+        let since = time - start - k * gap
+        let now = shape(since) * strength(k)
+        if since < attack, k > 0 { return max(now, shape(since + gap) * strength(k - 1)) }
         return now
     }
 

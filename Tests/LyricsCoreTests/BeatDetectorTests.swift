@@ -169,4 +169,22 @@ final class BeatBounceTests: XCTestCase {
         b.reset()
         XCTAssertEqual(b.value(at: 1.1), 0)
     }
+
+    func testABeatAddedEarlyWaitsForItsTime() {
+        var b = BeatBounce()
+        b.hit(Beat(time: 1, strength: 1))
+        let before = b.value(at: 1.2)
+        b.hit(Beat(time: 1.5, strength: 1))          // heard later, through slow speakers
+        XCTAssertEqual(b.value(at: 1.2), before, accuracy: 1e-12, "the bounce under way isn't cut")
+        XCTAssertEqual(b.value(at: 1.5 + BeatBounce.attack), 1, accuracy: 1e-9)
+    }
+
+    func testMetronomeAccentsTheFirstOfFour() {
+        let bpm = 120.0, gap = 0.5
+        XCTAssertEqual(BeatBounce.metronome(at: 1.9, bpm: bpm, start: 2), 0, "nothing before it starts")
+        XCTAssertEqual(BeatBounce.metronome(at: 2 + BeatBounce.attack, bpm: bpm, start: 2), 1, accuracy: 1e-9)
+        XCTAssertEqual(BeatBounce.metronome(at: 2 + gap + BeatBounce.attack, bpm: bpm, start: 2), 0.75, accuracy: 1e-9)
+        XCTAssertEqual(BeatBounce.metronome(at: 2 + 4 * gap + BeatBounce.attack, bpm: bpm, start: 2), 1, accuracy: 1e-9)
+        XCTAssertLessThan(BeatBounce.metronome(at: 2 + gap * 0.6, bpm: bpm, start: 2), 0.1, "fallen back between beats")
+    }
 }

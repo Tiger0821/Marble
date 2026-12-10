@@ -6,9 +6,10 @@ import SwiftUI
 import LyricsCore
 
 /// `Marble --snapshot <out.png> … --edge-light [--cover <image> | --colors #hex,#hex] [--light-time 7]
-/// [--lyrics-at 12.3]`: after the wallpaper is rendered, draws the edge light over it with the
-/// same Core Animation layer the app uses (through `CARenderer`), and with `--lyrics-at` the
-/// invented demo song's lyrics in their column at that song time (which also sets the swell).
+/// [--bounce 0.8 [--beat 1]] [--lyrics-at 12.3]`: after the wallpaper is rendered, draws the edge
+/// light over it with the same Core Animation layer the app uses (through `CARenderer`), and with
+/// `--lyrics-at` the invented demo song's lyrics in their column at that song time (which also sets
+/// the swell). `--bounce` adds the beat's throw: `--beat`, or the demo song's pretend beat.
 enum EdgeLightSnapshot {
     static func overlay(file: String, column: NSRect, pointScale: Double, value: (String) -> String?, flag: (String) -> Bool) {
         guard let data = FileManager.default.contents(atPath: file),
@@ -55,11 +56,15 @@ enum EdgeLightSnapshot {
             light.setColors(colors, fade: 0)
             let swell = songTime.map { timeline.swell(at: $0) } ?? 0
             let time = Double(value("--light-time") ?? "") ?? 7
+            let bounce = Double(value("--bounce") ?? "") ?? 0
+            let beat = Double(value("--beat") ?? "")
+                ?? songTime.map { BeatBounce.metronome(at: $0, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat) } ?? 0
+            let thrown = beat * bounce
             light.show(EdgeLightScene.patches(width: Double(W), height: Double(H), colors: light.colorCount,
-                                              time: time, swell: swell, level: 1), step: 0)
+                                              time: time, swell: swell, level: 1, punch: thrown, flash: max(0, thrown)), step: 0)
             root.addSublayer(light)
             print("edge light: \(colors.map(\.hex).joined(separator: " ")), swell \(String(format: "%.2f", swell)), "
-                  + "\(light.dark ? "screen" : "multiply")")
+                  + "throw \(String(format: "%.2f", thrown)), \(light.dark ? "screen" : "multiply")")
         }
         if let t = songTime, column.width > 0 {
             var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette)

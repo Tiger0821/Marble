@@ -121,17 +121,27 @@ final class EdgeLightLayer: CALayer {
     }()
 }
 
-/// Hosts an `EdgeLightLayer` and moves it 30 times a second while it's on screen and lit:
-/// drifting, swelling with the lyrics, fading in when music plays and out when it stops.
-/// With Reduce Motion it doesn't drift or swell, and stops updating once faded.
+/// Hosts an `EdgeLightLayer` and moves it while it's on screen and lit (60 times a second when it
+/// bounces on the beat, else 30): drifting, swelling with the lyrics, punching on each beat, fading
+/// in when music plays and out when it stops. With Reduce Motion it doesn't drift, swell or jump;
+/// beats only brighten it a little.
 final class EdgeLightView: NSView {
     let light = EdgeLightLayer()
-    /// Read every update: whether music is playing, and the swell (0…1) right now.
-    var source: () -> (playing: Bool, swell: Double) = { (false, 0) }
+    /// Read every update: whether music is playing, the swell (0…1) for the lyric line, and the
+    /// beat's throw right now (about -0.15…1, from `BeatBounce`; 0 with no beat to follow).
+    var source: () -> (playing: Bool, swell: Double, beat: Double) = { (false, 0, 0) }
+    /// How hard beats throw the light, 0…1 (the Bounce setting).
+    var bounce = 0.0 {
+        didSet {
+            guard bounce != oldValue, timer != nil else { return }
+            stop()
+            wake()
+        }
+    }
     /// Whether anyone can see it (the wallpaper isn't paused or covered).
     var visible = true { didSet { if visible != oldValue { wake() } } }
 
-    static let fps = 30.0
+    private var fps: Double { bounce > 0 ? 60 : 30 }
     private var timer: Timer?
     private var level = 0.0
     private var lastTick: TimeInterval?
@@ -163,9 +173,9 @@ final class EdgeLightView: NSView {
         guard visible, window != nil else { stop(); return }
         guard timer == nil else { return }
         let target = source().playing ? 1.0 : 0.0
-        if level == target && (target == 0 || Self.reduceMotion) { return }
+        if level == target && settled(target) { return }
         lastTick = nil
-        let t = Timer(timeInterval: 1 / Self.fps, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: 1 / fps, repeats: true) { [weak self] _ in self?.tick() }
         t.tolerance = 0.004
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -184,6 +194,11 @@ final class EdgeLightView: NSView {
 
     private static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
+    /// Nothing left to move at this level: faded out, or still (Reduce Motion) with no beats to flash.
+    private func settled(_ target: Double) -> Bool {
+        target == 0 || (Self.reduceMotion && bounce == 0)
+    }
+
     private func tick() {
         guard visible else { stop(); return }
         let now = Monotonic.now()
@@ -193,16 +208,18 @@ final class EdgeLightView: NSView {
         let target = s.playing ? 1.0 : 0.0
         // In over about 1.2 s, out over 1.6 s.
         level = target > level ? min(target, level + dt / 1.2) : max(target, level - dt / 1.6)
-        draw(step: 1 / Self.fps, swell: s.swell, now: now)
-        if level == target && (target == 0 || Self.reduceMotion) { stop() }
+        draw(step: 1 / fps, swell: s.swell, beat: s.beat, now: now)
+        if level == target && settled(target) { stop() }
     }
 
-    private func draw(step: TimeInterval, swell: Double = 0, now: TimeInterval = Monotonic.now()) {
+    private func draw(step: TimeInterval, swell: Double = 0, beat: Double = 0, now: TimeInterval = Monotonic.now()) {
         let still = Self.reduceMotion
         let eased = level * level * (3 - 2 * level)
+        let thrown = beat * bounce
         let scene = EdgeLightScene.patches(width: Double(bounds.width), height: Double(bounds.height),
                                            colors: light.colorCount, time: still ? 0 : now,
-                                           swell: still ? 0 : swell, level: eased)
+                                           swell: still ? 0 : swell, level: eased,
+                                           punch: still ? 0 : thrown, flash: max(0, thrown) * (still ? 0.4 : 1))
         light.show(scene, step: step)
     }
 }

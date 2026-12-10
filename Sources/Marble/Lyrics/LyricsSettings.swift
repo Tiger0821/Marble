@@ -71,6 +71,12 @@ final class LyricsSettings {
         get { (value("edgeLight") as? Bool) ?? false }
         set { store("edgeLight", newValue) }
     }
+    /// How hard the edge light bounces on the music's beat: 0 (no bounce, only the gentle swell
+    /// per line) to 1 (wild). Hearing the beat needs macOS's permission to hear Music or Spotify.
+    var bounce: Double {
+        get { (value("bounce") as? Double) ?? 0.8 }
+        set { store("bounce", min(1, max(0, newValue))) }
+    }
     /// Each new line sends a soft ripple through the bust. Off by default.
     var reactToLyrics: Bool {
         get { (value("react") as? Bool) ?? false }
