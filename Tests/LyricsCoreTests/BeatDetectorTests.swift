@@ -145,15 +145,18 @@ final class BeatDetectorTests: XCTestCase {
 }
 
 final class BeatBounceTests: XCTestCase {
-    func testPunchesUpThenBouncesBelowRestAndSettles() {
+    func testSwellsSoftlyThenSinksBelowRestAndSettles() {
         XCTAssertEqual(BeatBounce.shape(-0.1), 0)
         XCTAssertEqual(BeatBounce.shape(0), 0)
+        XCTAssertLessThan(BeatBounce.shape(0.03), 0.25, "no sudden jump: it takes a tenth of a second to rise")
         XCTAssertEqual(BeatBounce.shape(BeatBounce.attack), 1, accuracy: 1e-9)
+        XCTAssertGreaterThan(BeatBounce.shape(BeatBounce.attack + 0.1), 0.5, "eases down, no flash")
         let dip = BeatBounce.shape(BeatBounce.attack + BeatBounce.period / 2)
         XCTAssertLessThan(dip, -0.05, "springs past rest")
         XCTAssertGreaterThan(dip, -0.3)
-        XCTAssertLessThan(abs(BeatBounce.shape(0.6)), 0.05, "settled before a slow next beat")
-        XCTAssertEqual(BeatBounce.shape(2), 0)
+        XCTAssertLessThan(BeatBounce.shape(0.5), 0.35, "mostly back down by the next beat at 120 BPM")
+        XCTAssertLessThan(abs(BeatBounce.shape(1.2)), 0.05, "settled within about a second")
+        XCTAssertEqual(BeatBounce.shape(3), 0)
     }
 
     func testStrengthScalesAndANewBeatDoesntDrop() {
@@ -185,6 +188,6 @@ final class BeatBounceTests: XCTestCase {
         XCTAssertEqual(BeatBounce.metronome(at: 2 + BeatBounce.attack, bpm: bpm, start: 2), 1, accuracy: 1e-9)
         XCTAssertEqual(BeatBounce.metronome(at: 2 + gap + BeatBounce.attack, bpm: bpm, start: 2), 0.75, accuracy: 1e-9)
         XCTAssertEqual(BeatBounce.metronome(at: 2 + 4 * gap + BeatBounce.attack, bpm: bpm, start: 2), 1, accuracy: 1e-9)
-        XCTAssertLessThan(BeatBounce.metronome(at: 2 + gap * 0.6, bpm: bpm, start: 2), 0.1, "fallen back between beats")
+        XCTAssertLessThan(BeatBounce.metronome(at: 2 + gap * 0.95, bpm: bpm, start: 2), 0.35, "fallen back before the next beat")
     }
 }

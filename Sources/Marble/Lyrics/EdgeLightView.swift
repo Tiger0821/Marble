@@ -88,7 +88,7 @@ final class EdgeLightLayer: CALayer {
         for (p, s) in zip(patches, scene) {
             p.position = CGPoint(x: s.x, y: s.y)
             let k = s.radius / Double(u)
-            p.transform = CATransform3DMakeScale(k, k, 1)
+            p.transform = CATransform3DMakeScale(k * s.stretchX, k * s.stretchY, 1)
             p.opacity = Float(s.opacity)
             let c = colors[s.color % colors.count]
             if p.backgroundColor != c, p.animation(forKey: "backgroundColor") == nil { p.backgroundColor = c }
@@ -122,14 +122,14 @@ final class EdgeLightLayer: CALayer {
 }
 
 /// Hosts an `EdgeLightLayer` and moves it while it's on screen and lit (60 times a second when it
-/// bounces on the beat, else 30): drifting, swelling with the lyrics, punching on each beat, fading
-/// in when music plays and out when it stops. With Reduce Motion it doesn't drift, swell or jump;
-/// beats only brighten it a little.
+/// bounces on the beat, else 30): flowing round the edges, swelling with the lyrics and softly on
+/// each beat, fading in when music plays and out when it stops. With Reduce Motion it doesn't
+/// flow, swell or grow; beats only brighten it a little.
 final class EdgeLightView: NSView {
     let light = EdgeLightLayer()
     /// Read every update: whether music is playing, the swell (0…1) for the lyric line, and the
-    /// beat's throw right now (about -0.15…1, from `BeatBounce`; 0 with no beat to follow).
-    var source: () -> (playing: Bool, swell: Double, beat: Double) = { (false, 0, 0) }
+    /// beat's throw a given number of seconds ago (about -0.2…1, from `BeatBounce`; 0 with no beat).
+    var source: () -> (playing: Bool, swell: Double, beat: (TimeInterval) -> Double) = { (false, 0, { _ in 0 }) }
     /// How hard beats throw the light, 0…1 (the Bounce setting).
     var bounce = 0.0 {
         didSet {
@@ -212,14 +212,15 @@ final class EdgeLightView: NSView {
         if level == target && settled(target) { stop() }
     }
 
-    private func draw(step: TimeInterval, swell: Double = 0, beat: Double = 0, now: TimeInterval = Monotonic.now()) {
+    private func draw(step: TimeInterval, swell: Double = 0, beat: @escaping (TimeInterval) -> Double = { _ in 0 },
+                      now: TimeInterval = Monotonic.now()) {
         let still = Self.reduceMotion
         let eased = level * level * (3 - 2 * level)
-        let thrown = beat * bounce
+        let strength = bounce
         let scene = EdgeLightScene.patches(width: Double(bounds.width), height: Double(bounds.height),
                                            colors: light.colorCount, time: still ? 0 : now,
                                            swell: still ? 0 : swell, level: eased,
-                                           punch: still ? 0 : thrown, flash: max(0, thrown) * (still ? 0.4 : 1))
+                                           beat: { beat($0) * strength }, still: still)
         light.show(scene, step: step)
     }
 }

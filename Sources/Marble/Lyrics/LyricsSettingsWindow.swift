@@ -105,7 +105,7 @@ struct LyricsSettingsView: View {
                     .frame(width: 180)
                     Text("Wild").font(.caption).foregroundStyle(.secondary)
                 }
-                Text(lyrics.beatStatus ?? "The light punches on the music's beat. macOS asks once to let Marble hear Music or Spotify.")
+                Text(lyrics.beatStatus ?? "The light swells softly on the music's beat. macOS asks once to let Marble hear Music or Spotify.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -185,7 +185,7 @@ struct EdgeLightPreview: NSViewRepresentable {
         v.source = {
             let t = LyricsLivePreview.songTime(Date())
             return (true, LyricsLivePreview.timeline.swell(at: t),
-                    BeatBounce.metronome(at: t, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat))
+                    { BeatBounce.metronome(at: t - $0, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat) })
         }
         return v
     }

@@ -61,6 +61,8 @@ bounces. The bust keeps its own "Bounce the bust on each line" switch.
 
 ## The punch
 
+(Changed after 1.3, see "Gentler, and flowing" below.)
+
 - On each beat the patches jump bigger and to full brightness, and reach further in from the
   edges. They fall back quickly, before the next beat.
 - A Bounce slider (Subtle … Wild) sits under the Edge light switch, and starts high.
@@ -75,3 +77,17 @@ bounces. The bust keeps its own "Bounce the bust on each line" switch.
 2. Listening: the Music and Spotify process tap, the permission text in Info.plist, and
    `Marble --listen`, which prints beats while a song plays without opening the wallpaper.
 3. The punch, the Bounce slider and its preview, snapshots and a clip, STATUS.md.
+
+## Gentler, and flowing (after 1.3)
+
+The user found 1.3's punch too flashy ("閃"): they wanted it gentler, still on every beat, and
+the light to move like water. It's our own design for the feel of their reference clip, not a copy.
+
+- A beat swells the light in about 0.12 s and eases it back over about half a second, sinking a
+  little below rest before it settles: at a usual tempo the light breathes with the music. At most
+  22% bigger and barely brighter, so nothing flashes.
+- The swell starts at the bottom middle of the screen and rolls up both sides to the top in 0.2 s.
+- Each patch travels round the edges in a slow current, a lap every 2–3 minutes, some clockwise
+  and some back the other way, so colours pass through each other. It's drawn out along its edge
+  (about 1.35 times as long as it is deep) and that wobbles.
+- Reduce Motion: no flowing and no swelling; a beat only brightens the light slightly.

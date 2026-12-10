@@ -276,7 +276,7 @@ final class LyricsController {
         if edgeLight?.superview !== container {
             edgeLight?.removeFromSuperview()
             let v = EdgeLightView(frame: container.bounds)
-            v.source = { [weak self] in self?.edgeLightSource() ?? (false, 0, 0) }
+            v.source = { [weak self] in self?.edgeLightSource() ?? (false, 0, { _ in 0 }) }
             container.addSubview(v, positioned: .above, relativeTo: container.subviews.first { $0 is MTKView })
             edgeLight = v
             log("edge light on, \(container.bounds)")
@@ -293,14 +293,19 @@ final class LyricsController {
 
     /// Whether music plays, how much the light swells for the current lyric line, and the beat's
     /// throw (heard from the player, or the demo song's pretend beat).
-    private func edgeLightSource() -> (playing: Bool, swell: Double, beat: Double) {
+    private func edgeLightSource() -> (playing: Bool, swell: Double, beat: (TimeInterval) -> Double) {
         let st = model.state
         let playing = st.playing && st.track != nil
         let now = Monotonic.now()
-        guard playing else { return (false, 0, 0) }
-        let beat = demo != nil
-            ? BeatBounce.metronome(at: model.lyricTime(at: now), bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat)
-            : beats.value(at: now)
+        guard playing else { return (false, 0, { _ in 0 }) }
+        let beat: (TimeInterval) -> Double
+        if demo != nil {
+            let t = model.lyricTime(at: now)
+            beat = { BeatBounce.metronome(at: t - $0, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat) }
+        } else {
+            let heard = beats
+            beat = { heard.value(at: now - $0) }
+        }
         guard st.phase == .lyrics, let tl = st.timeline else { return (true, 0, beat) }
         return (true, tl.swell(at: model.lyricTime(at: now)), beat)
     }
