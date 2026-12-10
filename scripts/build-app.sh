@@ -22,7 +22,8 @@ BIN="$(swift build -c release --show-bin-path)/Marble"
 
 mkdir -p "$DEST_DIR"
 APP="$DEST_DIR/Marble.app"
-pkill -x Marble 2>/dev/null || true
+# Quit only the copy being replaced (building elsewhere, e.g. for a package, leaves the live one running).
+pkill -f "$APP/Contents/MacOS/Marble" 2>/dev/null || true
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Marble"

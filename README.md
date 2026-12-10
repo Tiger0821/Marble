@@ -14,7 +14,8 @@ map itself from any photo.
 
 ```bash
 scripts/fetch-model.sh        # once: Depth Anything V2 Small, Core ML, Apache-2.0, ~50 MB
-scripts/build-app.sh --run    # builds, signs (ad-hoc) and installs ~/Applications/Marble.app
+scripts/build-app.sh --run    # builds, signs and installs ~/Applications/Marble.app
+scripts/package.sh            # dist/Marble-<version>.dmg and .zip for sharing (live app keeps running)
 ```
 
 Everything is in the menu bar icon: Photo, Background, Size, Position, Grain, Interaction,
