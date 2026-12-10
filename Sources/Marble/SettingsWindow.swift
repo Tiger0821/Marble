@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import MetalKit
+import MetalPerformanceShaders
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
@@ -489,7 +490,8 @@ struct BounceSample: View {
 // MARK: - Live preview
 
 /// The real wallpaper renderer in a small view: follows the mouse, bounces on click,
-/// and only draws while the settings window shows it.
+/// and only draws while the settings window shows it. It draws at the screen's real resolution
+/// and scales down, so it looks like a shrunken screenshot of the wallpaper, not big dots.
 struct LivePreview: NSViewRepresentable {
     let engine: Engine
 
@@ -497,26 +499,76 @@ struct LivePreview: NSViewRepresentable {
     func updateNSView(_ view: PreviewView, context: Context) {}
 }
 
-final class PreviewView: MTKView {
+final class PreviewView: MTKView, MTKViewDelegate {
     /// Debug snapshots (`--settings`): keep drawing behind other windows so the window can be captured.
     static var drawWhenHidden = false
 
+    private let engine: Engine
     private let renderer: WallpaperRenderer
+    private let scaler: MPSImageLanczosScale
+    /// The frame at screen resolution, before scaling down to the view.
+    private var full: MTLTexture?
+    private var lastTime: Double?
     private var tokens: [NSObjectProtocol] = []
 
     init(engine: Engine) {
+        self.engine = engine
         renderer = WallpaperRenderer(engine: engine)
+        scaler = MPSImageLanczosScale(device: engine.device)
         super.init(frame: NSRect(x: 0, y: 0, width: 320, height: 200), device: engine.device)
         colorPixelFormat = .bgra8Unorm
-        framebufferOnly = true
+        framebufferOnly = false          // the scaled frame is written by a compute pass
         autoResizeDrawable = true
-        preferredFramesPerSecond = Settings.shared.frameRate
+        preferredFramesPerSecond = 30
         (layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-        delegate = renderer
+        delegate = self
         isPaused = true
         tokens.append(NotificationCenter.default.addObserver(forName: .marbleReliefChanged, object: nil, queue: .main) { [weak self] _ in
             self?.renderer.restartReveal()
         })
+    }
+
+    /// The main screen's pixel height, at this view's shape, and its points-to-pixels scale:
+    /// the wallpaper exactly as that screen draws it.
+    private var screenRender: (width: Int, height: Int, scale: CGFloat) {
+        let screen = NSScreen.screens.first
+        let scale = screen?.backingScaleFactor ?? 2
+        let h = (screen?.frame.height ?? 982) * scale
+        let aspect = bounds.height > 0 ? bounds.width / bounds.height : 1
+        return (max(1, Int((h * aspect).rounded())), max(1, Int(h.rounded())), scale)
+    }
+
+    /// Full-resolution pixels per point of this view.
+    private var fullPerPoint: CGFloat { CGFloat(screenRender.width) / max(1, bounds.width) }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+    func draw(in view: MTKView) {
+        guard let drawable = currentDrawable, let cb = engine.queue.makeCommandBuffer() else { return }
+        let now = CACurrentMediaTime()
+        let dt = Float(min(0.05, max(0.001, now - (lastTime ?? (now - 1.0 / 30)))))
+        lastTime = now
+
+        let r = screenRender
+        if full?.width != r.width || full?.height != r.height {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: r.width, height: r.height, mipmapped: false)
+            d.usage = [.renderTarget, .shaderRead]
+            d.storageMode = .private
+            full = engine.device.makeTexture(descriptor: d)
+        }
+        guard let full else { return }
+
+        var mouse: SIMD2<Float>?
+        if let win = window {
+            let f = win.convertToScreen(convert(bounds, to: nil))
+            let m = NSEvent.mouseLocation
+            let k = fullPerPoint
+            mouse = SIMD2(Float((m.x - f.minX) * k), Float((f.maxY - m.y) * k))
+        }
+        renderer.encode(cb, target: full, now: now, dt: dt, mousePx: mouse, pointScale: Float(r.scale))
+        scaler.encode(commandBuffer: cb, sourceTexture: full, destinationTexture: drawable.texture)
+        cb.present(drawable)
+        cb.commit()
     }
 
     required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -552,8 +604,8 @@ final class PreviewView: MTKView {
 
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        let s = window?.backingScaleFactor ?? 2
-        renderer.addBurst(px: SIMD2(Float(p.x * s), Float((bounds.height - p.y) * s)))
+        let k = fullPerPoint
+        renderer.addBurst(px: SIMD2(Float(p.x * k), Float((bounds.height - p.y) * k)))
     }
 }
 
