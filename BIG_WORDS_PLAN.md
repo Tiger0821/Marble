@@ -140,8 +140,8 @@ So Wild now:
   (tested frame to frame);
 - nods gently on the beat (5% instead of 22%, 1.5° instead of 5°), tilts less, has two faint
   trails instead of four;
-- lets the last word drift off a little, shrink and fade over 0.3 s instead of exploding towards
-  the camera;
+- lets the last word drift off a little, shrink and fade over 0.25 s (fading from the first
+  moment) instead of exploding towards the camera, and draws the fading title under the first word;
 - waves, bends and stretches its letters less and more slowly, and is a little smaller (74% of the
   width).
 

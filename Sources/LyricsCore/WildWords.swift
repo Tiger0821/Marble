@@ -14,7 +14,7 @@ public enum WildWords {
     /// Seconds a word takes to fly in. It sets off this long before it's sung, so it lands on time.
     public static let slamIn = 0.2
     /// Seconds a knocked word takes to drift off and fade.
-    public static let knock = 0.3
+    public static let knock = 0.25
     /// How long the impact takes to settle after landing.
     public static let settleTime = 0.7
     /// After this long the impact has settled and nothing moves (but the beat).

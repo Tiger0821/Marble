@@ -169,10 +169,11 @@ struct BigWordsFrame: View, Equatable {
 
     var body: some View {
         ZStack {
+            // Under the words: in Wild the first word flies in as the title fades.
+            if intro > 0, let title { titleView(title) }
             ForEach(shown, id: \.line.index) { s in line(s) }
             ForEach(slams, id: \.hit.group.seed) { s in slam(s) }
             ForEach(flights, id: \.item.kind) { f in flown(f) }
-            if intro > 0, let title { titleView(title) }
             if let caption {
                 Text(caption)
                     .font(.system(size: max(11, size.height * 0.02), weight: .semibold))
@@ -308,7 +309,9 @@ struct BigWordsFrame: View, Equatable {
             dx += push.dx * f * 0.45 * S
             dy += push.dy * f * 0.45 * S
             scale *= 1 - 0.15 * f
-            alpha *= (1 - f) * (1 - f)
+            // Fading from the first moment, so it's mostly gone as the new word arrives.
+            let k = min(1, gone / WildWords.knock)
+            alpha *= (1 - k) * (1 - k)
             spin += f * 6 * (tilt < 0 ? -1 : 1)
         }
         // The song's two colours, word by word.
