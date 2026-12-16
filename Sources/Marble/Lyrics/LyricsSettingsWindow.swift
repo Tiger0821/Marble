@@ -28,7 +28,7 @@ struct LyricsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            LyricsLivePreview(columnWidth: columnWidth, edgeLight: s.edgeLight && s.enabled, bounce: bounce,
+            LyricsLivePreview(edgeLight: s.edgeLight && s.enabled, bounce: bounce,
                               paletteIndex: Settings.shared.paletteIndex, style: s.style, fullScreen: s.fullScreen)
                 .frame(minHeight: 270, maxHeight: .infinity)
 
@@ -136,26 +136,21 @@ struct LyricsSettingsView: View {
         }
         .padding(24)
     }
-
-    /// How wide the lyrics column really is, so the preview wraps lines the same way.
-    private var columnWidth: CGFloat {
-        let screen = NSScreen.screens.first?.frame ?? NSRect(x: 0, y: 0, width: 1512, height: 982)
-        return LyricsController.wallpaperColumnWidth
-            ?? LyricsController.wallpaperFrame(in: screen, fontSize: LyricsAppearance().fontSize).width
-    }
 }
 
-/// The lyrics design playing the invented demo song on the wallpaper's background, in a column
-/// as wide as the real one.
+/// A small copy of the main screen playing the invented demo song, laid out exactly as on the
+/// screen and scaled to fill the box: the wallpaper's bust with the lyrics in their column beside
+/// it, or for full screen only the background, with the lyrics large in the middle.
 struct LyricsLivePreview: View {
-    let columnWidth: CGFloat
     /// Passed in (not read from settings) so the preview redraws when they change.
     var edgeLight = false
     var bounce = 0.0
     var paletteIndex = Settings.shared.paletteIndex
     var style = LyricsSettings.shared.style
-    /// Full screen: a small copy of the whole screen, with the lyrics set large in its middle.
     var fullScreen = false
+    /// A fixed song time (snapshots); nil plays the demo song on a loop.
+    var time: TimeInterval?
+    @ObservedObject private var still = PreviewStill.shared
 
     static let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
 
@@ -164,43 +159,70 @@ struct LyricsLivePreview: View {
         date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: DemoPlayback.track.duration)
     }
 
-    /// The look and width of the lyrics in a preview of `size`: the real column, or for full
-    /// screen the real screen's layout scaled down to fit.
-    private func look(in size: CGSize) -> (LyricsAppearance, CGFloat) {
-        var a = LyricsAppearance.resolve(palette: Settings.palettes[paletteIndex], cover: DemoPlayback.coverColors)
-        guard fullScreen else { return (a, min(columnWidth, size.width - 40)) }
-        let screen = NSScreen.screens.first?.frame ?? NSRect(x: 0, y: 0, width: 1512, height: 982)
-        let k = size.width / screen.width
-        LyricsController.makeFullScreen(&a, screenHeight: screen.height)
-        a.fontSize *= k
-        return (a, LyricsController.fullScreenFrame(in: screen).width * k)
-    }
-
     var body: some View {
         GeometryReader { g in
-            if edgeLight {
-                EdgeLightPreview(palette: Settings.palettes[paletteIndex], bounce: bounce)
+            let screen = PreviewStill.screen
+            let k = max(g.size.width / screen.width, g.size.height / screen.height)
+            let shown = CGSize(width: screen.width * k, height: screen.height * k)
+            let (appearance, place) = layout(screen: screen, k: k)
+            ZStack(alignment: .topLeading) {
+                if !fullScreen, let image = still.image {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: shown.width, height: shown.height)
+                        .transition(.opacity)
+                }
+                if edgeLight {
+                    EdgeLightPreview(palette: Settings.palettes[paletteIndex], bounce: bounce)
+                        .frame(width: shown.width, height: shown.height)
+                }
+                Group {
+                    if let time {
+                        lyrics(appearance, at: time)
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
+                            lyrics(appearance, at: Self.songTime(context.date))
+                        }
+                    }
+                }
+                .frame(width: place.width, height: place.height)
+                .offset(x: place.minX, y: place.minY)
             }
-            TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
-                let t = Self.songTime(context.date)
-                let (appearance, width) = look(in: g.size)
-                LyricsFrame(state: LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: Self.timeline,
-                                                     appearance: appearance, style: style, playing: true),
-                            time: t)
-                    .frame(width: width)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            .frame(width: shown.width, height: shown.height, alignment: .topLeading)
+            .offset(x: (g.size.width - shown.width) / 2, y: (g.size.height - shown.height) / 2)
+            .animation(.easeInOut(duration: 0.35), value: fullScreen)
         }
-        .background(Color(Settings.shared.palette.bg))
+        .background(Color(Settings.palettes[paletteIndex].bg))
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        .animation(.easeInOut(duration: 0.3), value: fullScreen)
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.18)))
         .overlay(alignment: .bottomTrailing) {
-            Text("Preview")
+            Text(fullScreen ? "Preview · Full screen" : "Preview")
                 .font(.caption2)
-                .foregroundStyle(Color(Settings.shared.palette.hi).opacity(0.45))
+                .foregroundStyle(Color(Settings.palettes[paletteIndex].hi).opacity(0.45))
                 .padding(8)
         }
+        .onAppear { still.show() }
+    }
+
+    private func lyrics(_ a: LyricsAppearance, at t: TimeInterval) -> LyricsFrame {
+        LyricsFrame(state: LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: Self.timeline,
+                                             appearance: a, style: style, playing: true),
+                    time: t)
+    }
+
+    /// The lyrics' look, and their place in the scaled-down screen (top-left origin).
+    private func layout(screen: NSSize, k: CGFloat) -> (LyricsAppearance, CGRect) {
+        var a = LyricsAppearance.resolve(palette: Settings.palettes[paletteIndex], cover: DemoPlayback.coverColors)
+        let f: NSRect
+        if fullScreen {
+            LyricsController.makeFullScreen(&a, screenHeight: screen.height)
+            f = LyricsController.fullScreenFrame(in: NSRect(origin: .zero, size: screen))
+        } else {
+            f = LyricsController.wallpaperColumn(on: screen)
+        }
+        a.fontSize *= k
+        return (a, CGRect(x: f.minX * k, y: (screen.height - f.maxY) * k, width: f.width * k, height: f.height * k))
     }
 }
 

@@ -31,6 +31,12 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **The Lyrics preview is a small copy of the screen**, so column and full screen look clearly
+  different. It shows a still of the real wallpaper (your picture, palette, size and position,
+  rendered once in the background by `PreviewStill`) with the lyrics in their column beside the
+  bust, at the column's real place and scale; with Full screen on, the bust is gone and the lyrics
+  are large in the middle, and the corner says "Preview · Full screen". `--lyrics-preview` renders
+  it from the command line. Not installed yet (it would be 1.9.2).
 - **Full-screen lyrics** (Settings › Lyrics › Full screen, off by default). Either motion is set
   large (about 6% of the screen's height) and centred in the middle of the whole screen, and the
   bust fades away while a song with lyrics plays, so with Edge Light it looks like the Settings

@@ -3,6 +3,7 @@ import Foundation
 import Metal
 import QuartzCore
 import simd
+import SwiftUI
 
 /// Command-line tools for checking the output without touching the desktop.
 ///
@@ -21,6 +22,9 @@ import simd
 ///          [--edge-light [--cover <image> | --colors #hex,#hex] [--light-time 7]] [--lyrics-at 12.3]
 ///          [--style glow|focusFill|…] [--full-screen] [--bounce 0.8 [--beat 1]] [--lrc <file>]
 ///       adds the edge light and/or the demo song's lyrics (Lyrics/EdgeLightSnapshot.swift)
+///   Marble --lyrics-preview <out.png> [--photo <path>] [--palette …] [--style glow|focusFill]
+///          [--full-screen] [--at 12.4] [--size 732x315]
+///       Renders the Lyrics tab's preview (a small copy of the screen) at that song time.
 ///   Marble --backdrop <out.png> [--photo <path>] [--size 3024x1964] [--scale 2] [--palette black]
 ///       Renders the static backup still (head at rest), as bundled in the app.
 ///   Marble --apply-backdrop | --restore-backdrop
@@ -73,6 +77,10 @@ enum CLI {
         }
         if let out = value("--snapshot") {
             snapshot(out: out, value: value, flag: { args.contains($0) })
+            return true
+        }
+        if let out = value("--lyrics-preview") {
+            lyricsPreview(out: out, value: value, flag: { args.contains($0) })
             return true
         }
         return false
@@ -198,6 +206,37 @@ enum CLI {
         print("lyrics column: \(Int(col.minX)) \(Int(b.height - col.maxY)) \(Int(col.width)) \(Int(col.height))")
         if flag("--edge-light") || value("--lyrics-at") != nil {
             EdgeLightSnapshot.overlay(file: out, column: col, pointScale: Double(scale), value: value, flag: flag)
+        }
+    }
+
+    /// `--lyrics-preview <out.png> [--photo <path>] [--palette …] [--style glow|focusFill]
+    /// [--full-screen] [--at 12.4] [--size 732x315]`: the Lyrics tab's preview at song time `--at`
+    /// (without the edge light), at 2x.
+    private static func lyricsPreview(out: String, value: (String) -> String?, flag: (String) -> Bool) {
+        Settings.shared.volatile = true
+        if let p = value("--palette") { Settings.shared.selectPalette(named: p) }
+        let dims = (value("--size") ?? "732x315").split(separator: "x").compactMap { Double($0) }
+        let W = dims.count == 2 ? dims[0] : 732, H = dims.count == 2 ? dims[1] : 315
+        let engine: Engine
+        do { engine = try Engine() } catch { print("error: \(error)"); exit(1) }
+        engine.setRelief(relief(for: value("--photo")))
+        PreviewStill.shared.engine = engine
+        PreviewStill.shared.renderNow()
+        let style = value("--style").flatMap { v in LyricStyleID.allCases.first { $0.rawValue.lowercased() == v.lowercased() } }
+            ?? .glow
+        let preview = LyricsLivePreview(paletteIndex: Settings.shared.paletteIndex, style: style,
+                                        fullScreen: flag("--full-screen"), time: Double(value("--at") ?? "") ?? 12.4)
+            .frame(width: W, height: H)
+        MainActor.assumeIsolated {
+            let r = ImageRenderer(content: preview)
+            r.scale = 2
+            guard let cg = r.cgImage,
+                  let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else {
+                print("error: could not render")
+                exit(1)
+            }
+            try? png.write(to: URL(fileURLWithPath: out))
+            print("wrote \(out)")
         }
     }
 

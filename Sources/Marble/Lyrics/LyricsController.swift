@@ -56,6 +56,7 @@ final class LyricsController {
     private var reactSeeks = 0
 
     init(wallpaper: WallpaperController) {
+        PreviewStill.shared.engine = wallpaper.engine
         self.wallpaper = wallpaper
     }
 
@@ -217,7 +218,7 @@ final class LyricsController {
         } else {
             f = Self.wallpaperFrame(in: c.bounds, fontSize: model.state.appearance.fontSize,
                                     outline: wallpaper.engine.assets?.outline)
-            Self.wallpaperColumnWidth = f.width
+            Self.liveColumn = (f, c.bounds.size)
         }
         if f != host.frame { host.frame = f; log("lyrics \(settings.fullScreen ? "full screen" : "column"): \(f)") }
     }
@@ -235,8 +236,17 @@ final class LyricsController {
         a.fullScreen = true
     }
 
-    /// The column's width on the wallpaper right now (it depends on the picture), for previews.
-    private(set) static var wallpaperColumnWidth: CGFloat?
+    /// Where the column is on the wallpaper right now (it depends on the picture), and the
+    /// screen's size, for the preview.
+    private static var liveColumn: (frame: NSRect, screen: NSSize)?
+
+    /// The column on a screen of `size` (bottom-left origin): where it really is when the lyrics
+    /// are on the wallpaper, else where it would go.
+    static func wallpaperColumn(on size: NSSize) -> NSRect {
+        if let c = liveColumn, c.screen == size { return c.frame }
+        return wallpaperFrame(in: NSRect(origin: .zero, size: size), fontSize: LyricsAppearance().fontSize,
+                              outline: PreviewStill.shared.engine?.assets?.outline)
+    }
 
     /// The column opposite the bust: right of a bust on the left, left of one on the right,
     /// and the right margin for a centred bust, vertically centred.

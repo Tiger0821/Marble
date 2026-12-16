@@ -44,8 +44,9 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   column glides up on each new line. **Full screen** sets either motion large in the middle of
   the screen instead, and the bust fades away while a song with lyrics plays (it comes back when
   the words fade on pause, or when a song has none). The tab previews the motion with an invented
-  demo song (for full screen, as a small copy of the screen) and has Show lyrics, Motion, Full
-  screen, timing and the bust bounce. The older styles remain for
+  demo song in a small copy of the screen (`PreviewStill` renders a still of the wallpaper for
+  it): the bust with the lyrics in their column, or for full screen the lyrics large with no bust.
+  It has Show lyrics, Motion, Full screen, timing and the bust bounce. The older styles remain for
   `--lyrics-snapshot --style` and as a base for more motions later. Lyrics fade away after 5 s
   of pause. Lyrics come from LRCLIB; when it has none (or only unsynced text), the
   **Backup lyrics** switch (on by default) asks NetEase Cloud Music (`LyricsCore/NetEase.swift`)
@@ -107,6 +108,7 @@ and drops to half frame rate when idle.
 .build/release/Marble --snapshot /tmp/l.png --edge-light --lyrics-at 12.3   # edge light + demo lyrics
 .build/release/Marble --snapshot /tmp/g.png --lyrics-at 13.7 --style glow   # Glow beside the bust
 .build/release/Marble --snapshot /tmp/F.png --edge-light --lyrics-at 13.7 --full-screen   # full screen
+.build/release/Marble --lyrics-preview /tmp/p.png --at 13.7 [--full-screen]   # the Lyrics tab's preview
 .build/release/Marble --lyrics-snapshot /tmp/g.png --style glow --at 11.2,12.4 --bench 120   # Glow frames, and ms a frame
 .build/release/Marble --cover-colors cover.png    # the edge light's colours for a picture
 .build/release/Marble --beats song.wav --summary   # the beats the edge light would bounce to, and the tempo
