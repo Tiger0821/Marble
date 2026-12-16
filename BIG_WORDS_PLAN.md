@@ -116,3 +116,34 @@ scenes.
   Chinese lines with `--lrc <file>`. Characters sung close together land together (up to three),
   a word that is only a space never starts a group, and a group lands when its first real word is
   sung (tested for Wild and Flight). Chinese serif lines use macOS's Song-style serif.
+
+## After 1.8: Wild smoother and gentler
+
+Seen live, the user found Wild laggy and too harsh on the eyes ("not too 炸眼睛"). Two causes:
+
+- **Heavy to draw.** Every frame blurred the whole screen (the word flying in, and the knocked word
+  growing and blurring across the screen), drew a shadow glow around a screen-sized group, faded
+  four screen-sized trail layers and a screen-sized flash, and shook the lot. On a Retina screen
+  that's a dozen or so full-screen passes a frame, on top of the edge light.
+- **Faster than the frame rate.** The shake repeated every 0.06 s (under four frames at 60 fps),
+  the slam took six frames from 4x, and the squash wobbled every 0.2 s: stutter, not motion.
+
+So Wild now:
+
+- draws no blurs, shadows or see-through screen-sized layers: fading is in each letter's colour,
+  and text widths are measured once and kept;
+- has no flash and no screen shake;
+- glides in from 1.6x over 0.2 s (an ease-out), setting off 0.2 s early so it still lands as it's
+  sung (`WildWords.scene` works a `slamIn` ahead; the title can still be fading as the first word
+  comes);
+- lands with a soft squash that grows from nothing and springs back once, with no jump on landing
+  (tested frame to frame);
+- nods gently on the beat (5% instead of 22%, 1.5° instead of 5°), tilts less, has two faint
+  trails instead of four;
+- lets the last word drift off a little, shrink and fade over 0.25 s (fading from the first
+  moment) instead of exploding towards the camera, and draws the fading title under the first word;
+- waves, bends and stretches its letters less and more slowly, and is a little smaller (74% of the
+  width).
+
+`--bench <n>` on a Big Words snapshot prints how long a frame takes to draw (on the CPU, through
+`ImageRenderer`, so it doesn't see the screen-sized passes the live window pays for).
