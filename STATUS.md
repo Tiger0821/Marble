@@ -14,9 +14,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The installed app is 1.8 (build 8), with Big Words. `main` has
-  since replaced Floating and Big Words with the Glow motion (not installed yet; it would be 1.9).
-  A release can be made with `scripts/package.sh`.
+  fixed lyrics design and deleting photos. The app is now 1.9 (build 9): lyrics on the wallpaper with
+  the Glow motion (Floating and Big Words are gone) and Edge Light flowing and swelling on the
+  beat; a release can be made with `scripts/package.sh`.
 - `swift test`: 121 tests, all passing.
 
 ## In progress
@@ -45,7 +45,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   default, or Focus Fill) instead of the Where tiles; old Floating and Big Words settings fall back
   to the wallpaper. 1.7 ms a frame offscreen (Focus Fill: 2.2). Removed: the floating panel and its
   ⌃⌥⌘L shortcut, Big Words (Calm, Wild, Flight) and hiding the bust; the cover-accent helper moved
-  to `CoverColors.swift`. Not installed yet.
+  to `CoverColors.swift`. Version 1.9.
 - **Big Words Wild smoother and gentler** (merged from the lyrics session; see the end of
   `BIG_WORDS_PLAN.md`). The user found 1.8's Wild laggy and too harsh. No more full-screen blurs,
   shadow glow, flash or screen shake; words glide in from 1.6x and set off early so they still land
