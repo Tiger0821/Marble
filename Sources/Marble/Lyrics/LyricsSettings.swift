@@ -78,8 +78,11 @@ final class LyricsSettings {
         set { store("floatingFrame", newValue.map(NSStringFromRect)) }
     }
 
-    /// The one lyrics design (see `FocusFillStyle`).
-    var style: LyricStyleID { .focusFill }
+    /// How the lyrics move: one of `LyricStyleID.choices`, Glow unless picked.
+    var style: LyricStyleID {
+        get { (value("style") as? String).flatMap(LyricStyleID.init).flatMap { LyricStyleID.choices.contains($0) ? $0 : nil } ?? .glow }
+        set { store("style", newValue.rawValue) }
+    }
     /// Soft light from the wallpaper's edges in the song's cover colours (`EdgeLight`). Off by
     /// default: colour is an exception to the black-and-white wallpaper.
     var edgeLight: Bool {

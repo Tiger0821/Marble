@@ -12,9 +12,11 @@ import LyricsCore
 ///       with their times. --summary prints only counts and times, no lyric text.
 ///
 ///   Marble --lyrics-snapshot <out.png> [--at 12.5,13.0] [--size 900x420] [--palette black|white|…]
-///          [--style karaoke|fadeSlide|pop|blurFocus|typewriter] [--lines 1-3] [--align leading|center|trailing]
+///          [--style glow|focusFill|karaoke|fadeSlide|pop|blurFocus|typewriter] [--lines 1-3]
+///          [--align leading|center|trailing] [--lrc <file>] [--bench 120]
 ///       Renders the lyrics layer offscreen with the invented demo song at the given song times
-///       (several times → <out>-1.png, <out>-2.png, …).
+///       (several times → <out>-1.png, <out>-2.png, …). --lrc uses that file's (invented) lyrics;
+///       --bench first times that many frames from the first time.
 ///
 ///   Marble --cover-colors <image>
 ///       Prints the edge light's colours for a cover picture.
@@ -76,15 +78,30 @@ enum LyricsCLI {
         let size = CGSize(width: dims.count == 2 ? dims[0] : 900, height: dims.count == 2 ? dims[1] : 420)
         let times = (value("--at") ?? "12.5").split(separator: ",").compactMap { Double($0) }
 
-        var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette)
+        var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette, cover: DemoPlayback.coverColors)
         if let l = value("--lines").flatMap(Int.init) { appearance.lines = min(max(l, 1), 3) }
         if let a = value("--align").flatMap(LyricsAlignment.init) { appearance.alignment = a }
-        let lyrics = LRCParser.parse(DemoPlayback.lrc)
+        // `--lrc <file>`: other (invented) lyrics, for trying other scripts.
+        let lyrics = LRCParser.parse(value("--lrc").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? DemoPlayback.lrc)
         let style = value("--style").flatMap { v in LyricStyleID.allCases.first { $0.rawValue.lowercased() == v.lowercased() } }
         let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track,
                                       timeline: LyricTimeline(lyrics, duration: DemoPlayback.track.duration),
                                       appearance: appearance, style: style ?? LyricsSettings.shared.style, playing: true)
         let bg = Settings.shared.palette.bg
+        if let n = value("--bench").flatMap(Int.init), n > 0, let t0 = times.first {
+            // How long a frame takes to draw: n frames a sixtieth of a second apart, at 2x.
+            let start = Date()
+            MainActor.assumeIsolated {
+                for k in 0..<n {
+                    let r = ImageRenderer(content: LyricsFrame(state: state, time: t0 + Double(k) / 60)
+                        .frame(width: size.width, height: size.height))
+                    r.scale = 2
+                    _ = r.cgImage
+                }
+            }
+            print(String(format: "%@: %.1f ms a frame (%d frames at 2x)", state.style.rawValue,
+                         Date().timeIntervalSince(start) * 1000 / Double(n), n))
+        }
         MainActor.assumeIsolated {
             for (k, t) in times.enumerated() {
                 let view = LyricsFrame(state: state, time: t)

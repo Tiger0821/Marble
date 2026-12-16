@@ -63,6 +63,14 @@ struct LyricsSettingsView: View {
                                 .padding(.bottom, 22)
                         }
                     }
+                    if s.mode == .wallpaper {
+                        Picker("Motion", selection: Binding(get: { s.style }, set: { s.style = $0 })) {
+                            ForEach(LyricStyleID.choices, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 220)
+                        .help("Glow: each word flies in as it's sung, glowing in the colour of the song's cover. Focus Fill: the line fills word by word, with the lines before and after it.")
+                    }
                     if s.mode == .bigWords {
                         Picker("Motion", selection: Binding(get: { s.bigWordsMotion }, set: { s.bigWordsMotion = $0 })) {
                             ForEach(BigWordsMotion.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -193,7 +201,9 @@ struct LyricsLivePreview: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
                     let t = Self.songTime(context.date)
                     LyricsFrame(state: LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: Self.timeline,
-                                                         appearance: LyricsAppearance.resolve(), style: LyricsSettings.shared.style,
+                                                         appearance: LyricsAppearance.resolve(palette: Settings.palettes[paletteIndex],
+                                                                                              cover: DemoPlayback.coverColors),
+                                                         style: LyricsSettings.shared.style,
                                                          playing: true),
                                 time: t)
                         .frame(width: min(columnWidth, g.size.width - 40))

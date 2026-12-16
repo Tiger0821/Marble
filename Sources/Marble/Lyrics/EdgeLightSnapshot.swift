@@ -135,7 +135,7 @@ enum EdgeLightSnapshot {
             print("big words: \((shown + slams + flights).joined(separator: ", ")), "
                   + "beat \(String(format: "%.2f", frame.beat))")
         } else if let t = songTime, column.width > 0 {
-            var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette)
+            var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette, cover: colors)
             appearance.fontSize *= pointScale
             let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: timeline,
                                           appearance: appearance, style: LyricsSettings.shared.style, playing: true)

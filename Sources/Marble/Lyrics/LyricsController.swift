@@ -219,7 +219,7 @@ final class LyricsController {
     }
 
     private func updateAppearance() {
-        let a = LyricsAppearance.resolve(palette: Settings.shared.palette)
+        let a = LyricsAppearance.resolve(palette: Settings.shared.palette, cover: model.coverColors)
         if a != model.state.appearance { model.state.appearance = a }
         if settings.style != model.state.style { model.state.style = settings.style }
         let look = BigWordsLook.resolve(cover: model.coverColors)
@@ -768,7 +768,8 @@ final class LyricsController {
     /// Looks up the new song's cover colours while the edge light is on. The old colours stay
     /// until the new ones arrive.
     private func updateCover() {
-        guard settings.enabled, settings.edgeLight || settings.mode == .bigWords, let np = status.current, let track = np.track else {
+        guard settings.enabled, settings.edgeLight || settings.mode == .bigWords || settings.style == .glow,
+              let np = status.current, let track = np.track else {
             cover.cancel()
             coverFor = nil
             return

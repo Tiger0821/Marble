@@ -17,15 +17,19 @@ struct LyricsAppearance: Equatable {
     var highlight = Color.white
     /// Unsung text and neighbouring lines.
     var dim = Color.white.opacity(0.38)
+    /// The song's colour (Glow's sung word): the cover's most vivid colour made readable, or the ink.
+    var accent = Color.white
     /// The wallpaper background colour, used for the halo.
     var halo = Color.black
 
-    static func resolve(palette: Palette = Settings.shared.palette) -> LyricsAppearance {
+    /// - Parameter cover: the playing song's cover colours ([] for none: the accent is the ink).
+    static func resolve(palette: Palette = Settings.shared.palette, cover: [RGB] = []) -> LyricsAppearance {
         var a = LyricsAppearance()
         let ink = Color(red: Double(palette.hi.x), green: Double(palette.hi.y), blue: Double(palette.hi.z))
         a.text = ink
         a.highlight = ink
         a.dim = ink.opacity(0.38)
+        a.accent = CoverColors.accent(cover, darkBackground: !palette.ink).map { Color(.sRGB, red: $0.r, green: $0.g, blue: $0.b) } ?? ink
         a.halo = Color(red: Double(palette.bg.x), green: Double(palette.bg.y), blue: Double(palette.bg.z))
         return a
     }
