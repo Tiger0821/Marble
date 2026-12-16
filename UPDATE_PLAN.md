@@ -1,4 +1,4 @@
-# Updates: plan (draft 2026-12-16, waiting for OK)
+# Updates: plan (agreed 2026-12-16)
 
 The user asked for 自動推送更新 (automatic push updates). Read as: **when a new version of Marble is
 published, the installed app finds it, tells you, and updates itself.** Not: pushing commits to
@@ -72,10 +72,12 @@ backup (Time Machine covers the Keychain).
 2. Swap the new Marble.app in for the running one in one step (`FileManager.replaceItemAt`, an
    exchange on the same disk). The running copy carries on from the files it already has open.
    If the swap fails, the old app is untouched.
-3. Start a tiny detached `/bin/sh` that waits for this Marble to exit and then `open`s the app;
-   then quit. The static backup wallpaper covers the desktop for the second or two in between.
-   Settings, photos, Launch at Login and permissions all stay (same bundle id, path and
-   certificate).
+3. Open the new copy as a new instance (`NSWorkspace.openApplication`, not brought forward). As
+   every Marble does when it starts, it quits the other copy; the old one also quits by itself 15 s
+   later in case. (Built this way instead of the planned `/bin/sh` helper: a helper started by the
+   app can be ended along with it, and Marble already quits other copies when it starts.) The
+   static backup wallpaper covers the desktop for the moment in between. Settings, photos, Launch
+   at Login and permissions all stay (same bundle id, path and certificate).
 4. The new copy reads a note the old one left and shows "Updated to 1.10".
 
 ## Sparkle or our own?
@@ -112,8 +114,8 @@ years of hardening against odd cases.
    than "1.9") and builds, reading GitHub's release JSON, picking the zip and its `.sig` (not the
    DMG, not another version's file, nothing without a signature), the signature check.
 2. The updater in the app: check, download, the checks above, swap, relaunch. Command-line tools:
-   `Marble --update-check [--feed <url>]`, `--update-install --feed <url> [--no-relaunch]`,
-   `--update-keygen`, `--sign-update <zip>`.
+   `Marble --update-check [--feed <url>]`, `--update-install [--feed <url>]` (never opens the new
+   copy), `--update-keygen`, `--sign-update <zip>`, `--verify-update`, `--update-relaunch-test`.
 3. Settings › About, the menu items, the daily schedule, installing while you're away.
 4. package.sh, README, STATUS.
 5. End to end, in a scratch folder: a copy of the app as "1.9" and a signed "1.9.1" behind a fake
