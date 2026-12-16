@@ -49,11 +49,15 @@ struct LyricsFrame: View {
         case .failed(let message):
             caption(message)
         case .notFound:
-            caption("No lyrics found")
-            trackCaption
+            if !a.fullScreen {
+                caption("No lyrics found")
+                trackCaption
+            }
         case .instrumental:
-            caption("♪ Instrumental")
-            trackCaption
+            if !a.fullScreen {
+                caption("♪ Instrumental")
+                trackCaption
+            }
         case .lyrics:
             if let tl = state.timeline {
                 state.style.render(LyricContext(timeline: tl, time: time, appearance: a))
@@ -67,7 +71,9 @@ struct LyricsFrame: View {
     }
 
     private func caption(_ s: String) -> some View {
-        Text(s).font(a.font(0.42)).foregroundStyle(a.dim).lineLimit(2)
+        // As small in full screen as in the column.
+        Text(s).font(a.font(a.fullScreen ? 0.42 * LyricsAppearance().fontSize / a.fontSize : 0.42))
+            .foregroundStyle(a.dim).lineLimit(2)
     }
 }
 

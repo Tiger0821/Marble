@@ -31,6 +31,13 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Full-screen lyrics** (Settings › Lyrics › Full screen, off by default). Either motion is set
+  large (about 6% of the screen's height) and centred in the middle of the whole screen, and the
+  bust fades away while a song with lyrics plays, so with Edge Light it looks like the Settings
+  preview. The bust comes back when the words fade on pause, or when a song has no lyrics. While
+  it's hidden the bust stops drawing. Notes like "No lyrics found" are left out in full screen. The
+  preview shows a small copy of the screen when it's on; `--snapshot … --full-screen` renders it.
+  Not installed yet (it would be 1.10).
 - **Glow, and no more Floating or Big Words** (`LyricsCore/GlowWords.swift`, `Lyrics/GlowStyle.swift`).
   The user asked to drop Floating and Big Words and take lyric motions from
   [folia-major](https://github.com/chthollyphile/folia-major) instead, starting with its Luminous

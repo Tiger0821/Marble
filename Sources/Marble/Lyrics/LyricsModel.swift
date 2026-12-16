@@ -21,6 +21,9 @@ struct LyricsAppearance: Equatable {
     var accent = Color.white
     /// The wallpaper background colour, used for the halo.
     var halo = Color.black
+    /// Set large across the whole screen (Full screen): notes such as "No lyrics found" are left
+    /// out there, and the others stay small.
+    var fullScreen = false
 
     /// - Parameter cover: the playing song's cover colours ([] for none: the accent is the ink).
     static func resolve(palette: Palette = Settings.shared.palette, cover: [RGB] = []) -> LyricsAppearance {

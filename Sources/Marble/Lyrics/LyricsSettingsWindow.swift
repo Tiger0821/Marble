@@ -29,7 +29,7 @@ struct LyricsSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             LyricsLivePreview(columnWidth: columnWidth, edgeLight: s.edgeLight && s.enabled, bounce: bounce,
-                              paletteIndex: Settings.shared.paletteIndex, style: s.style)
+                              paletteIndex: Settings.shared.paletteIndex, style: s.style, fullScreen: s.fullScreen)
                 .frame(minHeight: 270, maxHeight: .infinity)
 
             HStack(alignment: .top, spacing: 36) {
@@ -62,6 +62,13 @@ struct LyricsSettingsView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
+                    Toggle("Full screen", isOn: Binding(get: { s.fullScreen }, set: { s.fullScreen = $0 }))
+                        .padding(.top, 4)
+                    Text("Big, in the middle of the screen. The bust steps aside while a song with lyrics plays.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -147,12 +154,26 @@ struct LyricsLivePreview: View {
     var bounce = 0.0
     var paletteIndex = Settings.shared.paletteIndex
     var style = LyricsSettings.shared.style
+    /// Full screen: a small copy of the whole screen, with the lyrics set large in its middle.
+    var fullScreen = false
 
     static let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
 
     /// The demo song's time in the preview's loop.
     static func songTime(_ date: Date) -> TimeInterval {
         date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: DemoPlayback.track.duration)
+    }
+
+    /// The look and width of the lyrics in a preview of `size`: the real column, or for full
+    /// screen the real screen's layout scaled down to fit.
+    private func look(in size: CGSize) -> (LyricsAppearance, CGFloat) {
+        var a = LyricsAppearance.resolve(palette: Settings.palettes[paletteIndex], cover: DemoPlayback.coverColors)
+        guard fullScreen else { return (a, min(columnWidth, size.width - 40)) }
+        let screen = NSScreen.screens.first?.frame ?? NSRect(x: 0, y: 0, width: 1512, height: 982)
+        let k = size.width / screen.width
+        LyricsController.makeFullScreen(&a, screenHeight: screen.height)
+        a.fontSize *= k
+        return (a, LyricsController.fullScreenFrame(in: screen).width * k)
     }
 
     var body: some View {
@@ -162,18 +183,17 @@ struct LyricsLivePreview: View {
             }
             TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
                 let t = Self.songTime(context.date)
+                let (appearance, width) = look(in: g.size)
                 LyricsFrame(state: LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: Self.timeline,
-                                                     appearance: LyricsAppearance.resolve(palette: Settings.palettes[paletteIndex],
-                                                                                          cover: DemoPlayback.coverColors),
-                                                     style: style,
-                                                     playing: true),
+                                                     appearance: appearance, style: style, playing: true),
                             time: t)
-                    .frame(width: min(columnWidth, g.size.width - 40))
+                    .frame(width: width)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Color(Settings.shared.palette.bg))
         .clipShape(RoundedRectangle(cornerRadius: 10))
+        .animation(.easeInOut(duration: 0.3), value: fullScreen)
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.18)))
         .overlay(alignment: .bottomTrailing) {
             Text("Preview")

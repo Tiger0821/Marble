@@ -50,6 +50,12 @@ final class LyricsSettings {
         get { (value("style") as? String).flatMap(LyricStyleID.init).flatMap { LyricStyleID.choices.contains($0) ? $0 : nil } ?? .glow }
         set { store("style", newValue.rawValue) }
     }
+    /// The lyrics fill the screen, set large in the middle, and the bust steps aside while a song
+    /// with lyrics plays. Off by default: the lyrics sit in a column beside the bust.
+    var fullScreen: Bool {
+        get { (value("fullScreen") as? Bool) ?? false }
+        set { store("fullScreen", newValue) }
+    }
     /// Soft light from the wallpaper's edges in the song's cover colours (`EdgeLight`). Off by
     /// default: colour is an exception to the black-and-white wallpaper.
     var edgeLight: Bool {

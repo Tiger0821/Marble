@@ -28,6 +28,11 @@ final class WallpaperController: NSObject {
     /// Whether the main screen's wallpaper is animating (not paused, covered or asleep).
     private(set) var primaryVisible = true
     var onPrimaryVisibilityChange: ((Bool) -> Void)?
+    /// Full-screen lyrics have covered the main screen's bust: stop drawing it. Doesn't change
+    /// `primaryVisible` (the lyrics on top are still seen).
+    var primaryCovered = false {
+        didSet { if primaryCovered != oldValue { updatePaused() } }
+    }
 
     init(engine: Engine) {
         self.engine = engine
@@ -113,8 +118,9 @@ final class WallpaperController: NSObject {
             if on != e.window.isVisible { on ? e.window.orderFrontRegardless() : e.window.orderOut(nil) }
             let visible = on && e.window.occlusionState.contains(.visible)
             let paused = userPaused || screensAsleep || !visible
-            if e.view.isPaused != paused { e.view.isPaused = paused }
-            if paused && visible && !screensAsleep { e.view.draw() }   // show setting changes while paused
+            let covered = primaryCovered && e.view.superview === primaryContainer
+            if e.view.isPaused != (paused || covered) { e.view.isPaused = paused || covered }
+            if paused && !covered && visible && !screensAsleep { e.view.draw() }   // show setting changes while paused
             if e.view.superview === primaryContainer && primaryVisible == paused {
                 primaryVisible = !paused
                 onPrimaryVisibilityChange?(primaryVisible)

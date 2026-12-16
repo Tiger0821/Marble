@@ -20,6 +20,10 @@ final class LyricsController {
     private unowned let wallpaper: WallpaperController
 
     private var wallpaperHost: NSHostingView<LyricsView>?
+    /// Full screen: the background colour over the bust while a song with lyrics plays.
+    private var curtain: NSView?
+    private var curtainUp = false
+    private var curtainTimer: Timer?
     /// Hides the lyrics once the music has been paused `pauseHide` seconds.
     private var pauseTimer: Timer?
     static let pauseHide = 5.0
@@ -68,6 +72,7 @@ final class LyricsController {
         nc.addObserver(forName: .marbleReliefChanged, object: nil, queue: .main) { [weak self] _ in self?.layoutWallpaperHost() }
         wallpaper.onPrimaryContainerChange = { [weak self] _ in
             self?.detachWallpaperHost()
+            self?.dropCurtain()
             self?.apply()
         }
         wallpaper.onPrimaryVisibilityChange = { [weak self] _ in
@@ -126,6 +131,7 @@ final class LyricsController {
         updateMotion()
         updateCover()
         updateEdgeLight()
+        updateCurtain()
     }
 
     /// Switches the NetEase backup on or off; turning it on looks the song up again if LRCLIB had
@@ -152,6 +158,7 @@ final class LyricsController {
         service.stop()
         demo?.stop()
         detachWallpaperHost()
+        updateCurtain()
         reactTimer?.invalidate()
         reactTimer = nil
         motionTimer?.invalidate()
@@ -168,9 +175,11 @@ final class LyricsController {
     }
 
     private func updateAppearance() {
-        let a = LyricsAppearance.resolve(palette: Settings.shared.palette, cover: model.coverColors)
+        var a = LyricsAppearance.resolve(palette: Settings.shared.palette, cover: model.coverColors)
+        if settings.fullScreen, let c = wallpaper.primaryContainer { Self.makeFullScreen(&a, screenHeight: c.bounds.height) }
         if a != model.state.appearance { model.state.appearance = a }
         if settings.style != model.state.style { model.state.style = settings.style }
+        curtain?.layer?.backgroundColor = Self.background.cgColor
         layoutWallpaperHost()
     }
 
@@ -202,10 +211,28 @@ final class LyricsController {
 
     private func layoutWallpaperHost() {
         guard let host = wallpaperHost, let c = host.superview else { return }
-        let f = Self.wallpaperFrame(in: c.bounds, fontSize: model.state.appearance.fontSize,
+        let f: NSRect
+        if settings.fullScreen {
+            f = Self.fullScreenFrame(in: c.bounds)
+        } else {
+            f = Self.wallpaperFrame(in: c.bounds, fontSize: model.state.appearance.fontSize,
                                     outline: wallpaper.engine.assets?.outline)
-        Self.wallpaperColumnWidth = f.width
-        if f != host.frame { host.frame = f; log("lyrics column: \(f)") }
+            Self.wallpaperColumnWidth = f.width
+        }
+        if f != host.frame { host.frame = f; log("lyrics \(settings.fullScreen ? "full screen" : "column"): \(f)") }
+    }
+
+    /// Full screen: the middle of the whole screen, with a margin all round.
+    static func fullScreenFrame(in b: NSRect) -> NSRect {
+        NSRect(x: b.minX + b.width * 0.06, y: b.minY + b.height * 0.12,
+               width: b.width * 0.88, height: b.height * 0.76).integral
+    }
+
+    /// Full screen sets the lyrics large (about 6% of the screen's height) and centred.
+    static func makeFullScreen(_ a: inout LyricsAppearance, screenHeight: Double) {
+        a.fontSize = min(120, max(40, screenHeight * 0.062))
+        a.alignment = .center
+        a.fullScreen = true
     }
 
     /// The column's width on the wallpaper right now (it depends on the picture), for previews.
@@ -257,6 +284,81 @@ final class LyricsController {
         return best?.rect ?? frame(w * usual.0, w * usual.1, top: (h - height) / 2)
     }
 
+    // MARK: Full screen: the bust steps aside
+
+    private static var background: NSColor {
+        let bg = Settings.shared.palette.bg
+        return NSColor(srgbRed: CGFloat(bg.x), green: CGFloat(bg.y), blue: CGFloat(bg.z), alpha: 1)
+    }
+
+    /// Full screen hides the bust while a song with lyrics plays (or its lyrics load). A pause keeps
+    /// it hidden until the words fade (`pausedLong`), so the words never sit over the bust; other
+    /// changes bring it back a moment later, so a song change doesn't flash it.
+    private func updateCurtain() {
+        let st = model.state
+        let on = settings.enabled && settings.fullScreen && wallpaperHost != nil
+        let want = on && !model.pausedLong && st.track != nil && (st.phase == .lyrics || st.phase == .loading)
+        if want {
+            curtainTimer?.invalidate()
+            curtainTimer = nil
+            setCurtain(true)
+        } else if curtainUp, curtainTimer == nil {
+            // Paused a while: the words are fading now, so the bust comes back with them.
+            let wait = on && !model.pausedLong ? 1.5 : 0
+            let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
+                self?.curtainTimer = nil
+                self?.setCurtain(false)
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            curtainTimer = timer
+        }
+    }
+
+    /// Fades the cover over the bust in or out (below the edge light and the lyrics). Once it's
+    /// fully up, the bust stops drawing; it starts again before the cover starts to lift.
+    private func setCurtain(_ up: Bool) {
+        guard let container = wallpaper.primaryContainer else { return }
+        if curtain?.superview !== container {
+            curtain?.removeFromSuperview()
+            let v = NSView(frame: container.bounds)
+            v.wantsLayer = true
+            v.autoresizingMask = [.width, .height]
+            v.layer?.backgroundColor = Self.background.cgColor
+            v.layer?.opacity = 0
+            container.addSubview(v, positioned: .above, relativeTo: container.subviews.first { $0 is MTKView })
+            curtain = v
+            curtainUp = false
+        }
+        guard up != curtainUp, let layer = curtain?.layer else { return }
+        curtainUp = up
+        log("full screen: \(up ? "hiding" : "showing") the bust")
+        if !up { wallpaper.primaryCovered = false }
+        let from = layer.presentation()?.opacity ?? layer.opacity
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = from
+        fade.toValue = up ? 1 : 0
+        fade.duration = (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.3 : 0.8) * Double(up ? 1 - from : from)
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self, up, self.curtainUp else { return }
+            self.wallpaper.primaryCovered = true
+        }
+        layer.opacity = up ? 1 : 0
+        layer.add(fade, forKey: "fade")
+        CATransaction.commit()
+    }
+
+    /// Takes the cover away at once (the windows were rebuilt).
+    private func dropCurtain() {
+        curtainTimer?.invalidate()
+        curtainTimer = nil
+        curtain?.removeFromSuperview()
+        curtain = nil
+        curtainUp = false
+        wallpaper.primaryCovered = false
+    }
+
     // MARK: Edge light
 
     /// The edge light sits on the main screen's wallpaper, above the bust and below the lyrics. Called on every poll; it only wakes the light when there's something to show.
@@ -271,7 +373,7 @@ final class LyricsController {
             edgeLight?.removeFromSuperview()
             let v = EdgeLightView(frame: container.bounds)
             v.source = { [weak self] in self?.edgeLightSource() ?? (false, 0, { _ in 0 }) }
-            container.addSubview(v, positioned: .above, relativeTo: container.subviews.first { $0 is MTKView })
+            container.addSubview(v, positioned: .above, relativeTo: curtain ?? container.subviews.first { $0 is MTKView })
             edgeLight = v
             log("edge light on, \(container.bounds)")
         }
@@ -598,7 +700,10 @@ final class LyricsController {
         let wasPlaying = model.state.playing
         model.state = st
         if st.playing != wasPlaying { notePlaying(st.playing) }
-        if coarse { postStatus() }
+        if coarse {
+            postStatus()
+            updateCurtain()
+        }
     }
 
     /// Playing shows the lyrics at once; a pause hides them after `pauseHide` seconds.
@@ -615,6 +720,7 @@ final class LyricsController {
             self.pauseTimer = nil
             self.log("paused \(Self.pauseHide) s: hiding the lyrics")
             self.model.pausedLong = true
+            self.updateCurtain()
         }
         RunLoop.main.add(timer, forMode: .common)
         pauseTimer = timer

@@ -11,7 +11,8 @@ import LyricsCore
 /// `--lyrics-at` the invented demo song's lyrics in their column at that song time (which also sets
 /// the swell). `--bounce` adds the beat's throw: `--beat`, or the demo song's pretend beat.
 /// `--lrc <file>` uses that file's (invented) lyrics instead of the demo song's, for trying other
-/// scripts and word-by-word timing. The lyrics move as set in Settings, or as `--style` says.
+/// scripts and word-by-word timing. The lyrics move as set in Settings, or as `--style` says;
+/// `--full-screen` (or the Full screen setting) sets them large in the middle, with the bust hidden.
 enum EdgeLightSnapshot {
     static func overlay(file: String, column: NSRect, pointScale: Double, value: (String) -> String?, flag: (String) -> Bool) {
         guard let data = FileManager.default.contents(atPath: file),
@@ -56,7 +57,13 @@ enum EdgeLightSnapshot {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         root.frame = bounds
-        root.contents = wallpaper
+        let fullScreen = flag("--full-screen") || LyricsSettings.shared.fullScreen
+        if fullScreen && songTime != nil {
+            let bg = palette.bg   // the bust steps aside while a song with lyrics plays
+            root.backgroundColor = CGColor(srgbRed: CGFloat(bg.x), green: CGFloat(bg.y), blue: CGFloat(bg.z), alpha: 1)
+        } else {
+            root.contents = wallpaper
+        }
         if flag("--edge-light") {
             let colors = colors.isEmpty ? EdgeLightLayer.fallback(palette) : colors
             let light = EdgeLightLayer()
@@ -76,6 +83,7 @@ enum EdgeLightSnapshot {
             let style = value("--style").flatMap { v in LyricStyleID.allCases.first { $0.rawValue.lowercased() == v.lowercased() } }
                 ?? LyricsSettings.shared.style
             var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette, cover: colors)
+            if fullScreen { LyricsController.makeFullScreen(&appearance, screenHeight: Double(H) / pointScale) }
             appearance.fontSize *= pointScale
             let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: timeline,
                                           appearance: appearance, style: style, playing: true)
