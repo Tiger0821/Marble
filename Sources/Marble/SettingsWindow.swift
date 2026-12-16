@@ -923,7 +923,7 @@ struct AboutView: View {
                 row("Model", modelName)
                 row("Screens", "\(NSScreen.screens.count)")
                 row("Graphics", "Metal on \(engine.device.name), up to \(Settings.shared.frameRate) fps")
-                row("Shortcuts", "⌘, Settings    ⌃⌥⌘L Move lyrics    ⌘Q Quit")
+                row("Shortcuts", "⌘, Settings    ⌘Q Quit")
             }
             .font(.callout)
             .padding(.top, 22)
