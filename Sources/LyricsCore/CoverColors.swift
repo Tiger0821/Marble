@@ -189,3 +189,29 @@ public struct CoverSearch: Sendable {
         return Self.artworkURL(in: data, artist: artist)
     }
 }
+
+extension CoverColors {
+    /// The colour for the word being sung: the most vivid of the cover's colours, lightened (on a
+    /// dark background) or darkened (on a light one) until it reads. Nil for a grey cover.
+    public static func accent(_ colors: [RGB], darkBackground: Bool) -> RGB? {
+        guard let best = colors.max(by: { $0.hsv.s * $0.hsv.v < $1.hsv.s * $1.hsv.v }), best.hsv.s >= 0.2 else { return nil }
+        return readable(best, darkBackground: darkBackground)
+    }
+
+    /// Lightens a colour (on a dark background) or darkens it (on a light one) until it reads.
+    public static func readable(_ c: RGB, darkBackground: Bool) -> RGB {
+        var out = c
+        for k in stride(from: 0.0, through: 1.0, by: 0.05) {
+            out = darkBackground
+                ? RGB(c.r + (1 - c.r) * k, c.g + (1 - c.g) * k, c.b + (1 - c.b) * k)
+                : RGB(c.r * (1 - k), c.g * (1 - k), c.b * (1 - k))
+            if darkBackground ? out.luma >= 0.5 : out.luma <= 0.35 { break }
+        }
+        return out
+    }
+}
+
+extension RGB {
+    /// Rough perceived lightness, 0…1.
+    public var luma: Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
+}

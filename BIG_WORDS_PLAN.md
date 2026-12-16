@@ -1,5 +1,9 @@
 # Big Words
 
+> **Removed on 2026-12-16.** The user asked to drop Floating and Big Words and to take lyric
+> motions from folia-major instead; Glow (Settings › Lyrics › Motion) replaced them. This plan is
+> kept as a record. The code is in git history before that date.
+
 A third place for lyrics, next to On Wallpaper and Floating: the current line, huge and centred
 on the main screen, building word by word as it's sung. While a song with lyrics plays, the bust
 fades away, so only the words and the edge light are left.

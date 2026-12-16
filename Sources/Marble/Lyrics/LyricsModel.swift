@@ -93,7 +93,6 @@ struct LyricsRenderState: Equatable {
     var playing = false
     /// The position is estimated (no Automation access): lyrics shown unsynced.
     var estimated = false
-    var editing = false
 }
 
 /// Coarse state for the lyrics views. Published properties change only on track, lyrics,
@@ -116,13 +115,6 @@ final class LyricsModel: ObservableObject {
     /// The music has been paused (or nothing has played) for a while: the lyrics fade away until
     /// it plays again.
     @Published var pausedLong = true
-    /// Big Words' colours: the wallpaper's ink, and the cover's most vivid colour.
-    @Published var bigWordsLook = BigWordsLook.resolve(cover: [])
-    /// How Big Words moves.
-    @Published var bigWordsMotion = BigWordsMotion.calm
-    /// Not published: how much the sung word swells on the beat at a monotonic time (Bounce
-    /// included), read every Big Words frame; nil when there's no beat.
-    var beat: ((TimeInterval) -> Double)?
 
     func redrawOnce() { still &+= 1 }
 
@@ -130,10 +122,6 @@ final class LyricsModel: ObservableObject {
     var clock = PlaybackClock()
 
     var animating: Bool { visible && state.playing && state.timeline != nil && moving }
-
-    /// Big Words draws while a song with lyrics plays where it can be seen; it skips frames that
-    /// wouldn't change.
-    var bigWordsAnimating: Bool { visible && state.playing && state.phase == .lyrics && state.timeline != nil }
 
     func lyricTime(at now: TimeInterval) -> TimeInterval { clock.position(at: now) - offset }
 

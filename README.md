@@ -32,17 +32,19 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   static backup wallpaper; and **Restore Original Wallpaper**, which turns Marble off and puts back
   the desktop picture you had before it (other Spaces switch back as you visit them; turn Marble
   back on there).
-- **Lyrics**: one fixed design (`FocusFillStyle`): the current line is large and fills word by
-  word as it is sung, the previous and next lines sit small above and below, dim and lightly
-  blurred, and the column glides up on each new line. The tab previews it with an invented demo
-  song and has Show lyrics, On Wallpaper / Floating / Big Words, timing and the bust bounce. The
-  older styles remain for `--lyrics-snapshot --style` and as a base for more motions later.
-  **Big Words** (`BigWordsView`, `LyricsCore/BigWords.swift`) shows only the current line, huge
-  and centred, building word by word; the bust hides while a song with lyrics plays. Its Wild
-  motion (`LyricsCore/WildWords.swift`) slams in one word at a time instead, in two colours per
-  song, its letters waving, bending or stretching as they land and each line in its own typeface; Flight
-  (`LyricsCore/FlightWords.swift`) flies a camera forward through the words. Lyrics fade away
-  after 5 s of pause. Lyrics come from LRCLIB; when it has none (or only unsynced text), the
+- **Lyrics** sit on the wallpaper, in a column beside the bust, and move in one of two ways
+  (Settings › Lyrics › Motion). **Glow** (the default; `GlowStyle`, motion in
+  `LyricsCore/GlowWords.swift`): each word is hidden until it is sung, then flies into its place
+  from a little off to the side, lands a little bigger and glowing in the cover's most vivid
+  colour, and settles to the ink with a fading afterglow; words have small fixed nudges and tilts,
+  the line is set in a serif (New York, or Songti for Chinese and Japanese), floats gently, and
+  grows, blurs and fades when the next line starts. The idea comes from folia-major's Luminous
+  style, used only as a look reference. **Focus Fill** (`FocusFillStyle`): the current line is
+  large and fills word by word, the previous and next lines sit small above and below, and the
+  column glides up on each new line. The tab previews the motion with an invented demo song and
+  has Show lyrics, Motion, timing and the bust bounce. The older styles remain for
+  `--lyrics-snapshot --style` and as a base for more motions later. Lyrics fade away after 5 s
+  of pause. Lyrics come from LRCLIB; when it has none (or only unsynced text), the
   **Backup lyrics** switch (on by default) asks NetEase Cloud Music (`LyricsCore/NetEase.swift`)
   with the title and artist, keeping only a song whose title and length match. Its credit lines
   (作词, 作曲 …) and 【…】 notices are dropped. For Chinese, Japanese and Korean songs NetEase is
@@ -100,9 +102,8 @@ and drops to half frame rate when idle.
 .build/release/Marble --snapshot /tmp/frame.png --mouse 0.9,0.2 --swipe --click --palette white
 .build/release/Marble --snapshot /tmp/f.png --clicks 12 --frames 8   # consecutive frames, for flicker
 .build/release/Marble --snapshot /tmp/l.png --edge-light --lyrics-at 12.3   # edge light + demo lyrics
-.build/release/Marble --snapshot /tmp/b.png --edge-light --big-words --bounce 0.8 --lyrics-at 11.8   # Big Words
-.build/release/Marble --snapshot /tmp/w.png --edge-light --big-words --wild --lyrics-at 2.65   # Big Words, Wild
-.build/release/Marble --snapshot /tmp/f.png --edge-light --big-words --flight --lyrics-at 2.5   # Big Words, Flight
+.build/release/Marble --snapshot /tmp/g.png --lyrics-at 13.7 --style glow   # Glow beside the bust
+.build/release/Marble --lyrics-snapshot /tmp/g.png --style glow --at 11.2,12.4 --bench 120   # Glow frames, and ms a frame
 .build/release/Marble --cover-colors cover.png    # the edge light's colours for a picture
 .build/release/Marble --beats song.wav --summary   # the beats the edge light would bounce to, and the tempo
 ~/Applications/Marble.app/Contents/MacOS/Marble --listen   # beats heard from Music/Spotify as they play (asks for audio permission once)

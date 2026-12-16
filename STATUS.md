@@ -1,6 +1,6 @@
 # What we're doing on Marble
 
-_Last updated 2026-12-10. Read this first; [README.md](README.md) explains how things work.
+_Last updated 2026-12-16. Read this first; [README.md](README.md) explains how things work.
 When you start or finish something, update this file in the same commit._
 
 ## Marble in one paragraph
@@ -12,11 +12,12 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Where things stand
 
-- `main` is the working version. Everything below is on it and pushed.
+- `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.8 (build 8), with Big Words (Calm, Wild and Flight) and Edge Light
-  flowing and swelling on the beat; a v1.8 release can be made with `scripts/package.sh`.
-- `swift test`: 149 tests, all passing.
+  fixed lyrics design and deleting photos. The installed app is 1.8 (build 8), with Big Words. `main` has
+  since replaced Floating and Big Words with the Glow motion (not installed yet; it would be 1.9).
+  A release can be made with `scripts/package.sh`.
+- `swift test`: 121 tests, all passing.
 
 ## In progress
 
@@ -30,6 +31,21 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Glow, and no more Floating or Big Words** (`LyricsCore/GlowWords.swift`, `Lyrics/GlowStyle.swift`).
+  The user asked to drop Floating and Big Words and take lyric motions from
+  [folia-major](https://github.com/chthollyphile/folia-major) instead, starting with its Luminous
+  style. folia-major is AGPL-3.0, so nothing is copied: Glow is Marble's own, written from what
+  Luminous looks like. Each word is hidden until it is sung, then flies into its place from a little
+  off to the side (half size, tilted, soft) and lands a little bigger, glowing in the cover's most
+  vivid colour; once sung it settles to the ink with a fading afterglow and keeps tilting slightly.
+  Words have small fixed nudges, tilts and sizes; the line is set in a serif (New York, or Songti
+  for Chinese and Japanese), centred in the column beside the bust, floats gently, and grows,
+  blurs and fades when the next line starts. A sung word grows to the right, into the room of the
+  next word, so neighbours never touch. Settings › Lyrics now has a Motion picker (Glow, the
+  default, or Focus Fill) instead of the Where tiles; old Floating and Big Words settings fall back
+  to the wallpaper. 1.7 ms a frame offscreen (Focus Fill: 2.2). Removed: the floating panel and its
+  ⌃⌥⌘L shortcut, Big Words (Calm, Wild, Flight) and hiding the bust; the cover-accent helper moved
+  to `CoverColors.swift`. Not installed yet.
 - **Big Words Wild smoother and gentler** (merged from the lyrics session; see the end of
   `BIG_WORDS_PLAN.md`). The user found 1.8's Wild laggy and too harsh. No more full-screen blurs,
   shadow glow, flash or screen shake; words glide in from 1.6x and set off early so they still land
@@ -179,8 +195,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 ## Ground rules
 
 - **$0 budget**: free tools and free services only.
-- **V1 is monochrome**: pure black and white, dithered. The one exception is Edge Light: colour from the
-  song's cover, and only when you turn it on.
+- **V1 is monochrome**: pure black and white, dithered. The exceptions take their colour from the
+  song's cover: Edge Light (only when you turn it on) and Glow's sung word (the ink when the cover
+  is grey).
 - **Public Apple APIs only**. No private frameworks (no MediaRemote). The playing song comes from
   Music and Spotify through AppleScript and their public notifications.
 - **Never commit song lyrics.** Lyrics are fetched while the app runs, from LRCLIB (NetEase Cloud
@@ -219,7 +236,7 @@ signature (then macOS may ask for Automation permission again after each build).
 | Path | What |
 |---|---|
 | `Sources/Marble/` | The app: `AppDelegate`, `Engine`, `Renderer`, `Shaders`, `ReliefBuilder` (photo → relief), `PictureLayout` (where the picture and lyrics go), `BustModel` (the `.bust` mesh), `SettingsWindow`, `StaticBackdrop`, `PhotoLibrary` |
-| `Sources/Marble/Lyrics/` | Lyrics: now playing, controller, styles, floating panel, settings |
+| `Sources/Marble/Lyrics/` | Lyrics: now playing, controller, styles (Glow, Focus Fill), settings |
 | `Sources/LyricsCore/` | LRC parser, timeline, LRCLIB client and the NetEase backup (covered by `Tests/LyricsCoreTests`) |
 | `Photos/` | Built-in photos, and `tim-wired.bust` (the 3D model) |
 | `tools/3d/` | The 3D bust pipeline (Python + Blender) |

@@ -1,11 +1,10 @@
 import AppKit
-import Carbon.HIToolbox
 import MetalKit
 import SwiftUI
 import LyricsCore
 
 /// Runs the lyrics feature: follows the player, fetches lyrics, keeps the clock, and shows the
-/// layer on the wallpaper (main screen, opposite the bust) or in the floating panel.
+/// layer on the wallpaper (main screen, opposite the bust).
 final class LyricsController {
     let model = LyricsModel()
     private(set) var status = NowPlayingStatus()
@@ -21,12 +20,6 @@ final class LyricsController {
     private unowned let wallpaper: WallpaperController
 
     private var wallpaperHost: NSHostingView<LyricsView>?
-    /// Big Words: the full-screen lyrics, and the cover in the background colour that hides the
-    /// bust while a song with lyrics plays.
-    private var bigWordsHost: NSHostingView<BigWordsView>?
-    private var curtain: NSView?
-    private var curtainUp = false
-    private var curtainTimer: Timer?
     /// Hides the lyrics once the music has been paused `pauseHide` seconds.
     private var pauseTimer: Timer?
     static let pauseHide = 5.0
@@ -44,9 +37,6 @@ final class LyricsController {
     private var syncTimer: Timer?
     private var syncSeeks = 0
     private var aligning = false
-    private var panel: FloatingLyricsPanel?
-    private var editHotKey: HotKey?
-    private var escHotKey: HotKey?
 
     private var fetchTask: Task<Void, Never>?
     /// Track id the current lyrics (or the request in flight) belong to.
@@ -76,16 +66,10 @@ final class LyricsController {
         }
         // A new picture has a new outline to keep clear of.
         nc.addObserver(forName: .marbleReliefChanged, object: nil, queue: .main) { [weak self] _ in self?.layoutWallpaperHost() }
-        nc.addObserver(forName: .marbleLyricsEndEditing, object: nil, queue: .main) { [weak self] n in
-            self?.setEditing(false, keep: (n.userInfo?["keep"] as? Bool) ?? true)
-        }
         wallpaper.onPrimaryContainerChange = { [weak self] _ in
             self?.detachWallpaperHost()
-            self?.detachBigWords()
-            self?.dropCurtain()
             self?.apply()
         }
-        model.beat = { [weak self] now in self?.bigWordsBeat(at: now) ?? 0 }
         wallpaper.onPrimaryVisibilityChange = { [weak self] _ in
             self?.updateVisibility()
             self?.updateMotion()
@@ -99,10 +83,6 @@ final class LyricsController {
             // where it sits (the Metal wallpaper itself isn't captured).
             DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.dumpLayer(to: path) }
         }
-        if let s = ProcessInfo.processInfo.environment["MARBLE_LYRICS_DEBUG_EDIT"], let secs = Double(s) {
-            // Debug: enter edit mode after `secs` seconds, as ⌃⌥⌘L would.
-            DispatchQueue.main.asyncAfter(deadline: .now() + secs) { [weak self] in self?.setEditing(true) }
-        }
     }
 
     private static let debug = ProcessInfo.processInfo.environment["MARBLE_LYRICS_DEBUG"] != nil
@@ -111,20 +91,18 @@ final class LyricsController {
     }
 
     private func dumpLayer(to path: String) {
-        let view: NSView? = settings.mode == .floating ? panel?.contentView : wallpaper.primaryContainer
-        guard let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-            log("dump: no view (mode \(settings.mode.rawValue))")
+        guard let view = wallpaper.primaryContainer, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            log("dump: no view")
             return
         }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-        log("dump: wrote \(path); mode \(settings.mode.rawValue), view \(view.bounds), "
-            + "lyrics frame \(wallpaperHost?.frame ?? panel?.frame ?? .zero), visible \(model.visible), "
+        log("dump: wrote \(path); view \(view.bounds), "
+            + "lyrics frame \(wallpaperHost?.frame ?? .zero), visible \(model.visible), "
             + "siblings \(view.subviews.map { String(describing: type(of: $0)) })")
     }
 
     var isEnabled: Bool { settings.enabled }
-    var isEditing: Bool { panel?.editing ?? false }
     var currentTrack: TrackInfo? { model.state.track }
     var currentOffset: TimeInterval { model.offset }
 
@@ -142,36 +120,12 @@ final class LyricsController {
         }
         updateBackup()
         updateAppearance()
-        switch settings.mode {
-        case .wallpaper:
-            setEditing(false)
-            closePanel()
-            detachBigWords()
-            attachWallpaperHost()
-            editHotKey = nil
-        case .bigWords:
-            setEditing(false)
-            closePanel()
-            detachWallpaperHost()
-            attachBigWords()
-            editHotKey = nil
-        case .floating:
-            detachWallpaperHost()
-            detachBigWords()
-            showPanel()
-            if editHotKey == nil {
-                editHotKey = HotKey(keyCode: kVK_ANSI_L, modifiers: cmdKey | optionKey | controlKey) { [weak self] in
-                    self?.toggleEditing()
-                }
-                log("⌃⌥⌘L hotkey \(editHotKey == nil ? "NOT registered" : "registered")")
-            }
-        }
+        attachWallpaperHost()
         updateVisibility()
         updateReact()
         updateMotion()
         updateCover()
         updateEdgeLight()
-        updateCurtain()
     }
 
     /// Switches the NetEase backup on or off; turning it on looks the song up again if LRCLIB had
@@ -197,12 +151,7 @@ final class LyricsController {
         edgeLight = nil
         service.stop()
         demo?.stop()
-        setEditing(false)
-        closePanel()
         detachWallpaperHost()
-        detachBigWords()
-        updateCurtain()
-        editHotKey = nil
         reactTimer?.invalidate()
         reactTimer = nil
         motionTimer?.invalidate()
@@ -222,19 +171,11 @@ final class LyricsController {
         let a = LyricsAppearance.resolve(palette: Settings.shared.palette, cover: model.coverColors)
         if a != model.state.appearance { model.state.appearance = a }
         if settings.style != model.state.style { model.state.style = settings.style }
-        let look = BigWordsLook.resolve(cover: model.coverColors)
-        if look != model.bigWordsLook { model.bigWordsLook = look }
-        if settings.bigWordsMotion != model.bigWordsMotion { model.bigWordsMotion = settings.bigWordsMotion }
-        curtain?.layer?.backgroundColor = Self.background.cgColor
         layoutWallpaperHost()
     }
 
     private func updateVisibility() {
-        let v: Bool
-        switch settings.mode {
-        case .wallpaper, .bigWords: v = wallpaper.primaryVisible
-        case .floating: v = panel?.isVisible ?? false
-        }
+        let v = wallpaper.primaryVisible
         if model.visible != v { model.visible = v }
     }
 
@@ -316,125 +257,21 @@ final class LyricsController {
         return best?.rect ?? frame(w * usual.0, w * usual.1, top: (h - height) / 2)
     }
 
-    // MARK: Big Words
-
-    private func attachBigWords() {
-        guard let container = wallpaper.primaryContainer else { return }
-        if bigWordsHost?.superview === container { return }
-        detachBigWords()
-        let host = NSHostingView(rootView: BigWordsView(model: model))
-        host.sizingOptions = []
-        host.frame = container.bounds
-        host.autoresizingMask = [.width, .height]
-        container.addSubview(host)      // on top: above the bust, its cover and the edge light
-        bigWordsHost = host
-        log("big words on \(container.bounds)")
-    }
-
-    private func detachBigWords() {
-        bigWordsHost?.removeFromSuperview()
-        bigWordsHost = nil
-    }
-
-    private static var background: NSColor {
-        let bg = Settings.shared.palette.bg
-        return NSColor(srgbRed: CGFloat(bg.x), green: CGFloat(bg.y), blue: CGFloat(bg.z), alpha: 1)
-    }
-
-    /// Big Words hides the bust while a song with lyrics plays (or its lyrics load). A pause keeps
-    /// it hidden until the words fade (`pausedLong`), so the words never sit over the bust; other
-    /// changes bring it back a moment later, so a song change doesn't flash it.
-    private func updateCurtain() {
-        let st = model.state
-        let want = settings.enabled && settings.mode == .bigWords && bigWordsHost != nil && !model.pausedLong
-            && st.track != nil && (st.phase == .lyrics || st.phase == .loading)
-        if want {
-            curtainTimer?.invalidate()
-            curtainTimer = nil
-            setCurtain(true)
-        } else if curtainUp, curtainTimer == nil {
-            // Paused a while: the words are fading now, so the bust comes back with them.
-            let wait = settings.enabled && settings.mode == .bigWords && !model.pausedLong ? 1.5 : 0
-            let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
-                self?.curtainTimer = nil
-                self?.setCurtain(false)
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            curtainTimer = timer
-        }
-    }
-
-    /// Fades the cover over the bust in or out. Once it's fully up, the bust stops drawing; it
-    /// starts again before the cover starts to lift.
-    private func setCurtain(_ up: Bool) {
-        guard let container = wallpaper.primaryContainer else { return }
-        if curtain?.superview !== container {
-            curtain?.removeFromSuperview()
-            let v = NSView(frame: container.bounds)
-            v.wantsLayer = true
-            v.autoresizingMask = [.width, .height]
-            v.layer?.backgroundColor = Self.background.cgColor
-            v.layer?.opacity = 0
-            container.addSubview(v, positioned: .above, relativeTo: container.subviews.first { $0 is MTKView })
-            curtain = v
-            curtainUp = false
-        }
-        guard up != curtainUp, let layer = curtain?.layer else { return }
-        curtainUp = up
-        log("big words: \(up ? "hiding" : "showing") the bust")
-        if !up { wallpaper.primaryCovered = false }
-        let from = layer.presentation()?.opacity ?? layer.opacity
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = from
-        fade.toValue = up ? 1 : 0
-        fade.duration = (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.3 : 0.8) * Double(up ? 1 - from : from)
-        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            guard let self, up, self.curtainUp else { return }
-            self.wallpaper.primaryCovered = true
-        }
-        layer.opacity = up ? 1 : 0
-        layer.add(fade, forKey: "fade")
-        CATransaction.commit()
-    }
-
-    /// Takes the cover away at once (the windows were rebuilt).
-    private func dropCurtain() {
-        curtainTimer?.invalidate()
-        curtainTimer = nil
-        curtain?.removeFromSuperview()
-        curtain = nil
-        curtainUp = false
-        wallpaper.primaryCovered = false
-    }
-
-    /// How much the sung word swells on the beat: heard from the player, or the demo song's.
-    private func bigWordsBeat(at now: TimeInterval) -> Double {
-        let bounce = settings.bounce
-        guard bounce > 0, bigWordsHost != nil else { return 0 }
-        if demo != nil {
-            return bounce * BeatBounce.metronome(at: model.lyricTime(at: now), bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat)
-        }
-        return bounce * beats.value(at: now)
-    }
-
     // MARK: Edge light
 
-    /// The edge light sits on the main screen's wallpaper in both modes, above the bust and below
-    /// the lyrics. Called on every poll; it only wakes the light when there's something to show.
+    /// The edge light sits on the main screen's wallpaper, above the bust and below the lyrics. Called on every poll; it only wakes the light when there's something to show.
     private func updateEdgeLight() {
         guard settings.enabled, settings.edgeLight, let container = wallpaper.primaryContainer else {
             edgeLight?.removeFromSuperview()
             edgeLight = nil
-            updateBeats()      // Big Words may still want the beat
+            updateBeats()
             return
         }
         if edgeLight?.superview !== container {
             edgeLight?.removeFromSuperview()
             let v = EdgeLightView(frame: container.bounds)
             v.source = { [weak self] in self?.edgeLightSource() ?? (false, 0, { _ in 0 }) }
-            container.addSubview(v, positioned: .above, relativeTo: curtain ?? container.subviews.first { $0 is MTKView })
+            container.addSubview(v, positioned: .above, relativeTo: container.subviews.first { $0 is MTKView })
             edgeLight = v
             log("edge light on, \(container.bounds)")
         }
@@ -471,7 +308,7 @@ final class LyricsController {
 
     /// Whether the beat bounce wants to hear the player now.
     private var wantsBeats: Bool {
-        settings.bounce > 0 && (edgeLight != nil || bigWordsHost != nil) && wallpaper.primaryVisible
+        settings.bounce > 0 && edgeLight != nil && wallpaper.primaryVisible
     }
 
     /// Whether lining up the lyrics wants to hear the player now: a song with synced lyrics plays,
@@ -542,7 +379,7 @@ final class LyricsController {
 
     /// A line for Settings about the bounce, or nil when there's nothing to say.
     var beatStatus: String? {
-        guard settings.enabled, settings.edgeLight || settings.mode == .bigWords, settings.bounce > 0 else { return nil }
+        guard settings.enabled, settings.edgeLight, settings.bounce > 0 else { return nil }
         guard #available(macOS 14.2, *) else { return "Bouncing on the beat needs macOS 14.2 or later." }
         if hearingBeats { return "Hearing the beat." }
         return notHearing
@@ -654,47 +491,6 @@ final class LyricsController {
         }
     }
 
-    // MARK: Floating panel
-
-    private func showPanel() {
-        if panel == nil {
-            let frame = settings.floatingFrame ?? Self.defaultFloatingFrame(fontSize: LyricsAppearance().fontSize)
-            let p = FloatingLyricsPanel(model: model, frame: frame)
-            p.onFrameCommitted = { [weak self] f in
-                guard let self, self.settings.floatingFrame != f else { return }
-                self.settings.floatingFrame = f
-            }
-            panel = p
-            log("floating panel at \(frame)")
-        }
-        panel?.orderFrontRegardless()
-    }
-
-    private func closePanel() {
-        panel?.orderOut(nil)
-        panel = nil
-    }
-
-    static func defaultFloatingFrame(fontSize: Double) -> NSRect {
-        let screen = NSScreen.screens.first?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let w = min(screen.width * 0.6, 900)
-        let h = CGFloat(fontSize) * 6
-        return NSRect(x: screen.midX - w / 2, y: screen.minY + screen.height * 0.12, width: w, height: h).integral
-    }
-
-    func toggleEditing() { setEditing(!isEditing) }
-
-    /// Edit mode: the floating panel takes the mouse for moving and resizing. Confirm (or ⌃⌥⌘L,
-    /// or Done in Settings) keeps the new place; Cancel or Esc (a temporary global hotkey) puts
-    /// the panel back.
-    func setEditing(_ on: Bool, keep: Bool = true) {
-        guard let panel, settings.mode == .floating || !on else { return }
-        panel.setEditing(on, keep: keep)
-        if model.state.editing != on { model.state.editing = on }
-        escHotKey = on ? HotKey(keyCode: kVK_Escape, modifiers: 0) { [weak self] in self?.setEditing(false, keep: false) } : nil
-        log("edit mode \(on), Esc hotkey \(escHotKey == nil ? "off" : "on"), click-through \(panel.ignoresMouseEvents)")
-    }
-
     // MARK: Playback → lyrics
 
     private func handle(_ s: NowPlayingStatus) {
@@ -768,7 +564,7 @@ final class LyricsController {
     /// Looks up the new song's cover colours while the edge light is on. The old colours stay
     /// until the new ones arrive.
     private func updateCover() {
-        guard settings.enabled, settings.edgeLight || settings.mode == .bigWords || settings.style == .glow,
+        guard settings.enabled, settings.edgeLight || settings.style == .glow,
               let np = status.current, let track = np.track else {
             cover.cancel()
             coverFor = nil
@@ -802,14 +598,10 @@ final class LyricsController {
         let wasPlaying = model.state.playing
         model.state = st
         if st.playing != wasPlaying { notePlaying(st.playing) }
-        if coarse {
-            postStatus()
-            updateCurtain()
-        }
+        if coarse { postStatus() }
     }
 
-    /// Playing shows the lyrics at once; a pause hides them after `pauseHide` seconds (and Big
-    /// Words gives the bust back at the same moment).
+    /// Playing shows the lyrics at once; a pause hides them after `pauseHide` seconds.
     private func notePlaying(_ playing: Bool) {
         pauseTimer?.invalidate()
         pauseTimer = nil
@@ -823,7 +615,6 @@ final class LyricsController {
             self.pauseTimer = nil
             self.log("paused \(Self.pauseHide) s: hiding the lyrics")
             self.model.pausedLong = true
-            self.updateCurtain()
         }
         RunLoop.main.add(timer, forMode: .common)
         pauseTimer = timer

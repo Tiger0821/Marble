@@ -8,30 +8,6 @@ extension Notification.Name {
     static let marbleLyricsStatusChanged = Notification.Name("marbleLyricsStatusChanged")
 }
 
-enum LyricsDisplayMode: String, CaseIterable {
-    /// Behind windows, part of the wallpaper on the main screen.
-    case wallpaper
-    /// A click-through panel above windows.
-    case floating
-    /// The current line, huge and centred on the main screen; the bust hides while it plays.
-    case bigWords
-
-    var title: String {
-        switch self {
-        case .wallpaper: return "On Wallpaper"
-        case .floating: return "Floating"
-        case .bigWords: return "Big Words"
-        }
-    }
-}
-
-/// How Big Words moves: Calm builds the line word by word; Wild slams one word at a time;
-/// Flight flies the camera forward through the words.
-enum BigWordsMotion: String, CaseIterable {
-    case calm, wild, flight
-    var title: String { rawValue.capitalized }
-}
-
 enum LyricsAlignment: String, CaseIterable {
     case leading, center, trailing
     var title: String { rawValue.capitalized }
@@ -68,15 +44,6 @@ final class LyricsSettings {
         get { (value("enabled") as? Bool) ?? false }
         set { store("enabled", newValue) }
     }
-    var mode: LyricsDisplayMode {
-        get { (value("mode") as? String).flatMap(LyricsDisplayMode.init) ?? .wallpaper }
-        set { store("mode", newValue.rawValue) }
-    }
-    /// Floating panel frame, in screen coordinates; nil until the user places it.
-    var floatingFrame: NSRect? {
-        get { (value("floatingFrame") as? String).map(NSRectFromString).flatMap { $0.width > 40 && $0.height > 20 ? $0 : nil } }
-        set { store("floatingFrame", newValue.map(NSStringFromRect)) }
-    }
 
     /// How the lyrics move: one of `LyricStyleID.choices`, Glow unless picked.
     var style: LyricStyleID {
@@ -94,11 +61,6 @@ final class LyricsSettings {
     var bounce: Double {
         get { (value("bounce") as? Double) ?? 0.8 }
         set { store("bounce", min(1, max(0, newValue))) }
-    }
-    /// Big Words' motion (Calm unless picked).
-    var bigWordsMotion: BigWordsMotion {
-        get { (value("bigWordsMotion") as? String).flatMap(BigWordsMotion.init) ?? .calm }
-        set { store("bigWordsMotion", newValue.rawValue) }
     }
     /// When LRCLIB has no lyrics (or only unsynced text), ask NetEase Cloud Music too. On by default.
     var backupLyrics: Bool {

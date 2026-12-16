@@ -127,4 +127,19 @@ final class CoverSearchTests: XCTestCase {
         XCTAssertEqual(url?.absoluteString, "https://example.com/b/300x300bb.jpg")
         XCTAssertEqual(http.paths, ["/search"])
     }
+
+    // MARK: Accent
+
+    func testTheAccentIsTheMostVividColourAndReads() {
+        let grey = RGB(0.5, 0.5, 0.5), navy = RGB(0.08, 0.1, 0.45), orange = RGB(1.0, 0.48, 0.22)
+        XCTAssertEqual(CoverColors.accent([grey, navy, orange], darkBackground: true), orange)
+        let lifted = CoverColors.accent([grey, navy], darkBackground: true)!
+        XCTAssertGreaterThanOrEqual(lifted.luma, 0.5)
+        XCTAssertGreaterThan(lifted.b, lifted.r)    // still blue
+        let deep = CoverColors.accent([orange], darkBackground: false)!
+        XCTAssertLessThanOrEqual(deep.luma, 0.35)
+        XCTAssertGreaterThan(deep.r, deep.b)
+        XCTAssertNil(CoverColors.accent([grey, RGB(0.9, 0.88, 0.9)], darkBackground: true))
+        XCTAssertNil(CoverColors.accent([], darkBackground: true))
+    }
 }

@@ -18,7 +18,7 @@ final class LyricsSettingsBridge: ObservableObject {
     deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
 }
 
-/// The Lyrics tab of the Settings window: the one fixed design, previewed, and a few switches.
+/// The Lyrics tab of the Settings window: the lyrics' motion, previewed, and a few switches.
 struct LyricsSettingsView: View {
     let lyrics: LyricsController
     @ObservedObject var bridge: LyricsSettingsBridge
@@ -29,8 +29,7 @@ struct LyricsSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             LyricsLivePreview(columnWidth: columnWidth, edgeLight: s.edgeLight && s.enabled, bounce: bounce,
-                              paletteIndex: Settings.shared.paletteIndex, bigWords: s.mode == .bigWords,
-                              motion: s.bigWordsMotion)
+                              paletteIndex: Settings.shared.paletteIndex, style: s.style)
                 .frame(minHeight: 270, maxHeight: .infinity)
 
             HStack(alignment: .top, spacing: 36) {
@@ -50,35 +49,19 @@ struct LyricsSettingsView: View {
                 .frame(width: 260, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Where").font(.headline)
-                    HStack(alignment: .bottom, spacing: 10) {
-                        ForEach(LyricsDisplayMode.allCases, id: \.self) { mode in
-                            OptionTile(title: mode.title, selected: s.mode == mode, width: 108, height: 70) { s.mode = mode } content: {
-                                DisplayModeSample(mode: mode)
-                            }
-                        }
-                        if s.mode == .floating {
-                            Button(lyrics.isEditing ? "Done" : "Move…") { lyrics.toggleEditing() }
-                                .help("Or press ⌃⌥⌘L. Confirm or Cancel above the lyrics when done.")
-                                .padding(.bottom, 22)
-                        }
+                    Text("Motion").font(.headline)
+                    Picker("Motion", selection: Binding(get: { s.style }, set: { s.style = $0 })) {
+                        ForEach(LyricStyleID.choices, id: \.self) { Text($0.title).tag($0) }
                     }
-                    if s.mode == .wallpaper {
-                        Picker("Motion", selection: Binding(get: { s.style }, set: { s.style = $0 })) {
-                            ForEach(LyricStyleID.choices, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 220)
-                        .help("Glow: each word flies in as it's sung, glowing in the colour of the song's cover. Focus Fill: the line fills word by word, with the lines before and after it.")
-                    }
-                    if s.mode == .bigWords {
-                        Picker("Motion", selection: Binding(get: { s.bigWordsMotion }, set: { s.bigWordsMotion = $0 })) {
-                            ForEach(BigWordsMotion.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 270)
-                        .help("Calm builds each line word by word. Wild slams in one word at a time, in two colours per song, its letters waving, bending or stretching. Flight flies forward through the words.")
-                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 220)
+                    Text(s.style == .glow
+                         ? "Each word flies in as it's sung, glowing in the colour of the song's cover."
+                         : "The line fills word by word, with the lines before and after it.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
             }
 
@@ -135,13 +118,13 @@ struct LyricsSettingsView: View {
                     .frame(width: 180)
                     Text("Wild").font(.caption).foregroundStyle(.secondary)
                 }
-                Text(lyrics.beatStatus ?? "The light and Big Words swell softly on the music's beat. macOS asks once to let Marble hear Music or Spotify.")
+                Text(lyrics.beatStatus ?? "The light swells softly on the music's beat. macOS asks once to let Marble hear Music or Spotify.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                 Spacer(minLength: 0)
             }
-            .disabled(!s.enabled || !(s.edgeLight || s.mode == .bigWords))
+            .disabled(!s.enabled || !s.edgeLight)
             .help("Marble measures only how loud Music or Spotify is, to find the beat. Nothing is recorded, kept or sent. Off: the light only swells with each lyric line.")
         }
         .padding(24)
@@ -149,16 +132,9 @@ struct LyricsSettingsView: View {
 
     /// How wide the lyrics column really is, so the preview wraps lines the same way.
     private var columnWidth: CGFloat {
-        let font = LyricsAppearance().fontSize
-        switch s.mode {
-        case .wallpaper:
-            let screen = NSScreen.screens.first?.frame ?? NSRect(x: 0, y: 0, width: 1512, height: 982)
-            return LyricsController.wallpaperColumnWidth ?? LyricsController.wallpaperFrame(in: screen, fontSize: font).width
-        case .floating:
-            return (s.floatingFrame ?? LyricsController.defaultFloatingFrame(fontSize: font)).width
-        case .bigWords:
-            return .infinity
-        }
+        let screen = NSScreen.screens.first?.frame ?? NSRect(x: 0, y: 0, width: 1512, height: 982)
+        return LyricsController.wallpaperColumnWidth
+            ?? LyricsController.wallpaperFrame(in: screen, fontSize: LyricsAppearance().fontSize).width
     }
 }
 
@@ -170,10 +146,7 @@ struct LyricsLivePreview: View {
     var edgeLight = false
     var bounce = 0.0
     var paletteIndex = Settings.shared.paletteIndex
-    /// Big Words instead of the column: the whole preview is the screen, with the bust hidden.
-    var bigWords = false
-    /// How Big Words moves.
-    var motion = BigWordsMotion.calm
+    var style = LyricsSettings.shared.style
 
     static let timeline = LyricTimeline(LRCParser.parse(DemoPlayback.lrc), duration: DemoPlayback.track.duration)
 
@@ -187,28 +160,16 @@ struct LyricsLivePreview: View {
             if edgeLight {
                 EdgeLightPreview(palette: Settings.palettes[paletteIndex], bounce: bounce)
             }
-            if bigWords {
-                TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
-                    let t = Self.songTime(context.date)
-                    BigWordsFrame.make(state: LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: Self.timeline,
-                                                                playing: true),
-                                       time: t, size: g.size,
-                                       look: BigWordsLook.resolve(palette: Settings.palettes[paletteIndex], cover: DemoPlayback.coverColors),
-                                       beat: bounce * BeatBounce.metronome(at: t, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat),
-                                       motion: motion, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-                }
-            } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
-                    let t = Self.songTime(context.date)
-                    LyricsFrame(state: LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: Self.timeline,
-                                                         appearance: LyricsAppearance.resolve(palette: Settings.palettes[paletteIndex],
-                                                                                              cover: DemoPlayback.coverColors),
-                                                         style: LyricsSettings.shared.style,
-                                                         playing: true),
-                                time: t)
-                        .frame(width: min(columnWidth, g.size.width - 40))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+            TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
+                let t = Self.songTime(context.date)
+                LyricsFrame(state: LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: Self.timeline,
+                                                     appearance: LyricsAppearance.resolve(palette: Settings.palettes[paletteIndex],
+                                                                                          cover: DemoPlayback.coverColors),
+                                                     style: style,
+                                                     playing: true),
+                            time: t)
+                    .frame(width: min(columnWidth, g.size.width - 40))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Color(Settings.shared.palette.bg))
@@ -244,60 +205,5 @@ struct EdgeLightPreview: NSViewRepresentable {
         v.light.dark = !palette.ink
         v.bounce = bounce
         v.wake()
-    }
-}
-
-/// A screen in miniature showing where lyrics go: beside the bust, in a floating panel, or
-/// Big Words across a screen without the bust.
-struct DisplayModeSample: View {
-    let mode: LyricsDisplayMode
-
-    var body: some View {
-        let s = Settings.shared
-        if mode == .bigWords {
-            // The bust gone, one big line in the middle with the sung word lit.
-            GeometryReader { g in
-                ZStack {
-                    Color(s.palette.bg)
-                    VStack(spacing: 4) {
-                        Capsule().fill(Color(s.palette.hi).opacity(0.75)).frame(width: g.size.width * 0.6, height: 7)
-                        Capsule()
-                            .fill(BigWordsLook.resolve(palette: s.palette, cover: DemoPlayback.coverColors).accent)
-                            .frame(width: g.size.width * 0.34, height: 7)
-                    }
-                    .offset(y: -g.size.height * 0.03)
-                }
-            }
-        } else {
-            column(s)
-        }
-    }
-
-    private func column(_ s: Settings) -> some View {
-        GeometryReader { g in
-            let b = NSRect(origin: .zero, size: g.size)
-            let col = mode == .wallpaper
-                ? LyricsController.wallpaperFrame(in: b, fontSize: 0)
-                : NSRect(x: b.width * 0.22, y: b.height * 0.08, width: b.width * 0.56, height: b.height * 0.34)
-            ZStack(alignment: .topLeading) {
-                MiniScreen(palette: s.palette, sizeIndex: s.sizeIndex, positionIndex: s.positionIndex)
-                if mode == .floating {
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.black.opacity(0.72))
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
-                        .frame(width: col.width, height: col.height)
-                        .offset(x: col.minX, y: col.minY)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach([0.9, 0.65, 0.78], id: \.self) { w in
-                        Capsule()
-                            .fill(mode == .floating ? Color.white : Color(s.palette.hi))
-                            .frame(width: (col.width - 10) * w, height: 3)
-                    }
-                }
-                .frame(width: col.width, height: col.height)
-                .offset(x: col.minX, y: col.minY)
-            }
-        }
     }
 }
