@@ -14,7 +14,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.9.1 (build 10): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.9.2 (build 11): lyrics on the wallpaper
   with the Glow motion, optionally full screen (Floating and Big Words are gone), and Edge Light
   flowing and swelling on the beat; a release can be made with `scripts/package.sh`.
 - `swift test`: 121 tests, all passing.
@@ -36,7 +36,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   rendered once in the background by `PreviewStill`) with the lyrics in their column beside the
   bust, at the column's real place and scale; with Full screen on, the bust is gone and the lyrics
   are large in the middle, and the corner says "Preview · Full screen". `--lyrics-preview` renders
-  it from the command line. Not installed yet (it would be 1.9.2).
+  it from the command line. Version 1.9.2.
 - **Full-screen lyrics** (Settings › Lyrics › Full screen, off by default). Either motion is set
   large (about 6% of the screen's height) and centred in the middle of the whole screen, and the
   bust fades away while a song with lyrics plays, so with Edge Light it looks like the Settings
