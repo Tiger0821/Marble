@@ -285,3 +285,69 @@ private extension Data {
         self.init(bytes)
     }
 }
+
+final class StatusTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let page = URL(string: "https://github.com/Tiger0821/Marble/releases/tag/v1.10")!
+    private var offer: UpdateOffer {
+        let a = GitHubRelease.Asset(name: "Marble-1.10.zip", url: URL(string: "https://github.com/x/Marble-1.10.zip")!, size: 1)
+        let s = GitHubRelease.Asset(name: "Marble-1.10.zip.sig", url: URL(string: "https://github.com/x/Marble-1.10.zip.sig")!, size: 1)
+        return UpdateOffer(version: AppVersion("1.10")!, zip: a, signature: s, notes: "", page: page)
+    }
+
+    private func status(_ phase: UpdatePhase, blocker: String? = nil, automatic: Bool = true, lastCheck: Date? = nil,
+                        updated: (from: String, to: String, page: URL?)? = nil) -> UpdateStatus {
+        UpdateStatus.make(phase: phase, blocker: blocker, automatic: automatic, lastCheck: lastCheck, updated: updated, now: now)
+    }
+
+    func testBlockerWins() {
+        let s = status(.available(offer), blocker: "Move Marble to your Applications folder to get updates.")
+        XCTAssertEqual(s.text, "Move Marble to your Applications folder to get updates.")
+        XCTAssertEqual(s.actions, [])
+    }
+
+    func testIdleAndUpToDate() {
+        XCTAssertEqual(status(.idle).text, "Marble checks GitHub for a new version once a day.")
+        XCTAssertEqual(status(.idle, lastCheck: now.addingTimeInterval(-3 * 3600)).text, "Marble is up to date. Checked 3 hours ago.")
+        XCTAssertEqual(status(.upToDate, lastCheck: now.addingTimeInterval(-5)).text, "Marble is up to date. Checked just now.")
+        XCTAssertEqual(status(.upToDate).actions, [.check])
+    }
+
+    func testAvailableAndReady() {
+        XCTAssertEqual(status(.available(offer), automatic: false).text, "Version 1.10 is available.")
+        XCTAssertEqual(status(.available(offer)).actions, [.install, .open(page, title: "What's New")])
+        XCTAssertEqual(status(.ready(offer)).text, "Version 1.10 is ready. It installs while you're away from the Mac, or now:")
+        XCTAssertEqual(status(.ready(offer), automatic: false).text, "Version 1.10 is ready.")
+    }
+
+    func testDownloadingShowsProgress() {
+        let s = status(.downloading(offer, progress: 0.426))
+        XCTAssertEqual(s.text, "Downloading version 1.10… 43%")
+        XCTAssertEqual(s.progress, 0.426)
+        XCTAssertEqual(s.actions, [])
+    }
+
+    func testJustUpdated() {
+        let s = status(.idle, updated: ("1.9", "1.10", page))
+        XCTAssertEqual(s.text, "Updated from 1.9 to 1.10.")
+        XCTAssertEqual(s.actions, [.check, .open(page, title: "What's New")])
+        // Once checked again, the usual words come back.
+        XCTAssertEqual(status(.upToDate, updated: ("1.9", "1.10", page)).text, "Marble is up to date.")
+    }
+
+    func testManualOnlyAndFailure() {
+        XCTAssertEqual(status(.manualOnly(version: AppVersion("1.10")!, page: page, reason: "The release isn't signed.")).actions,
+                       [.open(page, title: "Download Page")])
+        let f = status(.failed("GitHub answered 500."))
+        XCTAssertEqual(f.text, "Couldn't update. GitHub answered 500.")
+        XCTAssertEqual(f.actions, [.retry])
+    }
+
+    func testAgo() {
+        XCTAssertEqual(UpdateStatus.ago(now.addingTimeInterval(-59), now: now), "just now")
+        XCTAssertEqual(UpdateStatus.ago(now.addingTimeInterval(-60), now: now), "1 minute ago")
+        XCTAssertEqual(UpdateStatus.ago(now.addingTimeInterval(-7200), now: now), "2 hours ago")
+        XCTAssertEqual(UpdateStatus.ago(now.addingTimeInterval(-3 * 86400), now: now), "3 days ago")
+        XCTAssertEqual(UpdateStatus.ago(now.addingTimeInterval(60), now: now), "just now")
+    }
+}

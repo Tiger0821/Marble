@@ -4,7 +4,7 @@ import Foundation
 /// Ed25519 signatures over a release zip's exact bytes, written as base64, the same format as
 /// Sparkle's EdDSA signatures (`sparkle:edSignature`, `SUPublicEDKey`, a 32-byte private seed).
 public enum UpdateSignature {
-    public enum Failure: Error, Equatable, CustomStringConvertible {
+    public enum Failure: LocalizedError, Equatable, CustomStringConvertible {
         case badPublicKey, badPrivateKey, badSignature
 
         public var description: String {
@@ -14,6 +14,8 @@ public enum UpdateSignature {
             case .badSignature: return "The signature isn't valid base64 Ed25519."
             }
         }
+
+        public var errorDescription: String? { description }
     }
 
     /// A new key pair: (private seed, public key), both base64.
