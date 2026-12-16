@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import UpdateCore
 
 /// Command-line tools for updates (see UPDATE_PLAN.md). Run them from inside an app bundle
@@ -27,6 +28,10 @@ import UpdateCore
 ///   Marble --update-relaunch-test <app>
 ///       Opens <app> the way an update relaunches Marble. Refuses Marble itself, so a test never
 ///       starts a second wallpaper.
+///
+///   Marble --update-ui-snapshot <out.png> [--dark]
+///       Draws Settings › About's update section in each state, and the menu bar icon's dot,
+///       offscreen.
 enum UpdateCLI {
     static func handle(_ args: [String]) -> Bool {
         func value(_ key: String) -> String? {
@@ -63,6 +68,10 @@ enum UpdateCLI {
         }
         if let app = value("--update-relaunch-test") {
             relaunchTest(URL(fileURLWithPath: app))
+            return true
+        }
+        if let out = value("--update-ui-snapshot") {
+            uiSnapshot(out: out, dark: args.contains("--dark"))
             return true
         }
         return false
@@ -174,6 +183,64 @@ enum UpdateCLI {
         while result == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         if let error = result! { fail("Couldn't open \(app.path): \(error.localizedDescription)") }
         print("Opened \(app.lastPathComponent) (\(id)) as a new instance.")
+    }
+
+    // MARK: UI snapshot
+
+    private static func uiSnapshot(out: String, dark: Bool) {
+        let app = NSApplication.shared
+        app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let now = Date()
+        let page = URL(string: "https://github.com/Tiger0821/Marble/releases/tag/v1.10")!
+        let a = GitHubRelease.Asset(name: "Marble-1.10.zip", url: page, size: 1)
+        let offer = UpdateOffer(version: AppVersion("1.10")!, zip: a, signature: a, notes: "", page: page)
+        func make(_ p: UpdatePhase, blocker: String? = nil, automatic: Bool = true, last: TimeInterval? = 3 * 3600,
+                  updated: (from: String, to: String, page: URL?)? = nil) -> UpdateStatus {
+            UpdateStatus.make(phase: p, blocker: blocker, automatic: automatic, lastCheck: last.map { now.addingTimeInterval(-$0) },
+                              updated: updated, now: now)
+        }
+        let samples: [(String, UpdateStatus, Bool)] = [
+            ("idle", make(.idle), true),
+            ("up to date", make(.upToDate, last: 2), true),
+            ("checking", make(.checking), true),
+            ("available, automatic off", make(.available(offer), automatic: false), false),
+            ("downloading", make(.downloading(offer, progress: 0.42)), true),
+            ("ready", make(.ready(offer)), true),
+            ("installing", make(.installing(offer)), true),
+            ("just updated", make(.idle, updated: ("1.9", "1.10", page)), true),
+            ("unsigned release", make(.manualOnly(version: AppVersion("1.10")!, page: page, reason: "")), true),
+            ("failed", make(.failed("The download's signature doesn't match, so it may have been changed. It wasn't installed.")), true),
+            ("can't update", make(.idle, blocker: "Move Marble to your Applications folder to get updates."), true),
+        ]
+        let icon = NSImage(systemSymbolName: "person.crop.square", accessibilityDescription: nil)!
+        let view = VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 16) {
+                Text("menu bar icon:").font(.caption)
+                Image(nsImage: icon).renderingMode(.template)
+                Image(nsImage: AppDelegate.withDot(icon)).renderingMode(.template)
+            }
+            ForEach(Array(samples.enumerated()), id: \.offset) { _, s in
+                HStack(alignment: .top, spacing: 12) {
+                    Text(s.0).font(.caption).foregroundStyle(.tertiary).frame(width: 150, alignment: .trailing)
+                    UpdateStatusView(status: s.1, automatic: .constant(s.2), canChange: s.0 != "can't update",
+                                     perform: { _ in })
+                        .frame(width: 560)
+                }
+                Divider()
+            }
+        }
+        .padding(20)
+        .background(Color(nsColor: .windowBackgroundColor))
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { fail("Couldn't draw.") }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { fail("Couldn't make a PNG.") }
+        orExit { try png.write(to: URL(fileURLWithPath: out)) }
+        print("wrote \(out) (\(rep.pixelsWide)×\(rep.pixelsHigh))")
     }
 
     // MARK: Helpers

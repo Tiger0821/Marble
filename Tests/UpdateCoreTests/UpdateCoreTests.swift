@@ -308,7 +308,7 @@ final class StatusTests: XCTestCase {
 
     func testIdleAndUpToDate() {
         XCTAssertEqual(status(.idle).text, "Marble checks GitHub for a new version once a day.")
-        XCTAssertEqual(status(.idle, lastCheck: now.addingTimeInterval(-3 * 3600)).text, "Marble is up to date. Checked 3 hours ago.")
+        XCTAssertEqual(status(.idle, lastCheck: now.addingTimeInterval(-3 * 3600)).text, "Last checked for updates 3 hours ago.")
         XCTAssertEqual(status(.upToDate, lastCheck: now.addingTimeInterval(-5)).text, "Marble is up to date. Checked just now.")
         XCTAssertEqual(status(.upToDate).actions, [.check])
     }

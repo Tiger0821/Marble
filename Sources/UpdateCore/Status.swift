@@ -50,10 +50,15 @@ public struct UpdateStatus: Equatable {
             if let u = updated, phase == .idle {
                 return UpdateStatus(text: "Updated from \(u.from) to \(u.to).", actions: [.check] + whatsNew(u.page))
             }
-            let checked = lastCheck.map { " Checked \(ago($0, now: now))." } ?? ""
-            let text = phase == .upToDate || lastCheck != nil
-                ? "Marble is up to date.\(checked)"
-                : "Marble checks GitHub for a new version once a day."
+            // Idle: not checked yet since launch, so only say when the last check was.
+            let text: String
+            if phase == .upToDate {
+                text = "Marble is up to date." + (lastCheck.map { " Checked \(ago($0, now: now))." } ?? "")
+            } else if let last = lastCheck {
+                text = "Last checked for updates \(ago(last, now: now))."
+            } else {
+                text = "Marble checks GitHub for a new version once a day."
+            }
             return UpdateStatus(text: text, actions: [.check])
         case .checking:
             return UpdateStatus(text: "Checking for updates…", busy: true, actions: [])
