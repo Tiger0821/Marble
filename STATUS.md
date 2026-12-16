@@ -14,9 +14,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.9 (build 9): lyrics on the wallpaper with
-  the Glow motion (Floating and Big Words are gone) and Edge Light flowing and swelling on the
-  beat; a release can be made with `scripts/package.sh`.
+  fixed lyrics design and deleting photos. The app is now 1.9.1 (build 10): lyrics on the wallpaper
+  with the Glow motion, optionally full screen (Floating and Big Words are gone), and Edge Light
+  flowing and swelling on the beat; a release can be made with `scripts/package.sh`.
 - `swift test`: 121 tests, all passing.
 
 ## In progress
@@ -37,7 +37,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   preview. The bust comes back when the words fade on pause, or when a song has no lyrics. While
   it's hidden the bust stops drawing. Notes like "No lyrics found" are left out in full screen. The
   preview shows a small copy of the screen when it's on; `--snapshot … --full-screen` renders it.
-  Not installed yet (it would be 1.10).
+  Version 1.9.1.
 - **Glow, and no more Floating or Big Words** (`LyricsCore/GlowWords.swift`, `Lyrics/GlowStyle.swift`).
   The user asked to drop Floating and Big Words and take lyric motions from
   [folia-major](https://github.com/chthollyphile/folia-major) instead, starting with its Luminous
