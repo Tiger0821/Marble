@@ -20,12 +20,6 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## In progress
 
-- **Big Words Wild smoother and gentler** (branch `claude/lyrics-screen-5f237b`; see the end of
-  `BIG_WORDS_PLAN.md`). The user found 1.8's Wild laggy and too harsh. No more full-screen blurs,
-  shadow glow, flash or screen shake; words glide in from 1.6x and set off early so they still land
-  on time; softer squash, beat and letter moves; the last word drifts off and fades. Checked with
-  snapshots and a demo clip; not merged or installed yet.
-
 - **Shane: SHARP face, local only** (branch `sharp-face`, see `SHARP_PLAN.md`). Settings has a Face
   switch (With / Without SHARP) for photos with a local SHARP result in `Application Support/Marble/Busts/`:
   a bust with a SHARP face, or (for photos without a 3D bust) a SHARP depth map.
@@ -36,6 +30,11 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Big Words Wild smoother and gentler** (merged from the lyrics session; see the end of
+  `BIG_WORDS_PLAN.md`). The user found 1.8's Wild laggy and too harsh. No more full-screen blurs,
+  shadow glow, flash or screen shake; words glide in from 1.6x and set off early so they still land
+  on time; softer squash, beat and letter moves; the last word drifts off and fades from its first
+  moment. Merged into main, not installed.
 - **Words inside a line follow the singing** (`LyricTimeline.singing`): for lyrics without word
   times, a line's words used to be spread at 9 characters a second, so a 10-character Chinese line
   sung over 3–4 s was fully built in about a second and then sat there. Now a line is sung over
