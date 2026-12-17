@@ -5,6 +5,7 @@ import MetalPerformanceShaders
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
+import UpdateCore
 
 extension Notification.Name {
     /// Posted when a photo starts or finishes turning into a bust.
@@ -49,6 +50,9 @@ final class SettingsWindowController {
         self.lyrics = lyrics
         self.photos = photos
     }
+
+    /// The window is on screen (an automatic update waits until it's closed).
+    var isVisible: Bool { window?.isVisible ?? false }
 
     /// `activate: false` (debug snapshots) shows the window without taking focus.
     func show(_ tab: SettingsTab? = nil, activate: Bool = true) {
@@ -915,8 +919,9 @@ struct AboutView: View {
                 .shadow(radius: 8, y: 3)
             Text("Marble").font(.system(size: 30, weight: .semibold)).padding(.top, 18)
             Text(version).foregroundStyle(.secondary).padding(.top, 2)
+            UpdateSection().padding(.top, 12)
             Text("An interactive, dithered 3D portrait that lives on your desktop.")
-                .padding(.top, 10)
+                .padding(.top, 16)
 
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 row("Photo", photoName)
@@ -954,6 +959,76 @@ struct AboutView: View {
         GridRow {
             Text(label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
             Text(value)
+        }
+    }
+}
+
+// MARK: - Updates (About tab)
+
+/// Redraws the update section when the updater's state changes.
+final class UpdateBridge: ObservableObject {
+    private var token: NSObjectProtocol?
+    init() {
+        token = NotificationCenter.default.addObserver(forName: .marbleUpdateChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+    }
+    deinit { token.map(NotificationCenter.default.removeObserver) }
+}
+
+/// Settings › About: what the updater is doing, its buttons, and "Automatically update".
+struct UpdateSection: View {
+    @StateObject private var bridge = UpdateBridge()
+
+    var body: some View {
+        let u = UpdateController.shared
+        UpdateStatusView(status: u.status,
+                         automatic: Binding(get: { u.automatic }, set: { u.automatic = $0 }),
+                         canChange: u.blocker == nil,
+                         perform: { u.perform($0) })
+    }
+}
+
+struct UpdateStatusView: View {
+    let status: UpdateStatus
+    @Binding var automatic: Bool
+    let canChange: Bool
+    let perform: (UpdateAction) -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                if status.busy { ProgressView().controlSize(.small) }
+                Text(status.text)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: 520)
+            if let p = status.progress {
+                ProgressView(value: p).frame(width: 240)
+            }
+            if !status.actions.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(Array(status.actions.enumerated()), id: \.offset) { _, action in
+                        Button(title(action)) { perform(action) }
+                    }
+                }
+            }
+            Toggle("Automatically update", isOn: $automatic)
+                .toggleStyle(.checkbox)
+                .disabled(!canChange)
+                .help("Downloads new versions of Marble from GitHub and installs them while you're away from the Mac. Off: Marble only tells you.")
+        }
+    }
+
+    private func title(_ action: UpdateAction) -> String {
+        switch action {
+        case .check: return "Check for Updates…"
+        case .install: return "Install and Relaunch"
+        case .retry: return "Try Again"
+        case .open(_, let title): return title
         }
     }
 }

@@ -17,7 +17,8 @@ map itself from any photo.
 ```bash
 scripts/fetch-model.sh        # once: Depth Anything V2 Small, Core ML, Apache-2.0, ~50 MB
 scripts/build-app.sh --run    # builds, signs and installs ~/Applications/Marble.app
-scripts/package.sh            # dist/Marble-<version>.dmg and .zip for sharing (live app keeps running)
+scripts/package.sh            # a release: dist/Marble-<version>.zip, .zip.sig and .dmg (live app keeps running)
+scripts/test-update.sh        # end-to-end test of updating, on throwaway copies
 ```
 
 The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Settings
@@ -69,9 +70,40 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   lyrics to match (by up to 2 s): a check every second until 5 agree, then every 30 s for 5 more,
   then that song is done.
   Your own −0.5 s / +0.5 s nudge wins.
-- **About**: version, photo, model, GPU, shortcuts and credits.
+- **About**: version and updates (see below), photo, model, GPU, shortcuts and credits.
 
 The preview only draws while you can see it.
+
+## Updates (`Updater.swift`, `UpdateController.swift`, `Sources/UpdateCore`)
+
+Marble updates itself from the latest release on GitHub (plan: [UPDATE_PLAN.md](UPDATE_PLAN.md)).
+It checks a minute after launch and then once a day, asking only
+`api.github.com/repos/Tiger0821/Marble/releases/latest`. Settings › About shows what it found,
+with **Check for Updates…** and an **Automatically update** checkbox (on by default):
+
+- On: a new version is downloaded, checked and installed while you're away (no input for 10
+  minutes, or the screens asleep; never while a bust is being built or Settings is open). Marble
+  then reopens, and its menu says "Updated to …" for a few days.
+- Off: the menu bar icon gets a dot and the menu says "Update to …"; nothing installs until you
+  click **Install and Relaunch**.
+
+Before a download replaces anything: its size must match the release, its Ed25519 signature
+(Sparkle's format) must match `MarbleUpdatePublicKey` in Info.plist, and the unzipped app must be
+Marble, a higher build, fine for this macOS, and code-signed by the same Apple team as the copy
+that's running. Then the new Marble.app is swapped in (`FileManager.replaceItemAt`), any
+quarantine flag is cleared (Marble's own checks stand in for Gatekeeper's) and it's opened as a new
+instance, which quits the old one. The static backup wallpaper covers the moment in between.
+Settings and permissions stay, since the bundle id, path and certificate don't change.
+
+A release is made with `scripts/package.sh`: it refuses an ad hoc build, signs the zip with the
+key in your login Keychain ("Marble update signing key"), checks that signature against the app's
+public key, and prints the `gh release create` command for the zip, its `.sig` and the DMG.
+Publishing stays a step you run. Lose the key and installed copies can't take updates until
+they're reinstalled by hand, so keep a backup.
+
+The first install from GitHub is by hand. Releases are signed with an Apple Development
+certificate, not notarized, so macOS blocks the first launch of a downloaded copy: allow it in
+System Settings › Privacy & Security › Open Anyway. Updates don't ask again.
 
 ## How a photo becomes a bust (`ReliefBuilder.swift`)
 
@@ -128,6 +160,16 @@ and drops to half frame rate when idle.
 ~/Applications/Marble.app/Contents/MacOS/Marble --listen   # beats heard from Music/Spotify as they play (asks for audio permission once)
 .build/release/Marble --voice song.m4a                 # how much singing is heard, every half second
 .build/release/Marble --align song.m4a "Artist" "Title" --shift 2   # lyrics moved 2 s late: does listening put them back?
+```
+
+Update tools: run them from inside an app bundle, since the updater updates the app it runs from.
+
+```bash
+Marble.app/Contents/MacOS/Marble --update-check            # what the latest GitHub release means for this copy
+Marble.app/Contents/MacOS/Marble --update-install --feed file:///…/feed.json   # update this copy from a test feed
+Marble.app/Contents/MacOS/Marble --update-keygen           # the release key, into the login Keychain (once)
+Marble.app/Contents/MacOS/Marble --sign-update dist/Marble-1.10.zip    # a zip's signature
+.build/release/Marble --update-ui-snapshot /tmp/u.png      # Settings › About's update section, every state
 ```
 
 Marble opts out of macOS Game Mode (`GCSupportsGameMode` / `LSSupportsGameMode` = false).

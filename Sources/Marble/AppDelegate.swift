@@ -1,5 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
+import UpdateCore
 
 /// Menu bar app: no Dock icon. The status item shows what Marble is doing and opens
 /// Settings (⌘,), where every option lives.
@@ -36,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         lyrics.start()
         setupMainMenu()
         setupStatusItem()
+        startUpdates()
         timeArt = TimeArt(engine: engine)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: .marbleSettingsChanged, object: nil)
@@ -126,6 +128,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
                 self.loadPhoto(url, ref: url.path)
             }
         }
+    }
+
+    // MARK: Updates (UpdateController, UPDATE_PLAN.md)
+
+    private func startUpdates() {
+        let updates = UpdateController.shared
+        updates.isBuildingBust = { [weak self] in self?.building ?? false }
+        updates.isSettingsOpen = { [weak self] in self?.settings.isVisible ?? false }
+        NotificationCenter.default.addObserver(forName: .marbleUpdateChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.refreshStatusIcon()
+        }
+        updates.start()
+    }
+
+    @objc private func checkForUpdates() {
+        UpdateController.shared.check()
+        settings.show(.about)
+    }
+
+    /// The menu bar icon gets a dot while a new version waits for the user.
+    private func refreshStatusIcon() {
+        guard let button = statusItem?.button,
+              let base = NSImage(systemSymbolName: "person.crop.square", accessibilityDescription: "Marble") else { return }
+        button.image = UpdateController.shared.waitingVersion == nil ? base : Self.withDot(base)
+    }
+
+    static func withDot(_ base: NSImage) -> NSImage {
+        let size = base.size
+        let image = NSImage(size: size, flipped: false) { rect in
+            base.draw(in: rect)
+            let d = (size.width * 0.42).rounded()
+            let dot = NSRect(x: rect.maxX - d, y: rect.maxY - d, width: d, height: d)
+            NSGraphicsContext.current?.compositingOperation = .clear
+            NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: dot).fill()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Marble, update available"
+        return image
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -279,6 +323,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         head.attributedTitle = title
         head.isEnabled = false
         menu.addItem(head)
+        let updates = UpdateController.shared
+        if let note = updates.justUpdated {
+            menu.addItem(item("Updated to \(note.to) · What's New", checked: false) {
+                if let page = note.page { NSWorkspace.shared.open(page) }
+                updates.dismissJustUpdated()
+            })
+        } else if let waiting = updates.waitingVersion {
+            menu.addItem(item("Update to \(waiting)…", checked: false) { [weak self] in self?.settings.show(.about) })
+        }
         menu.addItem(.separator())
         let open = item("Settings…", checked: false) { [weak self] in self?.settings.show() }
         open.keyEquivalent = ","
@@ -304,7 +357,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         about.target = self
         let prefs = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
         prefs.target = self
-        add("Marble", [about, prefs, .separator(),
+        let updates = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
+        updates.target = self
+        add("Marble", [about, updates, prefs, .separator(),
                        NSMenuItem(title: "Quit Marble", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")])
         let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]

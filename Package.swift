@@ -10,15 +10,25 @@ let package = Package(
             name: "LyricsCore",
             path: "Sources/LyricsCore"
         ),
+        // Self-updating with no UI: versions, GitHub releases, Ed25519 signatures. Foundation and CryptoKit only.
+        .target(
+            name: "UpdateCore",
+            path: "Sources/UpdateCore"
+        ),
         .executableTarget(
             name: "Marble",
-            dependencies: ["LyricsCore"],
+            dependencies: ["LyricsCore", "UpdateCore"],
             path: "Sources/Marble"
         ),
         .testTarget(
             name: "LyricsCoreTests",
             dependencies: ["LyricsCore"],
             path: "Tests/LyricsCoreTests"
+        ),
+        .testTarget(
+            name: "UpdateCoreTests",
+            dependencies: ["UpdateCore"],
+            path: "Tests/UpdateCoreTests"
         ),
     ]
 )

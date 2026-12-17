@@ -28,6 +28,17 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   First result on Tim Wired: the 3D shape is clearly closer to the photo, but in the dithered wallpaper
   the difference is small. Merged into `main` on 2026-12-10, and Marble now makes each photo's SHARP
   version by itself on a Mac with SHARP set up (see Done recently).
+- **Updates: Marble updates itself** (branch `claude/auto-update-b4895c`, plan in `UPDATE_PLAN.md`;
+  not merged, not installed). The user asked for 自動推送更新. Marble checks the latest GitHub
+  release a minute after launch and then daily. With Settings › About › Automatically update on
+  (the default) it downloads a new version, checks it (the zip's Ed25519 signature against
+  `MarbleUpdatePublicKey` in Info.plist; the app's bundle id, a higher build, and a code signature
+  from the same Apple team), swaps it in while you're away and reopens. Off: a dot on the menu bar
+  icon and "Update to …". Our own updater, not Sparkle (Marble never quits, and has no
+  third-party code). `scripts/package.sh` now also writes `Marble-<v>.zip.sig`, signed with the key
+  in the login Keychain ("Marble update signing key"), and prints the `gh release create` command
+  without running it. `scripts/test-update.sh` runs it all on throwaway copies. Not yet seen in the
+  running app. v1.0 has no updater, so the first release with it has to be installed by hand once.
 
 ## Done recently (newest first)
 

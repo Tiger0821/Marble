@@ -34,11 +34,13 @@ import SwiftUI
 ///       --clicks fires that many clicks at 10/s ending just before the last frame;
 ///       --frames saves the last N consecutive frames as <out>-1.png … (to measure flicker).
 ///
-/// Lyrics tools (--now-playing, …) are listed in Lyrics/LyricsCLI.swift.
+/// Lyrics tools (--now-playing, …) are listed in Lyrics/LyricsCLI.swift, update tools
+/// (--update-check, …) in UpdateCLI.swift.
 enum CLI {
     static func handle() -> Bool {
         let args = CommandLine.arguments
         if LyricsCLI.handle(args) { return true }
+        if UpdateCLI.handle(args) { return true }
         func value(_ key: String) -> String? {
             guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
             return args[i + 1]
