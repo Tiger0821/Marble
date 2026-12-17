@@ -183,15 +183,17 @@ struct DriftStyle: LyricStyle {
                 var scale = grow * (1.35 - 0.35 * e)
                 var rotation = jitter * 7
                 // Letting go: drifting off, nearer ones faster, fading and shrinking.
-                if release > 0 {
-                    let d = release + 0.35 * MotionHash.unit(k, i, 9)
+                // Each letter lets go a little after the last (from where it was, so nothing jumps).
+                let d = release - 0.3 * MotionHash.unit(k, i, 9)
+                if d > 0 {
                     let dir = (MotionHash.unit(k, i, 10) - 0.5) * 1.4 - .pi / 2 + (MotionHash.unit(k, 1, 11) < 0.5 ? -0.9 : 0.9)
                     let dist = W * 0.2 * depth * (0.6 * d + 0.5 * d * d)
                     p.x += cos(dir) * dist
                     p.y += sin(dir) * dist * 0.6
-                    opacity *= (1 - 0.45 * smooth01(d / 0.45)) * (1 - smooth01(d / Self.away))
-                    scale *= 1 - 0.35 * smooth01(d / Self.away) * (1 - depth)
-                    rotation += jitter * 40 * smooth01(d / Self.away)
+                    let gone = Self.away - 0.35
+                    opacity *= (1 - 0.45 * smooth01(d / 0.45)) * (1 - smooth01(d / gone))
+                    scale *= 1 - 0.35 * smooth01(d / gone) * (1 - depth)
+                    rotation += jitter * 40 * smooth01(d / gone)
                 }
                 let singing = c.time >= L.t && c.time < L.end
                 let hot = singing ? 1 : max(0, 1 - (c.time - L.end) / 0.6)

@@ -109,6 +109,16 @@ enum LyricStyleID: String, CaseIterable {
         }
     }
 
+    /// Drawn in a `Canvas` that fills the lyrics' space (the newer motions). In full screen they go
+    /// without the halo: there's no bust behind to read against, and a halo round a whole moving
+    /// scene costs a lot each frame.
+    var drawn: Bool {
+        switch self {
+        case .lean, .steps, .drift, .orbit, .layers, .paint, .beam, .fog, .verse, .clock, .poster, .dotMatrix: return true
+        default: return false
+        }
+    }
+
     /// Whether it uses the song's cover (its colours, or the picture itself).
     var usesCover: Bool {
         switch self {
@@ -164,18 +174,19 @@ extension LyricStyleID {
         case .ink: InkStyle().render(c)
         case .focusFill: FocusFillStyle().render(c)
         case .quiet: QuietStyle().render(c)
-        case .lean: LeanStyle().render(c)
-        case .steps: StepsStyle().render(c)
-        case .drift: DriftStyle().render(c)
-        case .orbit: OrbitStyle().render(c)
-        case .layers: LayersStyle().render(c)
-        case .paint: PaintStyle().render(c)
-        case .beam: BeamStyle().render(c)
-        case .fog: FogStyle().render(c)
-        case .verse: VerseStyle().render(c)
-        case .clock: ClockStyle().render(c)
-        case .poster: PosterStyle().render(c)
-        case .dotMatrix: DotMatrixStyle().render(c)
+        // The drawn motions fade out towards their edges, so nothing is ever sliced off there.
+        case .lean: LeanStyle().render(c).modifier(SoftEdges())
+        case .steps: StepsStyle().render(c).modifier(SoftEdges())
+        case .drift: DriftStyle().render(c).modifier(SoftEdges())
+        case .orbit: OrbitStyle().render(c).modifier(SoftEdges())
+        case .layers: LayersStyle().render(c).modifier(SoftEdges())
+        case .paint: PaintStyle().render(c).modifier(SoftEdges())
+        case .beam: BeamStyle().render(c).modifier(SoftEdges())
+        case .fog: FogStyle().render(c).modifier(SoftEdges())
+        case .verse: VerseStyle().render(c).modifier(SoftEdges())
+        case .clock: ClockStyle().render(c).modifier(SoftEdges())
+        case .poster: PosterStyle().render(c).modifier(SoftEdges())
+        case .dotMatrix: DotMatrixStyle().render(c).modifier(SoftEdges())
         case .karaoke: KaraokeFillStyle().render(c)
         case .fadeSlide: FadeSlideStyle().render(c)
         case .pop: PopStyle().render(c)

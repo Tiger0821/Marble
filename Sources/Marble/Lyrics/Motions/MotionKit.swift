@@ -158,16 +158,18 @@ extension LyricsAppearance {
 
 /// Fades a scene out towards its edges, so it sits on the wallpaper without a hard box.
 struct SoftEdges: ViewModifier {
-    var edge = 0.08
+    /// The fading band, as a share of the width (and 1.4 times that of the height).
+    var edge = 0.06
 
     func body(content: Content) -> some View {
-        content
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: edge),
-                                         .init(color: .black, location: 1 - edge), .init(color: .clear, location: 1)],
-                                 startPoint: .leading, endPoint: .trailing))
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: edge * 1.4),
-                                         .init(color: .black, location: 1 - edge * 1.4), .init(color: .clear, location: 1)],
-                                 startPoint: .top, endPoint: .bottom))
+        content.mask {
+            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: edge),
+                                   .init(color: .black, location: 1 - edge), .init(color: .clear, location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: edge * 1.4),
+                                             .init(color: .black, location: 1 - edge * 1.4), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+        }
     }
 }
 

@@ -57,57 +57,64 @@ struct PosterStyle: LyricStyle {
                      at: CGPoint(x: cover.minX, y: cover.maxY + small * 2.9), anchor: .leading)
         }
 
-        // The rail.
+        // The rail: two lines back, the line being sung, the next one. Each line keeps the same
+        // row breaks all the way up the rail, and its size, brightness and place glide from where
+        // it was to where it goes, so a new line never makes anything jump.
         let rail = column ? CGRect(x: W * 0.08, y: H * 0.47, width: W * 0.84, height: H * 0.38)
                           : CGRect(x: W * 0.07, y: H * 0.12, width: cover.minX - W * 0.13, height: H * 0.62)
         guard let i = c.lastSung, c.line(i) != nil else { return }
         let S = min(c.size * 1.1, rail.height / 4)
-        let scroll = 1 - Ease.inOut(c.entrance(i, over: 0.55))
-        // Lines from two before to the next, stacked around the rail's middle.
-        var blocks: [(k: Int, rows: [CGRect], font: Font, words: [String], role: Int)] = []
-        for (role, k) in [(-2, RowSet.previous(c, before: RowSet.previous(c, before: i) ?? -1)),
-                          (-1, RowSet.previous(c, before: i)), (0, i), (1, next(c, after: i))] {
+        let u = Ease.inOut(c.entrance(i, over: 0.55))
+        let p1 = RowSet.previous(c, before: i)
+        let p2 = p1.flatMap { RowSet.previous(c, before: $0) }
+        let p3 = p2.flatMap { RowSet.previous(c, before: $0) }
+        let n1 = next(c, after: i)
+        // Size and brightness for a place on the rail (-3 gone above, -2, -1, 0 sung, 1 next, 2 below).
+        func scale(_ r: Int) -> Double { r == 0 ? 1 : 0.6 }
+        func shade(_ r: Int) -> Double { [-3: 0, -2: 0.22, -1: 0.45, 0: 1, 1: 0.6, 2: 0][r] ?? 0 }
+        struct Block { let k: Int; let r: Double; let size: Double; let shade: Double; let rows: [CGRect]; let words: [String]; let height: Double }
+        var blocks: [Block] = []
+        for (r, k) in [(-3, p3), (-2, p2), (-1, p1), (0, i), (1, n1)] {
             guard let k, let l = c.line(k) else { continue }
+            if r == -3 && u >= 1 { continue }
             let cjk = GlowWords.isCJK(l.text)
-            let s = role == 0 ? S : S * 0.6
-            let font = MotionFont.sans(s, weight: role == 0 ? .bold : .semibold, override: a.fontName)
+            let size = S * lerp(scale(r + 1), scale(r), u)
+            let fade = lerp(shade(r + 1), shade(r), u)
+            // Row breaks fixed at the line's biggest size, then scaled.
+            let font = MotionFont.sans(S, weight: .bold, override: a.fontName)
             let words = l.words.map(LyricContext.text)
             let widths = words.map { Double(ctx.measure($0, font: font).width) }
-            let r = rows(widths, gap: cjk ? s * 0.04 : s * 0.26, lineHeight: s * 1.2, width: rail.width, at: .zero)
-            blocks.append((k, r, font, words, role))
+            let unit = rows(widths, gap: cjk ? S * 0.04 : S * 0.26, lineHeight: S * 1.2, width: rail.width, at: .zero)
+            let k2 = size / S
+            let scaled = unit.map { CGRect(x: $0.minX * k2, y: $0.minY * k2, width: $0.width * k2, height: $0.height * k2) }
+            blocks.append(Block(k: k, r: Double(r) + 1 - u, size: size, shade: fade, rows: scaled, words: words,
+                                height: Double(scaled.map(\.maxY).max() ?? 0)))
         }
-        let height = { (b: (k: Int, rows: [CGRect], font: Font, words: [String], role: Int)) in (b.rows.map(\.maxY).max() ?? 0) }
-        let currentTop = rail.midY - (blocks.first { $0.role == 0 }.map(height) ?? 0) / 2
-        // Where each block sits: the current one centred, the others above and below it.
-        var y = currentTop
+        // Stack them in order, then slide the stack from centring the last line to centring this one.
+        let gap = S * 0.5
+        var stack: [Int: Double] = [:]
+        var y = 0.0
+        for b in blocks { stack[b.k] = y; y += b.height + gap }
+        func centring(_ k: Int?) -> Double? {
+            guard let k, let b = blocks.first(where: { $0.k == k }), let top = stack[k] else { return nil }
+            return rail.midY - b.height / 2 - top
+        }
+        let settled = centring(i) ?? rail.midY
+        let shift = lerp(centring(p1) ?? settled, settled, u)
         var tops: [Int: Double] = [:]
-        for b in blocks.reversed() where b.role < 0 {
-            y -= height(b) + S * 0.5
-            tops[b.k] = y
-        }
-        y = currentTop
-        for b in blocks where b.role >= 0 {
-            tops[b.k] = y
-            y += height(b) + S * 0.5
-        }
-        let lift = scroll * ((blocks.first { $0.role == -1 }.map(height) ?? 0) + S * 0.5)
+        for (k, top) in stack { tops[k] = top + shift }
         for b in blocks {
-            guard let top = tops[b.k], let l = c.line(b.k) else { continue }
+            guard let top = tops[b.k], let l = c.line(b.k), b.shade > 0.003 else { continue }
+            let font = MotionFont.sans(b.size, weight: .bold, override: a.fontName)
             for (j, r) in b.rows.enumerated() where j < l.words.count {
                 let w = l.words[j]
-                let colour: Color
-                var fade = 1.0
-                switch b.role {
-                case 0: colour = w.start > c.time ? a.dim : (w.end > c.time ? a.highlight : a.text)
-                case 1: colour = a.dim; fade = 0.6
-                default: colour = a.text; fade = b.role == -1 ? 0.45 : 0.22
-                }
+                let colour = b.k == i ? (w.start > c.time ? a.dim : (w.end > c.time ? a.highlight : a.text)) : (b.k == n1 ? a.dim : a.text)
                 // Lines thin away towards the rail's ends instead of being cut off there.
-                let y = top + r.minY + lift
-                let away = abs(y + r.height / 2 - rail.midY) - rail.height * 0.32
+                let wy = top + r.minY
+                let away = abs(wy + r.height / 2 - rail.midY) - rail.height * 0.32
                 let keep = 1 - smooth01(away / (rail.height * 0.22))
-                ctx.word(b.words[j], font: b.font, color: colour, at: CGPoint(x: rail.minX + r.minX, y: y),
-                         anchor: .topLeading, opacity: fade * presence * keep)
+                ctx.word(b.words[j], font: font, color: colour, at: CGPoint(x: rail.minX + r.minX, y: wy),
+                         anchor: .topLeading, opacity: b.shade * presence * keep)
             }
         }
 
@@ -146,7 +153,6 @@ struct DotMatrixStyle: LyricStyle {
     func render(_ c: LyricContext) -> some View {
         Canvas { ctx, size in draw(c, ctx, size) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(SoftEdges(edge: 0.05))
     }
 
     private struct Board { let grids: [(DotText.Grid, Range<Int>)]; let columns: Int; let rows: Int }

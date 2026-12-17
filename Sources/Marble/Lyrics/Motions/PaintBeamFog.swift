@@ -60,10 +60,9 @@ struct PaintStyle: LyricStyle {
     func render(_ c: LyricContext) -> some View {
         Canvas { ctx, size in draw(c, ctx, size) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(SoftEdges(edge: 0.04))
     }
 
-    private struct Field { var rect: CGRect; var angle: Double; var colour: Color; var kind: Int }
+    private struct Field { var rect: CGRect; var angle: Double; var colour: Color; var kind: Int; var weight = 1.0 }
 
     private static func fields(_ k: Int, _ a: LyricsAppearance, _ size: CGSize) -> [Field] {
         let W = size.width, H = size.height
@@ -89,7 +88,7 @@ struct PaintStyle: LyricStyle {
         guard let i = c.lastSung else { return }
         let W = size.width, H = size.height
         // The fields: the last line's moving to this line's.
-        let u = Ease.inOut(c.entrance(i, over: 0.7))
+        let u = Ease.inOut(c.entrance(i, over: 1.0))
         let new = Self.fields(i, a, size)
         let old = RowSet.previous(c, before: i).map { Self.fields($0, a, size) } ?? []
         let breathe = 1 + 0.012 * c.pulse
@@ -109,20 +108,33 @@ struct PaintStyle: LyricStyle {
             field.rect = field.rect.insetBy(dx: -field.rect.width * (breathe - 1), dy: -field.rect.height * (breathe - 1))
             guard field.rect.width > 1, field.rect.height > 1 else { continue }
             shown.append(field)
-            fill(field, ctx, unit: min(W, H))
+            // A field changing its print (solid, dots, stripes) cross-fades from one to the other.
+            if f < new.count, f < old.count, old[f].kind != new[f].kind {
+                var before = field, after = field
+                before.kind = old[f].kind; before.weight = 1 - u
+                after.kind = new[f].kind; after.weight = u
+                fill(before, ctx, unit: min(W, H))
+                fill(after, ctx, unit: min(W, H))
+            } else {
+                fill(field, ctx, unit: min(W, H))
+            }
         }
 
         // The words, set as a poster.
         guard let line = c.line(i) else { return }
         let presence = RowSet.presence(c)
-        drawLine(c, index: i, fields: shown, ctx, size, opacity: presence)
-        // The last line, fading as this one begins.
-        if let p = RowSet.previous(c, before: i), c.since(line: i) < 0.4, p == i - 1 || line.start - (c.line(p)?.end ?? 0) < 1 {
-            drawLine(c, index: p, fields: shown, ctx, size, opacity: (1 - c.since(line: i) / 0.4) * 0.8)
+        let since = c.since(line: i)
+        // The last line fades as this one comes in, so neither pops.
+        if let p = RowSet.previous(c, before: i), since < 0.45, p == i - 1 || line.start - (c.line(p)?.end ?? 0) < 1 {
+            drawLine(c, index: p, fields: shown, ctx, size, opacity: 1 - smooth01(since / 0.45))
         }
+        drawLine(c, index: i, fields: shown, ctx, size, opacity: presence * smooth01(since / 0.35))
     }
 
-    private func fill(_ f: Field, _ ctx: GraphicsContext, unit: Double) {
+    private func fill(_ f: Field, _ base: GraphicsContext, unit: Double) {
+        guard f.weight > 0.003 else { return }
+        var ctx = base
+        ctx.opacity = f.weight
         let shape = Self.path(f)
         switch f.kind {
         case 0:
@@ -162,36 +174,58 @@ struct PaintStyle: LyricStyle {
         }
     }
 
+    private static let lock = NSLock()
+    private static var sets: [String: InkWords.Composition] = [:]
+
+    /// Line `i` set as a poster for a space `size` (kept: laying out a line measures every word).
+    private static func composition(_ c: LyricContext, _ i: Int, _ size: CGSize, _ ctx: GraphicsContext,
+                                    font: (Double) -> Font) -> InkWords.Composition? {
+        guard let line = c.line(i) else { return nil }
+        let key = "\(i)|\(size.width)x\(size.height)|\(c.appearance.fontName)|\(line.start)|\(line.text)"
+        lock.lock()
+        if let kept = sets[key] { lock.unlock(); return kept }
+        lock.unlock()
+        let words = line.words.map(LyricContext.text)
+        let comp = InkWords.compose(line: i, words: words, cjk: GlowWords.isCJK(line.text), aspect: size.width / size.height) {
+            ctx.measure($0, font: font(100)).width / 100
+        }
+        lock.lock()
+        if sets.count > 24 { sets.removeAll() }
+        sets[key] = comp
+        lock.unlock()
+        return comp
+    }
+
     private func drawLine(_ c: LyricContext, index i: Int, fields: [Field], _ ctx: GraphicsContext, _ size: CGSize, opacity: Double) {
         guard opacity > 0.01, let line = c.line(i) else { return }
         let a = c.appearance
         let W = size.width, H = size.height
-        let cjk = GlowWords.isCJK(line.text)
-        let words = line.words.map(LyricContext.text)
         let font = { (s: Double) in Font.system(size: s, weight: .black) }
-        let comp = InkWords.compose(line: i, words: words, cjk: cjk, aspect: W / H) { ctx.measure($0, font: font(100)).width / 100 }
-        guard comp.height > 0 else { return }
+        guard let comp = Self.composition(c, i, size, ctx, font: font), comp.height > 0 else { return }
         let block = min(W * 0.72, H * 0.7 / comp.height)
         let x0 = (W - block) / 2, y0 = (H - comp.height * block) / 2
-        var placed: [(String, CGPoint, Double, Double, Color)] = []
+        // Each word resolved once, then drawn in its colour and again, in a field's opposite
+        // colour, inside each field it crosses.
+        let shapes = fields.map { (Self.path($0), $0.rect.insetBy(dx: -$0.rect.width * 0.1, dy: -$0.rect.height * 0.1),
+                                   luminance($0.colour) > 0.55 ? Color(white: 0.07) : Color.white) }
         for (j, b) in comp.boxes.enumerated() where j < line.words.count {
             let w = line.words[j]
             let e = Ease.outCubic(clamp01((c.time - w.start + 0.08) / 0.25))
             let fade = (0.14 + 0.86 * e) * opacity
+            guard fade > 0.003 else { continue }
             let colour = w.start > c.time ? a.dim : (w.end > c.time ? a.highlight : a.text)
             let p = CGPoint(x: x0 + b.x * block, y: y0 + b.y * block - b.size * block * 0.12 * (1 - e))
-            placed.append((words[j], p, b.size * block, fade, colour))
-        }
-        for (s, p, sz, fade, colour) in placed {
-            ctx.word(s, font: font(sz), color: colour, at: p, anchor: .topLeading, opacity: fade)
-        }
-        // Inside each field the words take the field's opposite colour.
-        for f in fields {
+            var text = ctx.resolve(Text(LyricContext.text(w)).font(font(b.size * block)))
+            let box = CGRect(x: p.x, y: p.y, width: b.width * block, height: b.size * block * 1.2)
             var g = ctx
-            g.clip(to: Self.path(f))
-            let ink = luminance(f.colour) > 0.55 ? Color(white: 0.07) : Color.white
-            for (s, p, sz, fade, _) in placed {
-                g.word(s, font: font(sz), color: ink, at: p, anchor: .topLeading, opacity: fade)
+            g.opacity = fade
+            text.shading = .color(colour)
+            g.draw(text, at: p, anchor: .topLeading)
+            for (shape, bounds, ink) in shapes where bounds.intersects(box) {
+                var f = g
+                f.clip(to: shape)
+                text.shading = .color(ink)
+                f.draw(text, at: p, anchor: .topLeading)
             }
         }
     }
@@ -207,7 +241,6 @@ struct BeamStyle: LyricStyle {
     func render(_ c: LyricContext) -> some View {
         Canvas { ctx, size in draw(c, ctx, size) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(SoftEdges(edge: 0.06))
     }
 
     private func layout(_ c: LyricContext, _ i: Int, _ ctx: GraphicsContext, _ size: CGSize) -> (Font, [CGRect])? {
@@ -238,7 +271,12 @@ struct BeamStyle: LyricStyle {
         ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(a.background.opacity(a.darkBackground ? 0.6 : 0.3)))
         guard let i = c.lastSung, let line = c.line(i), let (font, boxes) = layout(c, i, ctx, size) else { return }
         let presence = RowSet.presence(c)
-        let light = a.darkBackground ? a.color(i).mixed(.white, 0.55) : a.color(i)
+        let since = c.since(line: i)
+        let before = RowSet.previous(c, before: i)
+        let swap = smooth01(since / 0.9)
+        let lightOf = { (k: Int) in a.darkBackground ? a.color(k).mixed(.white, 0.55) : a.color(k) }
+        let light = before.map { lightOf($0).mixed(lightOf(i), swap) } ?? lightOf(i)
+        let arrive = smooth01(since / 0.35)
 
         // Where the beam points: the word being sung, gliding from the one before.
         let j = line.words.lastIndex { $0.start <= c.time } ?? 0
@@ -251,7 +289,8 @@ struct BeamStyle: LyricStyle {
             let u = smooth01(c.since(line: i) / 0.5)
             aim = CGPoint(x: lerp(last.midX, aim.x, u), y: lerp(last.midY, aim.y, u))
         }
-        let src = CGPoint(x: W * (0.25 + 0.5 * MotionHash.unit(i, 0, 41)) + sin(c.time * 0.4) * W * 0.02, y: -H * 0.2)
+        let srcX = { (k: Int) in W * (0.25 + 0.5 * MotionHash.unit(k, 0, 41)) }
+        let src = CGPoint(x: lerp(before.map(srcX) ?? srcX(i), srcX(i), swap) + sin(c.time * 0.4) * W * 0.02, y: -H * 0.2)
         let dx = aim.x - src.x, dy = aim.y - src.y
         let len = max(1, hypot(dx, dy))
         let n = CGPoint(x: -dy / len, y: dx / len)
@@ -301,26 +340,27 @@ struct BeamStyle: LyricStyle {
             let p = CGPoint(x: b.midX, y: b.midY)
             let near = max(0, 1 - hypot(p.x - aim.x, p.y - aim.y) / (pool * 2.2))
             if w.start > c.time {
-                ctx.word(s, font: font, color: a.dim, at: p, opacity: (0.22 + 0.4 * near) * presence)
+                ctx.word(s, font: font, color: a.dim, at: p, opacity: (0.22 + 0.4 * near) * presence * arrive)
                 continue
             }
             if w.end <= c.time {
-                ctx.word(s, font: font, color: a.text, at: p, opacity: (0.55 + 0.45 * near) * presence)
+                ctx.word(s, font: font, color: a.text, at: p, opacity: (0.55 + 0.45 * near) * presence * arrive)
                 continue
             }
             // Being sung: lit from left to right.
-            ctx.word(s, font: font, color: a.dim, at: p, opacity: 0.6 * presence)
+            ctx.word(s, font: font, color: a.dim, at: p, opacity: 0.6 * presence * arrive)
             let u = clamp01((c.time - w.start) / max(0.15, w.end - w.start))
             var g = ctx
             g.clip(to: Path(CGRect(x: b.minX - 2, y: b.minY - b.height, width: (b.width + 4) * u, height: b.height * 3)))
-            g.word(s, font: font, color: a.highlight, at: p, opacity: presence)
+            g.word(s, font: font, color: a.highlight, at: p, opacity: presence * arrive)
         }
-        // The last line, fading back into the dark.
-        let since = c.since(line: i)
-        if since < 0.5, let p = RowSet.previous(c, before: i), let pl = c.line(p), let (pf, pb) = layout(c, p, ctx, size) {
+        // The last line, fading back into the dark from just as it was.
+        if since < 0.5, let p = before, let pl = c.line(p), let (pf, pb) = layout(c, p, ctx, size) {
             for (k, w) in pl.words.enumerated() where k < pb.count {
-                ctx.word(LyricContext.text(w), font: pf, color: a.text, at: CGPoint(x: pb[k].midX, y: pb[k].midY - since * pb[k].height * 0.4),
-                         opacity: 0.5 * (1 - since / 0.5))
+                let q = CGPoint(x: pb[k].midX, y: pb[k].midY)
+                let near = max(0, 1 - hypot(q.x - aim.x, q.y - aim.y) / (pool * 2.2))
+                ctx.word(LyricContext.text(w), font: pf, color: a.text, at: CGPoint(x: q.x, y: q.y - since * pb[k].height * 0.3),
+                         opacity: (0.55 + 0.45 * near) * (1 - smooth01(since / 0.5)))
             }
         }
     }
@@ -337,7 +377,6 @@ struct FogStyle: LyricStyle {
     func render(_ c: LyricContext) -> some View {
         Canvas { ctx, size in draw(c, ctx, size) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(SoftEdges(edge: 0.06))
     }
 
     private struct Set { let shapes: [TextOutline.Shape]; let origins: [CGPoint]; let size: Double }
@@ -394,7 +433,8 @@ struct FogStyle: LyricStyle {
         }
         guard let i = c.lastSung else { return }
         // Rain on some lines, coming and going.
-        let rain = smooth01((MotionHash.unit(i, 0, 53) - 0.45) * 4) * min(1, c.since(line: i) / 2 + 0.2)
+        let rainOf = { (k: Int) in smooth01((MotionHash.unit(k, 0, 53) - 0.45) * 4) }
+        let rain = lerp(RowSet.previous(c, before: i).map(rainOf) ?? 0, rainOf(i), smooth01(c.since(line: i) / 2))
         if rain > 0.01 {
             var drops = Path()
             for d in 0..<70 {
@@ -413,22 +453,32 @@ struct FogStyle: LyricStyle {
             let u = smooth01(since / Self.exit)
             ctx.drawLayer { l in
                 l.addFilter(.blur(radius: set.size * 0.15 * u))
-                l.opacity = (1 - u) * 0.8
+                l.opacity = 1 - u
+                // Just as it looked (filled, with its traced outline), then blurring and rising away.
                 for (k, sh) in set.shapes.enumerated() {
                     let o = set.origins[k]
-                    l.fill(sh.path.applying(CGAffineTransform(translationX: o.x, y: o.y - set.size * 0.7 * u)), with: .color(a.text))
+                    let shape = sh.path.applying(CGAffineTransform(translationX: o.x, y: o.y - set.size * 0.7 * u))
+                    l.fill(shape, with: .color(a.text.opacity(0.88)))
+                    l.stroke(shape, with: .color(a.text.opacity(0.9)), lineWidth: max(0.8, set.size * 0.02))
                 }
             }
         }
         guard let line = c.line(i), let set = layout(c, i, size) else { return }
-        // A soft light on the word being sung.
-        if let j = line.words.lastIndex(where: { $0.start <= t }), j < set.origins.count {
+        // A soft light on the word being sung (coming up on each word; the last line's going out).
+        func light(_ set: Set, _ j: Int, _ colour: Color, _ amount: Double) {
+            guard amount > 0.01, j < set.origins.count else { return }
             let o = set.origins[j], w = set.shapes[j].width
             let p = CGPoint(x: o.x + w / 2, y: o.y + set.size * 0.5)
             let r = set.size * 2.2
             glow.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r * 0.7, width: r * 2, height: r * 1.4)),
-                      with: .radialGradient(Gradient(colors: [a.color(i).opacity(0.18 * presence), a.color(i).opacity(0)]),
+                      with: .radialGradient(Gradient(colors: [colour.opacity(0.18 * amount), colour.opacity(0)]),
                                             center: p, startRadius: 0, endRadius: r))
+        }
+        if since < 0.45, let p = RowSet.previous(c, before: i), let pl = c.line(p), let ps = layout(c, p, size) {
+            light(ps, pl.words.count - 1, a.color(p), 1 - smooth01(since / 0.45))
+        }
+        if let j = line.words.lastIndex(where: { $0.start <= t }) {
+            light(set, j, a.color(i), presence * smooth01((t - line.words[j].start + 0.05) / 0.35))
         }
         // The words: traced as they're sung, then filled.
         let lineWidth = max(0.8, set.size * 0.02)

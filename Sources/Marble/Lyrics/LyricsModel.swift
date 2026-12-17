@@ -135,6 +135,19 @@ final class LyricsModel: ObservableObject {
 
     func lyricTime(at now: TimeInterval) -> TimeInterval { clock.position(at: now) - offset }
 
+    /// The song time to draw at `now`: `lyricTime`, except that while playing it never steps back a
+    /// little. The clock's small corrections towards the player can move it back a few hundredths
+    /// of a second, which right at a line's start would flick a motion back to the line before for
+    /// a frame. Real seeks (bigger steps) go straight through. Read by the view on the main thread.
+    func displayTime(at now: TimeInterval) -> TimeInterval {
+        var t = lyricTime(at: now)
+        if clock.isPlaying, let last = lastDrawn, t < last, last - t < 0.3 { t = last }
+        lastDrawn = t
+        return t
+    }
+
+    private var lastDrawn: TimeInterval?
+
     var sync: LyricsSync { LyricsSync(timeline: state.timeline, clock: clock, offset: offset) }
 
     func noteSeek() { seeks &+= 1 }

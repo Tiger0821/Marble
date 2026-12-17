@@ -45,6 +45,19 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Motions: no flicker, no cut edges** (after 1.11). The user saw Layers flicker and lines sliced
+  off at the edge (割裂). A scan renders 0.5 s at 60 fps across two line changes and flags a frame
+  that jumps while its neighbours don't (`--lyrics-snapshot --at` with 60 times a second); Drift,
+  Layers, Paint, Beam, Fog, Verse, Clock and Poster all popped when a line changed. Now every change
+  glides: the old line fades from exactly how it looked while the new one fades in; Layers fills
+  the sung part from the left on the line as set (no re-layout when a line becomes current) and its
+  camera moves gently; Poster's lines keep their row breaks and grow or shrink between places;
+  Beam's light, Fog's rain and light, and Paint's field prints blend between lines. All the drawn
+  motions fade out at their edges (`SoftEdges`), go without the halo in full screen, and the drawn
+  song time never steps back by a small clock correction (`LyricsModel.displayTime`). Paint lays a
+  line out once (28 → 8 ms a frame in Japanese). Chinese and Japanese phrases break at the line's
+  spaces.
+
 - **13 new lyric motions** (`Sources/Marble/Lyrics/Motions/`), Marble's own takes on folia-major
   styles (AGPL-3.0, looked at only; nothing copied, our own names). Words: Quiet, Lean, Steps,
   Drift, Orbit, Layers. Scenes: Paint, Beam, Fog, Verse, Clock, Poster, Dot Matrix (see README).

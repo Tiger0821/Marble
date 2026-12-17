@@ -37,8 +37,9 @@ struct QuietStyle: LyricStyle {
 
 // MARK: - Phrases
 
-/// Splits a line's words into short phrases: after punctuation, or every few words (characters,
-/// for Chinese and Japanese), never leaving a lone word at the end.
+/// Splits a line's words into short phrases: after punctuation (or, in Chinese and Japanese, where
+/// the line has a space), else every few words (characters, for Chinese and Japanese), never
+/// leaving a lone word at the end.
 enum Phrases {
     static func split(_ words: [TimedWord], cjk: Bool, most: Int? = nil) -> [Range<Int>] {
         guard !words.isEmpty else { return [] }
@@ -47,15 +48,18 @@ enum Phrases {
         var start = 0
         for j in words.indices {
             let t = LyricContext.text(words[j])
-            let stop = t.last.map { ",.;:!?，。、；：！？…".contains($0) } ?? false
-            if stop || j - start + 1 >= limit {
+            let spaced = cjk && j - start >= 1 && (words[j].text.last?.isWhitespace ?? false)
+            let stop = spaced || (t.last.map { ",.;:!?，。、；：！？…".contains($0) } ?? false)
+            // A long run with no space breaks by count, but not right before a space would.
+            let next = j + 1 < words.count ? words[j + 1].text.last?.isWhitespace ?? false : false
+            if stop || (j - start + 1 >= limit && !(cjk && next && j - start + 1 < limit + 2)) {
                 out.append(start..<(j + 1))
                 start = j + 1
             }
         }
         if start < words.count { out.append(start..<words.count) }
-        // A lone last word joins the phrase before it.
-        if out.count > 1, out[out.count - 1].count == 1, out[out.count - 2].count <= limit {
+        // A lone last word (or two characters) joins the phrase before it.
+        if out.count > 1, out[out.count - 1].count <= (cjk ? 2 : 1), out[out.count - 2].count <= limit + (cjk ? 1 : 0) {
             let merged = out[out.count - 2].lowerBound..<out[out.count - 1].upperBound
             out.removeLast(2)
             out.append(merged)

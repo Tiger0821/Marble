@@ -12,7 +12,7 @@ struct LyricsView: View {
         let fps = min(Double(Settings.shared.frameRate), model.state.style.maxFPS)
         TimelineView(.animation(minimumInterval: 1 / fps, paused: !model.animating)) { _ in
             let now = Monotonic.now()
-            LyricsFrame(state: model.state, time: model.lyricTime(at: now), beat: LyricsBeat.shared.value(at: now))
+            LyricsFrame(state: model.state, time: model.displayTime(at: now), beat: LyricsBeat.shared.value(at: now))
         }
         .opacity(model.state.appearance.opacity)
         // Fades away after the music has been paused a while.
@@ -42,7 +42,7 @@ struct LyricsFrame: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: a.frameAlignment)
         // Not around styles that draw their own marks or scenes (a halo would also cost a lot
         // around a Metal layer or a whole scene).
-        .modifier(Halo(color: a.halo, on: a.glow && state.style.halo))
+        .modifier(Halo(color: a.halo, on: a.glow && state.style.halo && !(a.fullScreen && state.style.drawn)))
     }
 
     @ViewBuilder private var content: some View {
