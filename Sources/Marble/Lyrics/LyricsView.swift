@@ -11,7 +11,8 @@ struct LyricsView: View {
         // setting) or than the style needs.
         let fps = min(Double(Settings.shared.frameRate), model.state.style.maxFPS)
         TimelineView(.animation(minimumInterval: 1 / fps, paused: !model.animating)) { _ in
-            LyricsFrame(state: model.state, time: model.lyricTime(at: Monotonic.now()))
+            let now = Monotonic.now()
+            LyricsFrame(state: model.state, time: model.lyricTime(at: now), beat: LyricsBeat.shared.value(at: now))
         }
         .opacity(model.state.appearance.opacity)
         // Fades away after the music has been paused a while.
@@ -25,6 +26,8 @@ struct LyricsView: View {
 struct LyricsFrame: View {
     let state: LyricsRenderState
     let time: TimeInterval
+    /// The heard beat's throw; nil: none heard (the demo song gets its pretend beat).
+    var beat: Double? = nil
 
     private var a: LyricsAppearance { state.appearance }
 
@@ -37,8 +40,9 @@ struct LyricsFrame: View {
         .padding(.horizontal, a.fontSize * 0.45)
         .padding(.vertical, a.fontSize * 0.25)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: a.frameAlignment)
-        // Ink draws its own marks (a halo would also cost a lot around a Metal layer).
-        .modifier(Halo(color: a.halo, on: a.glow && state.style != .ink))
+        // Not around styles that draw their own marks or scenes (a halo would also cost a lot
+        // around a Metal layer or a whole scene).
+        .modifier(Halo(color: a.halo, on: a.glow && state.style.halo))
     }
 
     @ViewBuilder private var content: some View {
@@ -61,7 +65,10 @@ struct LyricsFrame: View {
             }
         case .lyrics:
             if let tl = state.timeline {
-                state.style.render(LyricContext(timeline: tl, time: time, appearance: a))
+                let demo = state.track?.id == DemoPlayback.track.id
+                let b = beat ?? (demo ? BeatBounce.metronome(at: time, bpm: DemoPlayback.bpm, start: DemoPlayback.firstBeat) : 0)
+                state.style.render(LyricContext(timeline: tl, time: time, appearance: a, beat: b,
+                                                title: state.track?.title ?? "", artist: state.track?.artist ?? ""))
                 if state.estimated { caption("Not synced: allow Automation access to sync") }
             }
         }

@@ -446,7 +446,10 @@ final class LyricsController {
             listener = l
         } else {
             listener = BeatListener()
-            listener.onBeat = { [weak self] b in self?.beats.hit(b) }
+            listener.onBeat = { [weak self] b in
+                self?.beats.hit(b)
+                LyricsBeat.shared.hit(b)
+            }
             listener.onHearingChange = { [weak self] hearing in
                 guard let self else { return }
                 self.log("beats: \(hearing ? "hearing sound" : "hearing nothing")")
@@ -475,6 +478,7 @@ final class LyricsController {
         if #available(macOS 14.2, *) { (beatListener as? BeatListener)?.stop() }
         beatListener = nil
         beats.reset()
+        LyricsBeat.shared.reset()
         listeningSince = nil
         beatStatusTimer?.invalidate()
         beatStatusTimer = nil
@@ -676,23 +680,27 @@ final class LyricsController {
     /// Looks up the new song's cover colours while the edge light is on. The old colours stay
     /// until the new ones arrive.
     private func updateCover() {
-        guard settings.enabled, settings.edgeLight || settings.style == .glow || settings.style == .ink,
+        guard settings.enabled, settings.edgeLight || settings.style.usesCover,
               let np = status.current, let track = np.track else {
             cover.cancel()
             coverFor = nil
+            LyricsArtwork.shared.image = nil
             return
         }
         guard coverFor != track.id else { return }
         coverFor = track.id
         if demo != nil {
             if model.coverColors != DemoPlayback.coverColors { model.coverColors = DemoPlayback.coverColors }
+            LyricsArtwork.shared.image = nil
             updateAppearance()
             updateEdgeLight()
             return
         }
         let askPlayer = status.permissionProblems[np.player] == nil && !np.positionEstimated
-        cover.colors(for: track, player: np.player, askPlayer: askPlayer) { [weak self] colors in
+        LyricsArtwork.shared.image = nil
+        cover.colors(for: track, player: np.player, askPlayer: askPlayer) { [weak self] colors, picture in
             guard let self, self.coverFor == track.id else { return }
+            LyricsArtwork.shared.image = picture
             self.log("cover colours for \(track.id): \(colors.map(\.hex))")
             if self.model.coverColors != colors { self.model.coverColors = colors }
             self.updateAppearance()

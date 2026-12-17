@@ -1,14 +1,22 @@
 import SwiftUI
 import LyricsCore
 
-/// Lyric styles. Original to Marble: names, motion and look. Settings › Lyrics offers `choices`
-/// (Glow, the default, Ink and Focus Fill); the others stay for the `--lyrics-snapshot --style`
-/// tool and as a base for more motions later.
+/// Lyric styles. Original to Marble: names, motion and look; many take their idea from one of
+/// folia-major's lyric styles (used only as a reference for the look, nothing taken from its
+/// code). Settings › Lyrics offers `choices`, in `groups`; the old styles (karaoke … typewriter)
+/// stay for the `--lyrics-snapshot --style` tool.
 enum LyricStyleID: String, CaseIterable {
-    case glow, ink, focusFill, karaoke, fadeSlide, pop, blurFocus, typewriter
+    case glow, ink, focusFill
+    case quiet, lean, steps, drift, orbit, layers
+    case paint, beam, fog, verse, clock, poster, dotMatrix
+    case fireworks, chat, pixel, town
+    case karaoke, fadeSlide, pop, blurFocus, typewriter
 
-    /// The motions Settings › Lyrics offers, in order.
-    static let choices: [LyricStyleID] = [.glow, .ink, .focusFill]
+    /// The motions Settings › Lyrics offers, in order, by group.
+    static let groups: [(title: String, styles: [LyricStyleID])] = [
+        ("Words", [.glow, .ink, .focusFill, .quiet, .lean, .steps, .drift, .orbit, .layers]),
+    ]
+    static let choices: [LyricStyleID] = groups.flatMap(\.styles)
 
     /// When frames change, so drawing can pause in between.
     var motion: LyricMotion {
@@ -16,6 +24,10 @@ enum LyricStyleID: String, CaseIterable {
         case .glow: return .continuous(exit: GlowWords.exit)
         case .ink: return .continuous(exit: InkWords.melt)
         case .focusFill: return .singingWithEntrance(FocusFillStyle.entrance)
+        case .quiet: return .lineEntrance(QuietStyle.fade)
+        case .lean, .steps, .orbit, .verse, .clock, .poster, .chat: return .continuous(exit: 1)
+        case .drift, .layers, .dotMatrix: return .continuous(exit: 2.5)
+        case .paint, .beam, .fog, .fireworks, .pixel, .town: return .always
         case .karaoke: return .singing
         case .fadeSlide: return .lineEntrance(0.45)
         case .pop: return .wordEntrance(0.45)
@@ -25,11 +37,12 @@ enum LyricStyleID: String, CaseIterable {
     }
 
     /// Frames per second the motion needs: a fill and typing change gradually; entrances use
-    /// the wallpaper's full rate.
+    /// the wallpaper's full rate; scenes drawn whole each frame take 30.
     var maxFPS: Double {
         switch self {
-        case .glow: return 60
-        case .ink, .karaoke: return 30
+        case .glow, .lean, .steps, .drift, .orbit, .layers, .verse, .clock, .chat: return 60
+        case .ink, .karaoke, .quiet, .paint, .beam, .fog, .poster, .dotMatrix, .fireworks, .town: return 30
+        case .pixel: return 24
         case .typewriter: return 20
         case .focusFill, .fadeSlide, .pop, .blurFocus: return 120
         }
@@ -40,6 +53,23 @@ enum LyricStyleID: String, CaseIterable {
         case .glow: return "Glow"
         case .ink: return "Ink"
         case .focusFill: return "Focus Fill"
+        case .quiet: return "Quiet"
+        case .lean: return "Lean"
+        case .steps: return "Steps"
+        case .drift: return "Drift"
+        case .orbit: return "Orbit"
+        case .layers: return "Layers"
+        case .paint: return "Paint"
+        case .beam: return "Beam"
+        case .fog: return "Fog"
+        case .verse: return "Verse"
+        case .clock: return "Clock"
+        case .poster: return "Poster"
+        case .dotMatrix: return "Dot Matrix"
+        case .fireworks: return "Fireworks"
+        case .chat: return "Chat"
+        case .pixel: return "Pixel"
+        case .town: return "Town"
         case .karaoke: return "Karaoke Fill"
         case .fadeSlide: return "Fade-Slide"
         case .pop: return "Pop"
@@ -47,14 +77,68 @@ enum LyricStyleID: String, CaseIterable {
         case .typewriter: return "Typewriter"
         }
     }
+
+    /// One line for Settings.
+    var blurb: String {
+        switch self {
+        case .glow: return "Each word flies in as it's sung, glowing in the colour of the song's cover."
+        case .ink: return "Each word condenses out of ink as it's sung, in halftone dots and grain."
+        case .focusFill: return "The line fills word by word, with the lines before and after it."
+        case .quiet: return "One line, held still. No movement: the lightest on the Mac."
+        case .lean: return "Long lines break into phrases that lean into italics, like someone talking close up."
+        case .steps: return "Phrases step down a staircase of fine lines, through soft cloud."
+        case .drift: return "The line breaks into single letters that drift away across the screen."
+        case .orbit: return "Lines ride a tilted ring; the near side is big, the far side small."
+        case .layers: return "Layers of lines fill the screen, and the camera drifts to the one being sung."
+        case .paint: return "Broad fields of the cover's colours and halftone shift; the words invert over the paint."
+        case .beam: return "A beam of light through haze and dust; each word is etched in as the light reaches it."
+        case .fog: return "Words written with a fingertip on a fogged-up window at night, with rain on the glass."
+        case .verse: return "Fine rules, a frame and a hollow giant letter unfold; each line set like a page."
+        case .clock: return "The cover in a clock face; the words tick along an arc, one escapement at a time."
+        case .poster: return "A poster: the lines down the left, the cover on the right, a spectrum along the bottom."
+        case .dotMatrix: return "Dot-matrix lines fly in through space, the camera cutting to each one."
+        case .fireworks: return "Words pop in on bright blocks, fireworks and stickers burst, and the world keeps rising."
+        case .chat: return "Lines arrive as chat bubbles, left and right, with typing dots and stickers."
+        case .pixel: return "Pixel lyrics over a scrolling text-art landscape, with a little creature listening along."
+        case .town: return "A tiny street corner at night or day: the line on the shop's screen, the next on its ticker."
+        case .karaoke: return "The line fills word by word."
+        case .fadeSlide: return "Lines glide up and fade."
+        case .pop: return "Words pop in as they're sung."
+        case .blurFocus: return "Focus pulls from line to line."
+        case .typewriter: return "The line types itself out."
+        }
+    }
+
+    /// Whether the wallpaper's soft halo goes around it (not for styles that draw their own
+    /// marks or a scene of their own).
+    var halo: Bool {
+        switch self {
+        case .ink, .paint, .beam, .fog, .clock, .poster, .dotMatrix, .fireworks, .chat, .pixel, .town: return false
+        default: return true
+        }
+    }
+
+    /// Whether it uses the song's cover (its colours, or the picture itself).
+    var usesCover: Bool {
+        switch self {
+        case .focusFill, .quiet, .karaoke, .fadeSlide, .pop, .blurFocus, .typewriter: return false
+        default: return true
+        }
+    }
 }
 
-/// What a style draws from: the lyrics, the song time and the look. Nothing else, so every
-/// style is a pure function of time and is right again on the very next frame after a seek.
+/// What a style draws from: the lyrics, the song time and the look, the beat, and the song's
+/// title. Nothing else, so every style is a pure function of time and is right again on the
+/// very next frame after a seek.
 struct LyricContext {
     let timeline: LyricTimeline
     let time: TimeInterval
     let appearance: LyricsAppearance
+    /// The beat's throw now, about -0.15…1 (heard from the player, or the demo's pretend beat),
+    /// 0 when there's none.
+    var beat: Double = 0
+    var title: String = ""
+    var artist: String = ""
 
     var current: Int? { timeline.lineIndex(at: time) }
 
@@ -65,6 +149,16 @@ struct LyricContext {
     }
 
     func line(_ i: Int) -> TimedLine? { timeline.lines.indices.contains(i) ? timeline.lines[i] : nil }
+
+    /// A kick, 0…1: the beat when there is one, else each sung word's start (a quick rise and a
+    /// short fall), so motions that move on the beat still move without one.
+    var pulse: Double {
+        if beat > 0.02 { return min(1, beat) }
+        guard let i = current, let line = line(i), !line.isBreak else { return 0 }
+        guard let w = line.words.last(where: { $0.start <= time }) else { return 0 }
+        let k = time - w.start
+        return k < 0.06 ? k / 0.06 : exp(-(k - 0.06) / 0.22)
+    }
 }
 
 protocol LyricStyle {
@@ -78,6 +172,23 @@ extension LyricStyleID {
         case .glow: GlowStyle().render(c)
         case .ink: InkStyle().render(c)
         case .focusFill: FocusFillStyle().render(c)
+        case .quiet: QuietStyle().render(c)
+        case .lean: LeanStyle().render(c)
+        case .steps: StepsStyle().render(c)
+        case .drift: DriftStyle().render(c)
+        case .orbit: OrbitStyle().render(c)
+        case .layers: LayersStyle().render(c)
+        case .paint: PaintStyle().render(c)
+        case .beam: BeamStyle().render(c)
+        case .fog: FogStyle().render(c)
+        case .verse: VerseStyle().render(c)
+        case .clock: ClockStyle().render(c)
+        case .poster: PosterStyle().render(c)
+        case .dotMatrix: DotMatrixStyle().render(c)
+        case .fireworks: FireworksStyle().render(c)
+        case .chat: ChatStyle().render(c)
+        case .pixel: PixelStyle().render(c)
+        case .town: TownStyle().render(c)
         case .karaoke: KaraokeFillStyle().render(c)
         case .fadeSlide: FadeSlideStyle().render(c)
         case .pop: PopStyle().render(c)

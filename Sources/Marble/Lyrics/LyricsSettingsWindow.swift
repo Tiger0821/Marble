@@ -50,18 +50,32 @@ struct LyricsSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Motion").font(.headline)
-                    Picker("Motion", selection: Binding(get: { s.style }, set: { s.style = $0 })) {
-                        ForEach(LyricStyleID.choices, id: \.self) { Text($0.title).tag($0) }
+                    HStack(spacing: 6) {
+                        Button { stepStyle(-1) } label: { Image(systemName: "chevron.left") }
+                            .help("The motion before")
+                        Picker("Motion", selection: Binding(get: { s.style }, set: { s.style = $0 })) {
+                            ForEach(LyricStyleID.groups, id: \.title) { group in
+                                Section(group.title) {
+                                    ForEach(group.styles, id: \.self) { Text($0.title).tag($0) }
+                                }
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(width: 170)
+                        Button { stepStyle(1) } label: { Image(systemName: "chevron.right") }
+                            .help("The next motion")
+                        Text("\((LyricStyleID.choices.firstIndex(of: s.style) ?? 0) + 1) of \(LyricStyleID.choices.count)")
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 270)
-                    Text(s.style == .glow ? "Each word flies in as it's sung, glowing in the colour of the song's cover."
-                         : s.style == .ink ? "Each word condenses out of ink as it's sung, in halftone dots and grain."
-                         : "The line fills word by word, with the lines before and after it.")
+                    Text(s.style.blurb)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(width: 380, alignment: .leading)
                     Toggle("Full screen", isOn: Binding(get: { s.fullScreen }, set: { s.fullScreen = $0 }))
                         .padding(.top, 4)
                     Text("Big, in the middle of the screen. The bust steps aside while a song with lyrics plays.")
@@ -135,6 +149,13 @@ struct LyricsSettingsView: View {
             .help("Marble measures only how loud Music or Spotify is, to find the beat. Nothing is recorded, kept or sent. Off: the light only swells with each lyric line.")
         }
         .padding(24)
+    }
+
+    /// The motion before or after this one, round the list.
+    private func stepStyle(_ by: Int) {
+        let all = LyricStyleID.choices
+        let i = all.firstIndex(of: s.style) ?? 0
+        s.style = all[((i + by) % all.count + all.count) % all.count]
     }
 }
 

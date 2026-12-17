@@ -10,6 +10,8 @@ final class CoverArt {
     private let http = URLSessionHTTPClient()
     private lazy var search = CoverSearch(http: http)
     private var cache: [String: [RGB]] = [:]
+    /// The last few covers, for the motions that show the picture.
+    private var images: [String: CGImage] = [:]
     private var task: Task<Void, Never>?
 
     private enum Found {
@@ -24,13 +26,14 @@ final class CoverArt {
         t.album.isEmpty ? TrackInfo.key(artist: t.artist, title: t.title) : TrackInfo.key(artist: t.artist, title: "album " + t.album)
     }
 
-    /// Calls `done` on the main thread with the cover's colours: [] for a black-and-white cover
-    /// or when there's none. `askPlayer` is false without Automation access.
-    func colors(for track: TrackInfo, player: PlayerKind, askPlayer: Bool, done: @escaping ([RGB]) -> Void) {
+    /// Calls `done` on the main thread with the cover's colours ([] for a black-and-white cover
+    /// or when there's none) and the picture (nil when there's none). `askPlayer` is false
+    /// without Automation access.
+    func colors(for track: TrackInfo, player: PlayerKind, askPlayer: Bool, done: @escaping ([RGB], CGImage?) -> Void) {
         cancel()
         let key = Self.key(track)
         if let known = cache[key] {
-            done(known)
+            done(known, images[key])
             return
         }
         task = Task { @MainActor [weak self] in
@@ -38,12 +41,17 @@ final class CoverArt {
             let found = await self.find(track, player: player, askPlayer: askPlayer)
             if Task.isCancelled { return }
             let colors: [RGB]
+            var picture: CGImage?
             switch found {
-            case .image(let image): colors = Self.colors(of: image)
+            case .image(let image):
+                colors = Self.colors(of: image)
+                picture = image
+                if self.images.count >= 4 { self.images.removeAll() }
+                self.images[key] = image
             case .none, .failed: colors = []
             }
             if case .failed = found {} else { self.cache[key] = colors }
-            done(colors)
+            done(colors, picture)
         }
     }
 
@@ -88,11 +96,12 @@ final class CoverArt {
         return Self.decode(data)
     }
 
-    /// A small copy of the image (JPEG, PNG, …), enough to read its colours.
+    /// A small copy of the image (JPEG, PNG, …), enough to read its colours and to show in a
+    /// clock face or a poster.
     static func decode(_ data: Data) -> CGImage? {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                        kCGImageSourceThumbnailMaxPixelSize: 128]
+                                        kCGImageSourceThumbnailMaxPixelSize: 512]
         return CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
     }
 

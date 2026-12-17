@@ -21,6 +21,10 @@ struct LyricsAppearance: Equatable {
     var accent = Color.white
     /// The wallpaper background colour, used for the halo.
     var halo = Color.black
+    /// The cover's colours as they are (for fields, blocks and fireworks), else the accent.
+    var colors: [Color] = [.white]
+    /// Light ink on a dark background (the usual), or dark ink on a light one.
+    var darkBackground = true
     /// Set large across the whole screen (Full screen): notes such as "No lyrics found" are left
     /// out there, and the others stay small.
     var fullScreen = false
@@ -34,6 +38,9 @@ struct LyricsAppearance: Equatable {
         a.dim = ink.opacity(0.38)
         a.accent = CoverColors.accent(cover, darkBackground: !palette.ink).map { Color(.sRGB, red: $0.r, green: $0.g, blue: $0.b) } ?? ink
         a.halo = Color(red: Double(palette.bg.x), green: Double(palette.bg.y), blue: Double(palette.bg.z))
+        a.darkBackground = !palette.ink
+        let vivid = cover.filter { $0.hsv.s >= 0.2 }
+        a.colors = vivid.isEmpty ? [a.accent] : vivid.map { Color(.sRGB, red: $0.r, green: $0.g, blue: $0.b) }
         return a
     }
 

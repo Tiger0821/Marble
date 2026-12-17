@@ -96,6 +96,20 @@ final class GlowWordsTests: XCTestCase {
         XCTAssertFalse(GlowWords.isCJK("Paper lanterns over quiet water"))
     }
 
+    func testAScenesMotionNeverRests() {
+        let lrc = """
+        [00:02.00]An invented first line
+        [00:05.00]
+        [00:09.00]Another made up line
+        """
+        let tl = LyricTimeline(LRCParser.parse(lrc), duration: 20)
+        for t in [0.0, 1.9, 3, 5.5, 8, 12, 19] {
+            let m = tl.motion(.always, at: t)
+            XCTAssertTrue(m.moving, "at \(t)")
+            XCTAssertNil(m.until)
+        }
+    }
+
     func testGlowKeepsDrawingWhileALineShowsAndRestsAfterABreak() {
         let lrc = """
         [00:02.00]An invented first line

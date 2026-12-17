@@ -263,12 +263,16 @@ public enum LyricMotion: Equatable, Sendable {
     /// Always changes while a line is showing (it floats); after a break starts, changes for
     /// `exit` seconds while the old line leaves, then rests until the next line.
     case continuous(exit: TimeInterval)
+    /// Always changes while the music plays, between lines and before the first one too (a
+    /// scene that keeps moving: rain, drifting dust, a town).
+    case always
 }
 
 extension LyricTimeline {
     /// Whether frames change at lyric time `t`, and the lyric time when that next flips (or a
     /// blink is due); nil when nothing will change again.
     public func motion(_ m: LyricMotion, at t: TimeInterval) -> (moving: Bool, until: TimeInterval?) {
+        if case .always = m { return (true, nil) }
         guard let i = lineIndex(at: t) else { return (false, lines.first?.start) }
         let line = lines[i]
         let next = i + 1 < lines.count ? lines[i + 1].start : nil
@@ -290,7 +294,7 @@ extension LyricTimeline {
                     if let last = spans.last, w.start <= last.1 { spans[spans.count - 1].1 = max(last.1, w.start + d) }
                     else { spans.append((w.start, w.start + d)) }
                 }
-            case .singingWithEntrance, .continuous:
+            case .singingWithEntrance, .continuous, .always:
                 break
             }
         }
