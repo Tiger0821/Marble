@@ -15,6 +15,7 @@ enum LyricStyleID: String, CaseIterable {
     /// The motions Settings › Lyrics offers, in order, by group.
     static let groups: [(title: String, styles: [LyricStyleID])] = [
         ("Words", [.glow, .ink, .focusFill, .quiet, .lean, .steps, .drift, .orbit, .layers]),
+        ("Scenes", [.paint, .beam, .fog]),
     ]
     static let choices: [LyricStyleID] = groups.flatMap(\.styles)
 
