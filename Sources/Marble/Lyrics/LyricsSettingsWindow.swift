@@ -55,9 +55,9 @@ struct LyricsSettingsView: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
-                    .frame(width: 220)
-                    Text(s.style == .glow
-                         ? "Each word flies in as it's sung, glowing in the colour of the song's cover."
+                    .frame(width: 270)
+                    Text(s.style == .glow ? "Each word flies in as it's sung, glowing in the colour of the song's cover."
+                         : s.style == .ink ? "Each word condenses out of ink as it's sung, in halftone dots and grain."
                          : "The line fills word by word, with the lines before and after it.")
                         .font(.callout)
                         .foregroundStyle(.secondary)

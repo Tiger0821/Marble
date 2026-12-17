@@ -676,7 +676,7 @@ final class LyricsController {
     /// Looks up the new song's cover colours while the edge light is on. The old colours stay
     /// until the new ones arrive.
     private func updateCover() {
-        guard settings.enabled, settings.edgeLight || settings.style == .glow,
+        guard settings.enabled, settings.edgeLight || settings.style == .glow || settings.style == .ink,
               let np = status.current, let track = np.track else {
             cover.cancel()
             coverFor = nil

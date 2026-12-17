@@ -20,9 +20,9 @@ import SwiftUI
 ///          [--picture small|medium|large] [--position left|center|right]
 ///       (also prints where the lyrics column would go, top-left origin, in pixels)
 ///          [--edge-light [--cover <image> | --colors #hex,#hex] [--light-time 7]] [--lyrics-at 12.3]
-///          [--style glow|focusFill|…] [--full-screen] [--bounce 0.8 [--beat 1]] [--lrc <file>]
+///          [--style glow|ink|focusFill|…] [--full-screen] [--bounce 0.8 [--beat 1]] [--lrc <file>]
 ///       adds the edge light and/or the demo song's lyrics (Lyrics/EdgeLightSnapshot.swift)
-///   Marble --lyrics-preview <out.png> [--photo <path>] [--palette …] [--style glow|focusFill]
+///   Marble --lyrics-preview <out.png> [--photo <path>] [--palette …] [--style glow|ink|focusFill]
 ///          [--full-screen] [--at 12.4] [--size 732x315]
 ///       Renders the Lyrics tab's preview (a small copy of the screen) at that song time.
 ///   Marble --backdrop <out.png> [--photo <path>] [--size 3024x1964] [--scale 2] [--palette black]
@@ -209,7 +209,7 @@ enum CLI {
         }
     }
 
-    /// `--lyrics-preview <out.png> [--photo <path>] [--palette …] [--style glow|focusFill]
+    /// `--lyrics-preview <out.png> [--photo <path>] [--palette …] [--style glow|ink|focusFill]
     /// [--full-screen] [--at 12.4] [--size 732x315]`: the Lyrics tab's preview at song time `--at`
     /// (without the edge light), at 2x.
     private static func lyricsPreview(out: String, value: (String) -> String?, flag: (String) -> Bool) {
@@ -222,6 +222,7 @@ enum CLI {
         engine.setRelief(relief(for: value("--photo")))
         PreviewStill.shared.engine = engine
         PreviewStill.shared.renderNow()
+        InkStyle.offscreenScale = 2
         let style = value("--style").flatMap { v in LyricStyleID.allCases.first { $0.rawValue.lowercased() == v.lowercased() } }
             ?? .glow
         let preview = LyricsLivePreview(paletteIndex: Settings.shared.paletteIndex, style: style,

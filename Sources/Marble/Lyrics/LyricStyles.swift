@@ -2,18 +2,19 @@ import SwiftUI
 import LyricsCore
 
 /// Lyric styles. Original to Marble: names, motion and look. Settings › Lyrics offers `choices`
-/// (Glow, the default, and Focus Fill); the others stay for the `--lyrics-snapshot --style` tool
-/// and as a base for more motions later.
+/// (Glow, the default, Ink and Focus Fill); the others stay for the `--lyrics-snapshot --style`
+/// tool and as a base for more motions later.
 enum LyricStyleID: String, CaseIterable {
-    case glow, focusFill, karaoke, fadeSlide, pop, blurFocus, typewriter
+    case glow, ink, focusFill, karaoke, fadeSlide, pop, blurFocus, typewriter
 
     /// The motions Settings › Lyrics offers, in order.
-    static let choices: [LyricStyleID] = [.glow, .focusFill]
+    static let choices: [LyricStyleID] = [.glow, .ink, .focusFill]
 
     /// When frames change, so drawing can pause in between.
     var motion: LyricMotion {
         switch self {
         case .glow: return .continuous(exit: GlowWords.exit)
+        case .ink: return .continuous(exit: InkWords.melt)
         case .focusFill: return .singingWithEntrance(FocusFillStyle.entrance)
         case .karaoke: return .singing
         case .fadeSlide: return .lineEntrance(0.45)
@@ -28,7 +29,7 @@ enum LyricStyleID: String, CaseIterable {
     var maxFPS: Double {
         switch self {
         case .glow: return 60
-        case .karaoke: return 30
+        case .ink, .karaoke: return 30
         case .typewriter: return 20
         case .focusFill, .fadeSlide, .pop, .blurFocus: return 120
         }
@@ -37,6 +38,7 @@ enum LyricStyleID: String, CaseIterable {
     var title: String {
         switch self {
         case .glow: return "Glow"
+        case .ink: return "Ink"
         case .focusFill: return "Focus Fill"
         case .karaoke: return "Karaoke Fill"
         case .fadeSlide: return "Fade-Slide"
@@ -74,6 +76,7 @@ extension LyricStyleID {
     @ViewBuilder func render(_ c: LyricContext) -> some View {
         switch self {
         case .glow: GlowStyle().render(c)
+        case .ink: InkStyle().render(c)
         case .focusFill: FocusFillStyle().render(c)
         case .karaoke: KaraokeFillStyle().render(c)
         case .fadeSlide: FadeSlideStyle().render(c)

@@ -37,7 +37,8 @@ struct LyricsFrame: View {
         .padding(.horizontal, a.fontSize * 0.45)
         .padding(.vertical, a.fontSize * 0.25)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: a.frameAlignment)
-        .modifier(Halo(color: a.halo, on: a.glow))
+        // Ink draws its own marks (a halo would also cost a lot around a Metal layer).
+        .modifier(Halo(color: a.halo, on: a.glow && state.style != .ink))
     }
 
     @ViewBuilder private var content: some View {

@@ -12,7 +12,7 @@ import LyricsCore
 ///       with their times. --summary prints only counts and times, no lyric text.
 ///
 ///   Marble --lyrics-snapshot <out.png> [--at 12.5,13.0] [--size 900x420] [--palette black|white|…]
-///          [--style glow|focusFill|karaoke|fadeSlide|pop|blurFocus|typewriter] [--lines 1-3]
+///          [--style glow|ink|focusFill|karaoke|fadeSlide|pop|blurFocus|typewriter] [--lines 1-3]
 ///          [--align leading|center|trailing] [--lrc <file>] [--bench 120]
 ///       Renders the lyrics layer offscreen with the invented demo song at the given song times
 ///       (several times → <out>-1.png, <out>-2.png, …). --lrc uses that file's (invented) lyrics;
@@ -83,6 +83,7 @@ enum LyricsCLI {
         if let a = value("--align").flatMap(LyricsAlignment.init) { appearance.alignment = a }
         // `--lrc <file>`: other (invented) lyrics, for trying other scripts.
         let lyrics = LRCParser.parse(value("--lrc").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? DemoPlayback.lrc)
+        InkStyle.offscreenScale = 2
         let style = value("--style").flatMap { v in LyricStyleID.allCases.first { $0.rawValue.lowercased() == v.lowercased() } }
         let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track,
                                       timeline: LyricTimeline(lyrics, duration: DemoPlayback.track.duration),

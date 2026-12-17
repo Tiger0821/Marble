@@ -32,16 +32,23 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   static backup wallpaper; and **Restore Original Wallpaper**, which turns Marble off and puts back
   the desktop picture you had before it (other Spaces switch back as you visit them; turn Marble
   back on there).
-- **Lyrics** sit on the wallpaper, in a column beside the bust, and move in one of two ways
+- **Lyrics** sit on the wallpaper, in a column beside the bust, and move in one of three ways
   (Settings › Lyrics › Motion). **Glow** (the default; `GlowStyle`, motion in
   `LyricsCore/GlowWords.swift`): each word is hidden until it is sung, then flies into its place
   from a little off to the side, lands a little bigger and glowing in the cover's most vivid
   colour, and settles to the ink with a fading afterglow; words have small fixed nudges and tilts,
   the line is set in a serif (New York, or Songti for Chinese and Japanese), floats gently, and
   grows, blurs and fades when the next line starts. The idea comes from folia-major's Luminous
-  style, used only as a look reference. **Focus Fill** (`FocusFillStyle`): the current line is
-  large and fills word by word, the previous and next lines sit small above and below, and the
-  column glides up on each new line. **Full screen** sets either motion large in the middle of
+  style, used only as a look reference. **Ink** (`InkStyle`, drawn with Metal by `InkRenderer`;
+  timing and layouts in `LyricsCore/InkWords.swift`): each word condenses out of a soft blot of
+  ink as it's sung, in the cover's colour, then settles to the ink. A line is set like a poster
+  (rows stretched to one width, stairs, one big key word, or scattered; Chinese and Japanese in
+  rows or stairs), its edges break into halftone dots with a little grain, everything drifts in a
+  slow flow that moves 8 times a second, and a line breaks into dots as the next one gathers. The
+  idea comes from folia-major's Metaphor style, used only as a look reference. **Focus Fill**
+  (`FocusFillStyle`): the current line is large and fills word by word, the previous and next lines
+  sit small above and below, and the column glides up on each new line. **Full screen** sets any
+  motion large in the middle of
   the screen instead, and the bust fades away while a song with lyrics plays (it comes back when
   the words fade on pause, or when a song has none). The tab previews the motion with an invented
   demo song in a small copy of the screen (`PreviewStill` renders a still of the wallpaper for
@@ -110,6 +117,7 @@ and drops to half frame rate when idle.
 .build/release/Marble --snapshot /tmp/F.png --edge-light --lyrics-at 13.7 --full-screen   # full screen
 .build/release/Marble --lyrics-preview /tmp/p.png --at 13.7 [--full-screen]   # the Lyrics tab's preview
 .build/release/Marble --lyrics-snapshot /tmp/g.png --style glow --at 11.2,12.4 --bench 120   # Glow frames, and ms a frame
+.build/release/Marble --snapshot /tmp/i.png --full-screen --style ink --edge-light --lyrics-at 13   # Ink, full screen
 .build/release/Marble --cover-colors cover.png    # the edge light's colours for a picture
 .build/release/Marble --beats song.wav --summary   # the beats the edge light would bounce to, and the tempo
 ~/Applications/Marble.app/Contents/MacOS/Marble --listen   # beats heard from Music/Spotify as they play (asks for audio permission once)

@@ -17,7 +17,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   fixed lyrics design and deleting photos. The app is now 1.9.2 (build 11): lyrics on the wallpaper
   with the Glow motion, optionally full screen (Floating and Big Words are gone), and Edge Light
   flowing and swelling on the beat; a release can be made with `scripts/package.sh`.
-- `swift test`: 121 tests, all passing.
+- `swift test`: 133 tests, all passing.
 
 ## In progress
 
@@ -31,6 +31,20 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Ink, stage 1** (`LyricsCore/InkWords.swift`, `Lyrics/InkRenderer.swift`, `Lyrics/InkStyle.swift`):
+  a third Motion choice. Our own take on folia-major's Metaphor style (AGPL-3.0, looked at only;
+  nothing copied). Each word is hidden until it's sung, gathers as a soft blot of ink just before,
+  and sharpens into letters in about half a second, in the cover's colour, which fades back to the
+  ink. Each line gets a poster layout fixed by its index (rows stretched to one width, stairs, a big
+  key word with the rest small around it, or a scatter; Chinese and Japanese only rows or stairs),
+  sized to fill the space. Drawn with Metal in two passes: the words' ink (letters plus a wide blot,
+  from a glyph atlas built per line, the next line ahead of time in the background) adds up in a
+  float image, then a pass turns it into solid ink above a rough threshold, halftone dots below it,
+  pinholes and specks of grain, all moved by a slow flow stepping 8 times a second. A line breaks
+  into dots and fades as the next one gathers. New York Light (Songti for Chinese and Japanese).
+  The paper is transparent, so it sits on the wallpaper, or on its background in full screen; the
+  preview shows it, and the snapshot tools render it offscreen. Stage 2 (ink balls colliding on sung
+  words, camera cuts between framings) is next.
 - **The Lyrics preview is a small copy of the screen**, so column and full screen look clearly
   different. It shows a still of the real wallpaper (your picture, palette, size and position,
   rendered once in the background by `PreviewStill`) with the lyrics in their column beside the
@@ -209,8 +223,8 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - **$0 budget**: free tools and free services only.
 - **V1 is monochrome**: pure black and white, dithered. The exceptions take their colour from the
-  song's cover: Edge Light (only when you turn it on) and Glow's sung word (the ink when the cover
-  is grey).
+  song's cover: Edge Light (only when you turn it on) and the sung word in Glow and Ink (the ink
+  when the cover is grey).
 - **Public Apple APIs only**. No private frameworks (no MediaRemote). The playing song comes from
   Music and Spotify through AppleScript and their public notifications.
 - **Never commit song lyrics.** Lyrics are fetched while the app runs, from LRCLIB (NetEase Cloud
@@ -249,7 +263,7 @@ signature (then macOS may ask for Automation permission again after each build).
 | Path | What |
 |---|---|
 | `Sources/Marble/` | The app: `AppDelegate`, `Engine`, `Renderer`, `Shaders`, `ReliefBuilder` (photo → relief), `PictureLayout` (where the picture and lyrics go), `BustModel` (the `.bust` mesh), `SettingsWindow`, `StaticBackdrop`, `PhotoLibrary` |
-| `Sources/Marble/Lyrics/` | Lyrics: now playing, controller, styles (Glow, Focus Fill), settings |
+| `Sources/Marble/Lyrics/` | Lyrics: now playing, controller, styles (Glow, Ink, Focus Fill), settings |
 | `Sources/LyricsCore/` | LRC parser, timeline, LRCLIB client and the NetEase backup (covered by `Tests/LyricsCoreTests`) |
 | `Photos/` | Built-in photos, and `tim-wired.bust` (the 3D model) |
 | `tools/3d/` | The 3D bust pipeline (Python + Blender) |

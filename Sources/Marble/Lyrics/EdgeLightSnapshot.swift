@@ -85,6 +85,7 @@ enum EdgeLightSnapshot {
             var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette, cover: colors)
             if fullScreen { LyricsController.makeFullScreen(&appearance, screenHeight: Double(H) / pointScale) }
             appearance.fontSize *= pointScale
+            InkStyle.offscreenScale = 1   // the column is already in pixels
             let state = LyricsRenderState(phase: .lyrics, track: DemoPlayback.track, timeline: timeline,
                                           appearance: appearance, style: style, playing: true)
             let image: CGImage? = MainActor.assumeIsolated {
