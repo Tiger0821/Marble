@@ -1,6 +1,6 @@
 # What we're doing on Marble
 
-_Last updated 2026-12-16. Read this first; [README.md](README.md) explains how things work.
+_Last updated 2026-12-17. Read this first; [README.md](README.md) explains how things work.
 When you start or finish something, update this file in the same commit._
 
 ## Marble in one paragraph
@@ -17,7 +17,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   fixed lyrics design and deleting photos. The app is now 1.9.2 (build 11): lyrics on the wallpaper
   with the Glow motion, optionally full screen (Floating and Big Words are gone), and Edge Light
   flowing and swelling on the beat; a release can be made with `scripts/package.sh`.
-- `swift test`: 141 tests, all passing.
+- `swift test`: 175 tests, all passing (141 LyricsCore, 34 UpdateCore).
 
 ## In progress
 
@@ -28,8 +28,8 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   First result on Tim Wired: the 3D shape is clearly closer to the photo, but in the dithered wallpaper
   the difference is small. Merged into `main` on 2026-12-10, and Marble now makes each photo's SHARP
   version by itself on a Mac with SHARP set up (see Done recently).
-- **Updates: Marble updates itself** (branch `claude/auto-update-b4895c`, plan in `UPDATE_PLAN.md`;
-  not merged, not installed). The user asked for 自動推送更新. Marble checks the latest GitHub
+- **Updates: Marble updates itself** (plan in `UPDATE_PLAN.md`; merged into `main` on 2026-12-17,
+  not installed yet). The user asked for 自動推送更新. Marble checks the latest GitHub
   release a minute after launch and then daily. With Settings › About › Automatically update on
   (the default) it downloads a new version, checks it (the zip's Ed25519 signature against
   `MarbleUpdatePublicKey` in Info.plist; the app's bundle id, a higher build, and a code signature
@@ -274,7 +274,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ```bash
 scripts/fetch-model.sh        # once: the depth model (~50 MB, Apache-2.0)
-swift test                    # LyricsCore tests
+swift test                    # LyricsCore and UpdateCore tests
 scripts/build-app.sh --run    # build, sign, install ~/Applications/Marble.app and open it
 ```
 
