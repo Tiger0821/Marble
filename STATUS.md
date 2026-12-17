@@ -14,7 +14,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.11 (build 13): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.11.1 (build 14): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
 - `swift test`: 177 tests, all passing (143 LyricsCore, 34 UpdateCore).
@@ -45,7 +45,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
-- **Motions: no flicker, no cut edges** (after 1.11). The user saw Layers flicker and lines sliced
+- **Motions: no flicker, no cut edges** (1.11.1). The user saw Layers flicker and lines sliced
   off at the edge (割裂). A scan renders 0.5 s at 60 fps across two line changes and flags a frame
   that jumps while its neighbours don't (`--lyrics-snapshot --at` with 60 times a second); Drift,
   Layers, Paint, Beam, Fog, Verse, Clock and Poster all popped when a line changed. Now every change
