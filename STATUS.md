@@ -14,9 +14,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.9.2 (build 11): lyrics on the wallpaper
-  with the Glow motion, optionally full screen (Floating and Big Words are gone), and Edge Light
-  flowing and swelling on the beat; a release can be made with `scripts/package.sh`.
+  fixed lyrics design and deleting photos. The app is now 1.10 (build 12): lyrics on the wallpaper
+  in the Glow, Ink or Focus Fill motion, optionally full screen, Edge Light flowing and swelling on
+  the beat, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
 - `swift test`: 175 tests, all passing (141 LyricsCore, 34 UpdateCore).
 
 ## In progress
@@ -29,7 +29,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   the difference is small. Merged into `main` on 2026-12-10, and Marble now makes each photo's SHARP
   version by itself on a Mac with SHARP set up (see Done recently).
 - **Updates: Marble updates itself** (plan in `UPDATE_PLAN.md`; merged into `main` on 2026-12-17,
-  not installed yet). The user asked for 自動推送更新. Marble checks the latest GitHub
+  first installed in 1.10). The user asked for 自動推送更新. Marble checks the latest GitHub
   release a minute after launch and then daily. With Settings › About › Automatically update on
   (the default) it downloads a new version, checks it (the zip's Ed25519 signature against
   `MarbleUpdatePublicKey` in Info.plist; the app's bundle id, a higher build, and a code signature
