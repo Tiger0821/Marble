@@ -99,13 +99,13 @@ final class InkRenderer {
             for k in Self.shown(c) {
                 guard let line = c.line(k), let art = art(for: line, index: k, width: W, height: H, font: a.fontName, wait: true)
                 else { continue }
-                // Giving way to the next line, from when its first blot gathers: either gone at once
-                // (a cut), or spreading and thinning fast, so it has broken into dots by the time
-                // new words land where it was. Into a break it always spreads.
+                // Giving way to the next line, from when its first blot gathers: it spreads and
+                // thins, breaking into dots by the time new words land where it was; a line handed
+                // over with a "cut" just does it faster (nothing ever vanishes at once).
                 let following = c.line(k + 1)
                 let next = following.map { $0.start - InkWords.gather }
-                if let next, let following, c.time >= next, !following.isBreak, InkWords.handover(line: k + 1) == .cut { continue }
-                let melt = InkWords.melt(next: next, at: c.time)
+                let quick = following.map { !$0.isBreak && InkWords.handover(line: k + 1) == .cut } ?? false
+                let melt = InkWords.melt(next: next, at: next.map { $0 + (c.time - $0) * (quick ? 2.2 : 1) } ?? c.time)
                 let left = (1 - melt) * (1 - melt)
                 guard melt < 1 else { continue }
                 // The camera: cuts between framings in full screen; in the column, one wide shot.
@@ -166,7 +166,9 @@ final class InkRenderer {
         if let enc = cb.makeRenderCommandEncoder(descriptor: out) {
             let unit = Float(scale) * Float(max(0.6, a.fontSize / LyricsAppearance().fontSize))
             let ink = Self.rgb(a.text), accent = Self.rgb(a.accent)
-            var u: [Float] = [Float(W), Float(H), 2.6 * unit, unit, Float(c.time.truncatingRemainder(dividingBy: 3600)), 0.5, 0, 0,
+            // The band along the edges where ink dissolves: wide, but clear of a wide shot's words.
+            let edge = Float(min(0.16 * Double(min(W, H)), 0.07 * Double(W)))
+            var u: [Float] = [Float(W), Float(H), 2.6 * unit, unit, Float(c.time.truncatingRemainder(dividingBy: 3600)), 0.5, edge, 0,
                               ink.0, ink.1, ink.2, 1, accent.0, accent.1, accent.2, 1]
             enc.setRenderPipelineState(developPipeline)
             enc.setFragmentTexture(field, index: 0)
@@ -293,7 +295,7 @@ extension InkRenderer {
         }
         guard comp.height > 0 else { return nil }
         // The block fills the view, leaving a margin.
-        let blockPx = min(Double(width) * 0.9, Double(height) * 0.84 / comp.height)
+        let blockPx = min(Double(width) * 0.84, Double(height) * 0.78 / comp.height)
 
         // Each word drawn at its size, in a cell with room for the blot around it.
         struct Cell { let text: String; let font: CTFont; let ascent: Double; let w: Int; let h: Int; let pad: Int; let blur: Int }
@@ -454,7 +456,15 @@ extension InkRenderer {
         return o;
     }
 
-    struct Develop { float2 size; float pitch; float unit; float time; float threshold; float2 pad; float4 ink; float4 accent; };
+    // edge: how far in from the view's edges the ink thins away, in pixels.
+    struct Develop { float2 size; float pitch; float unit; float time; float threshold; float edge; float pad; float4 ink; float4 accent; };
+
+    // 1 inside, falling to 0 at the view's edges, so ink thins into dots and away instead of
+    // being cut off by the edge.
+    static float edgeFade(float2 p, constant Develop &u) {
+        float2 d = min(p, u.size - p);
+        return smoothstep(0.0, u.edge, d.x) * smoothstep(0.0, u.edge, d.y);
+    }
 
     // Integer hash (no sin: big pixel coordinates would show stripes).
     static float hash2(float2 p) {
@@ -482,22 +492,29 @@ extension InkRenderer {
         float2 warp = (float2(noise(q), noise(q + float2(31.7, 11.3))) - 0.5) * u.unit * 3.0;
         float4 f = field.sample(s, (px + warp) / u.size);
         float v = f.r;
+        float e = edgeFade(px, u);
         // Solid ink above a threshold stirred by noise, so the edges are rough.
         float thr = u.threshold + 0.16 * (noise(px / (u.unit * 3.5) + frame * 1.7) - 0.5);
         float solid = smoothstep(thr - 0.05, thr + 0.05, v);
+        // Near the view's edges solid ink breaks up into dots, along a rough line, and the dots
+        // shrink to nothing at the edge: letters dissolve there instead of being sliced off.
+        solid *= smoothstep(0.45, 0.85, e + 0.4 * (noise(px / (u.unit * 5.0) + float2(7.3, 2.9)) - 0.5));
         // Halftone dots below it: a 45-degree grid, each dot sized by the ink at its centre.
         const float k = 0.70710678;
         float2 r = float2(px.x + px.y, px.x - px.y) * k / u.pitch;
         float2 cell = floor(r) + 0.5;
         float2 centre = float2(cell.x + cell.y, cell.x - cell.y) * k * u.pitch;
-        float level = saturate(field.sample(s, (centre + warp) / u.size).r / thr);
+        float ec = edgeFade(centre, u);
+        float level = saturate(field.sample(s, (centre + warp) / u.size).r / thr) * (0.35 + 0.65 * ec);
         float radius = 0.64 * sqrt(level);
         float mark = level > 0.07 ? smoothstep(radius + 0.1, radius - 0.1, length(r - cell)) : 0.0;
+        // Towards the edges the dots also thin out at random, so the ink scatters away.
+        mark *= step(hash2(cell * 1.37 + 91.0), ec * 1.15);
         float a = max(solid, mark);
         // Grain: pinholes in the ink and stray specks near it, 6 frames a second.
         float g = hash2(px / (u.unit * 1.3) + floor(u.time * 6.0) * 37.0);
         if (solid > 0.5 && g < 0.012) a = 0.0;
-        if (v > 0.05 && v < thr * 0.8 && g > 0.994) a = 1.0;
+        if (v * e > 0.05 && v < thr * 0.8 && g > 0.994) a = 1.0;
         float share = saturate(f.b / max(v, 1e-4));
         float3 colour = mix(u.ink.rgb, u.accent.rgb, share);
         return float4(colour * a, a);

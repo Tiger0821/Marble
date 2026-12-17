@@ -65,13 +65,32 @@ extension InkWords {
         return out
     }
 
+    /// Seconds the camera takes to move from one shot's framing to the next (a quick glide, not
+    /// a jump).
+    public static let shotGlide = 0.45
+
     /// The camera at `t` on a line set as `comp`, whose words start at `starts`, shot as `shots`.
-    /// Within a shot it creeps in and drifts a little, slowly.
+    /// Within a shot it creeps in and drifts a little, slowly; a new shot glides in from the last
+    /// one's framing over `shotGlide`.
     public static func camera(line index: Int, comp: Composition, starts: [TimeInterval], shots: [Shot],
                               at t: TimeInterval) -> Camera {
         let mid = Camera(x: 0.5, y: comp.height / 2, zoom: 1)
         guard !shots.isEmpty, !comp.boxes.isEmpty else { return mid }
         let k = shots.lastIndex { $0.start <= t } ?? 0
+        let now = framing(line: index, comp: comp, starts: starts, shots: shots, shot: k, at: t)
+        guard k > 0 else { return now }
+        let u = smooth((t - shots[k].start) / shotGlide)
+        guard u < 1 else { return now }
+        let before = framing(line: index, comp: comp, starts: starts, shots: shots, shot: k - 1, at: t)
+        // Zoom in log space, so a big change in zoom feels even.
+        return Camera(x: before.x + (now.x - before.x) * u, y: before.y + (now.y - before.y) * u,
+                      zoom: exp(log(before.zoom) + (log(now.zoom) - log(before.zoom)) * u))
+    }
+
+    /// Shot `k`'s framing at `t`, with its creep and drift.
+    static func framing(line index: Int, comp: Composition, starts: [TimeInterval], shots: [Shot], shot k: Int,
+                        at t: TimeInterval) -> Camera {
+        let mid = Camera(x: 0.5, y: comp.height / 2, zoom: 1)
         let shot = shots[k]
         let word = min(shot.word, comp.boxes.count - 1)
         var cam: Camera

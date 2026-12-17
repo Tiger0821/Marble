@@ -62,10 +62,14 @@ final class InkMotionTests: XCTestCase {
             let c = comp(index)
             let shots = InkWords.shots(line: index, starts: starts, cuts: true)
             for (k, s) in shots.enumerated() where s.framing == .close || s.framing == .follow {
-                let cam = InkWords.camera(line: index, comp: c, starts: starts, shots: shots, at: s.start)
+                // Once the glide from the last shot is done (and before a follow shot moves on).
+                let settled = s.start + InkWords.shotGlide
+                guard k + 1 >= shots.count || shots[k + 1].start > settled,
+                      s.framing == .close || s.word + 1 >= starts.count || starts[s.word + 1] > settled else { continue }
+                let cam = InkWords.camera(line: index, comp: c, starts: starts, shots: shots, at: settled)
                 let w = InkWords.centre(c.boxes[s.word])
-                XCTAssertEqual(cam.x, min(1, max(0, w.x)), accuracy: 1e-9)
-                XCTAssertEqual(cam.y, min(c.height, max(0, w.y)), accuracy: 1e-9)
+                XCTAssertEqual(cam.x, min(1, max(0, w.x)), accuracy: 0.002)
+                XCTAssertEqual(cam.y, min(c.height, max(0, w.y)), accuracy: 0.002)
                 XCTAssertGreaterThan(cam.zoom, 1.1)
                 // A follow shot that runs past the next word ends up on it.
                 let end = k + 1 < shots.count ? shots[k + 1].start : .infinity
@@ -130,6 +134,20 @@ final class InkMotionTests: XCTestCase {
         XCTAssertGreaterThan(abs(turned) / Double(f0.count), 0.2, "and round")
         XCTAssertTrue(at(InkWords.shock + 0.01).allSatisfy { $0.ring == 0 }, "the ring is gone")
         XCTAssertTrue(at(InkWords.spiral).isEmpty)
+    }
+
+    func testANewShotGlidesInInsteadOfJumping() {
+        for index in 0..<200 {
+            let c = comp(index)
+            let shots = InkWords.shots(line: index, starts: starts, cuts: true)
+            for s in shots.dropFirst() {
+                let before = InkWords.camera(line: index, comp: c, starts: starts, shots: shots, at: s.start - 0.001)
+                let at = InkWords.camera(line: index, comp: c, starts: starts, shots: shots, at: s.start + 0.001)
+                XCTAssertEqual(at.x, before.x, accuracy: 0.003)
+                XCTAssertEqual(at.y, before.y, accuracy: 0.003)
+                XCTAssertEqual(at.zoom, before.zoom, accuracy: 0.01)
+            }
+        }
     }
 
     func testEachLineHasItsHandoverAndBothKindsHappen() {
