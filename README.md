@@ -33,8 +33,9 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   static backup wallpaper; and **Restore Original Wallpaper**, which turns Marble off and puts back
   the desktop picture you had before it (other Spaces switch back as you visit them; turn Marble
   back on there).
-- **Lyrics** sit on the wallpaper, in a column beside the bust, and move in one of three ways
-  (Settings › Lyrics › Motion). **Glow** (the default; `GlowStyle`, motion in
+- **Lyrics** sit on the wallpaper, in a column beside the bust, and move in one of 16 ways
+  (Settings › Lyrics › Motion: a menu in two groups, Words and Scenes, with ◀ ▶ buttons to step
+  through them and a line about each). **Glow** (the default; `GlowStyle`, motion in
   `LyricsCore/GlowWords.swift`): each word is hidden until it is sung, then flies into its place
   from a little off to the side, lands a little bigger and glowing in the cover's most vivid
   colour, and settles to the ink with a fading afterglow; words have small fixed nudges and tilts,
@@ -48,11 +49,29 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   slow flow that moves 8 times a second. On some sung words two ink balls fly in and collide: a
   ring spreads and fragments spiral out. In full screen the camera cuts on sung words between
   framings (the whole line, close on a word, following the words, stepped back) and creeps in
-  slowly within a shot (motion in `LyricsCore/InkMotion.swift`). A line either cuts away or breaks
-  into dots as the next one gathers. The idea comes from folia-major's Metaphor style, used only
-  as a look reference. **Focus Fill**
+  slowly within a shot; a new shot glides in from the last one's framing (motion in
+  `LyricsCore/InkMotion.swift`). A line breaks into dots as the next one gathers, quickly or
+  slowly. Near the view's edges solid ink breaks into dots that thin out at random, so a close-up's
+  letters dissolve there instead of being cut off. The idea comes from folia-major's Metaphor
+  style, used only as a look reference. **Focus Fill**
   (`FocusFillStyle`): the current line is large and fills word by word, the previous and next lines
-  sit small above and below, and the column glides up on each new line. **Full screen** sets any
+  sit small above and below, and the column glides up on each new line. The other motions
+  (`Lyrics/Motions/`, drawn with SwiftUI `Canvas`; shared pieces in `MotionKit.swift`) are
+  Marble's own takes on more folia-major styles, looked at only. Words: **Quiet** (one line held
+  still, a short cross-fade), **Lean** (phrases slide in one under another and lean into italics),
+  **Steps** (phrases walk down a staircase of guide lines through cloud), **Drift** (letters land
+  as they're sung, then drift away), **Orbit** (the lyrics run along a tilted ring that turns as
+  they're sung), **Layers** (a page of lines with a big faint copy behind; the camera drifts to
+  the line being sung). Scenes: **Paint** (fields of the cover's colours, solid, dotted or
+  striped, rearrange round a poster-set line; words crossing a field show in its opposite colour),
+  **Beam** (a spotlight follows the word being sung, with haze and dust), **Fog** (a city out of
+  focus behind drifting fog and rain; each word is traced in a fine line, then fills in),
+  **Verse** (a page of poetry with a frame, rules and a huge hollow first letter; Chinese and
+  Japanese in columns), **Clock** (the cover in a clock face whose hand steps a word at a time, a
+  pendulum on the beat), **Poster** (an album page: cover, a rail of lines, bars on the beat),
+  **Dot Matrix** (each line lit on a board of dots in space, seen from a new angle each line). The
+  beat comes from Edge Light's listener when it's on, else each sung word gives a small kick; the
+  cover picture and colours come from the cover lookup. **Full screen** sets any
   motion large in the middle of
   the screen instead, and the bust fades away while a song with lyrics plays (it comes back when
   the words fade on pause, or when a song has none). The tab previews the motion with an invented

@@ -14,10 +14,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.10 (build 12): lyrics on the wallpaper
-  in the Glow, Ink or Focus Fill motion, optionally full screen, Edge Light flowing and swelling on
+  fixed lyrics design and deleting photos. The app is now 1.11 (build 13): lyrics on the wallpaper
+  in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
-- `swift test`: 175 tests, all passing (141 LyricsCore, 34 UpdateCore).
+- `swift test`: 177 tests, all passing (143 LyricsCore, 34 UpdateCore).
 
 ## In progress
 
@@ -37,10 +37,29 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   icon and "Update to …". Our own updater, not Sparkle (Marble never quits, and has no
   third-party code). `scripts/package.sh` now also writes `Marble-<v>.zip.sig`, signed with the key
   in the login Keychain ("Marble update signing key"), and prints the `gh release create` command
-  without running it. `scripts/test-update.sh` runs it all on throwaway copies. Not yet seen in the
-  running app. v1.0 has no updater, so the first release with it has to be installed by hand once.
+  without running it. `scripts/test-update.sh` runs it all on throwaway copies. In the installed
+  1.10 the daily check ran and found it up to date (the latest release is still v1.0). For users
+  to get a new version this way, it has to be published as a GitHub release (`scripts/package.sh`,
+  then the `gh release create` it prints). v1.0 has no updater, so the first release with it has to
+  be installed by hand once.
 
 ## Done recently (newest first)
+
+- **13 new lyric motions** (`Sources/Marble/Lyrics/Motions/`), Marble's own takes on folia-major
+  styles (AGPL-3.0, looked at only; nothing copied, our own names). Words: Quiet, Lean, Steps,
+  Drift, Orbit, Layers. Scenes: Paint, Beam, Fog, Verse, Clock, Poster, Dot Matrix (see README).
+  Each is a SwiftUI `Canvas`, 1.3–6.4 ms a frame in full screen offscreen at 2× in a release build
+  (Glow: 4.0). Shared pieces in `MotionKit.swift`: the heard beat (`LyricsBeat`, from Edge Light's
+  listener; else a kick on each sung word, `LyricContext.pulse`), the cover picture
+  (`LyricsArtwork`, now decoded up to 512 px) and colours (`LyricsAppearance.colors`), text as
+  dots (`DotText`) and as outlines (`TextOutline`), and a pacing for scenes that never rest
+  (`LyricMotion.always`). The Motion picker is now a grouped menu with ◀ ▶ buttons and a line about
+  each motion: the Settings window is a fixed size, and 16 tiles wouldn't fit. The user asked for
+  batches A and B first; batch C (Fireworks, Chat, Pixel, Town) is left for later.
+- **Ink: no hard edges.** The user saw a close-up's letters sliced off by the view's edge. Now
+  solid ink breaks into dots along a rough line near the edges and the dots thin out at random, so
+  letters dissolve there. Also: a new shot glides in (0.45 s) instead of jumping, and a "cut"
+  handover is now a quick spread into dots instead of vanishing at once.
 
 - **Ink, stage 2: movement** (`LyricsCore/InkMotion.swift`). In full screen each line is filmed in
   shots: it opens on the whole line (now and then stepped back), then cuts, always on a word as
@@ -237,7 +256,8 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Ideas, not started
 
-- More lyric motions. Original designs only (see the rules below and `REFERENCE_NOTES.md`).
+- More lyric motions: batch C (Fireworks, Chat, Pixel, Town), planned but not started. Original
+  designs only (see the rules below and `REFERENCE_NOTES.md`).
 - Big lyrics a word or two at a time, centred (the other half of the Edge Light reference). Our own design.
 - A v1.1 release with the new Settings.
 - A better face shape for the bust: SHARP is being tried locally (see In progress).
@@ -246,8 +266,8 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - **$0 budget**: free tools and free services only.
 - **V1 is monochrome**: pure black and white, dithered. The exceptions take their colour from the
-  song's cover: Edge Light (only when you turn it on) and the sung word in Glow and Ink (the ink
-  when the cover is grey).
+  song's cover: Edge Light (only when you turn it on), the sung word in Glow and Ink (the ink
+  when the cover is grey), and the lyric motions that draw a scene or the cover itself.
 - **Public Apple APIs only**. No private frameworks (no MediaRemote). The playing song comes from
   Music and Spotify through AppleScript and their public notifications.
 - **Never commit song lyrics.** Lyrics are fetched while the app runs, from LRCLIB (NetEase Cloud
@@ -286,7 +306,7 @@ signature (then macOS may ask for Automation permission again after each build).
 | Path | What |
 |---|---|
 | `Sources/Marble/` | The app: `AppDelegate`, `Engine`, `Renderer`, `Shaders`, `ReliefBuilder` (photo → relief), `PictureLayout` (where the picture and lyrics go), `BustModel` (the `.bust` mesh), `SettingsWindow`, `StaticBackdrop`, `PhotoLibrary` |
-| `Sources/Marble/Lyrics/` | Lyrics: now playing, controller, styles (Glow, Ink, Focus Fill), settings |
+| `Sources/Marble/Lyrics/` | Lyrics: now playing, controller, styles (Glow, Ink, Focus Fill), settings; `Motions/` holds the other 13 motions |
 | `Sources/LyricsCore/` | LRC parser, timeline, LRCLIB client and the NetEase backup (covered by `Tests/LyricsCoreTests`) |
 | `Photos/` | Built-in photos, and `tim-wired.bust` (the 3D model) |
 | `tools/3d/` | The 3D bust pipeline (Python + Blender) |
