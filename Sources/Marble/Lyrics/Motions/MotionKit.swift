@@ -211,7 +211,8 @@ final class DotText {
         let text = NSMutableAttributedString()
         for (j, w) in words.enumerated() {
             let a = NSAttributedString(string: w + (j < words.count - 1 ? gap : ""),
-                                       attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+                                       attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font,
+                                                    NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true])
             let before = Double(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(text), nil, nil, nil))
             text.append(a)
             let after = Double(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(text), nil, nil, nil))
@@ -238,7 +239,7 @@ final class DotText {
                 var sum = 0, n = 0
                 let x0 = Int(Double(gx) * scale), y0 = Int(Double(gy) * scale)
                 for y in y0..<min(height, y0 + Int(scale)) {
-                    for x in x0..<min(width, x0 + Int(scale)) { sum += Int(bytes[(height - 1 - y) * width + x]); n += 1 }
+                    for x in x0..<min(width, x0 + Int(scale)) { sum += Int(bytes[y * width + x]); n += 1 }   // row 0 is the top
                 }
                 guard n > 0, Double(sum) / Double(n * 255) > 0.38 else { continue }
                 let cx = (Double(gx) + 0.5) * scale

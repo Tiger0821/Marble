@@ -9,13 +9,12 @@ enum LyricStyleID: String, CaseIterable {
     case glow, ink, focusFill
     case quiet, lean, steps, drift, orbit, layers
     case paint, beam, fog, verse, clock, poster, dotMatrix
-    case fireworks, chat, pixel, town
     case karaoke, fadeSlide, pop, blurFocus, typewriter
 
     /// The motions Settings › Lyrics offers, in order, by group.
     static let groups: [(title: String, styles: [LyricStyleID])] = [
         ("Words", [.glow, .ink, .focusFill, .quiet, .lean, .steps, .drift, .orbit, .layers]),
-        ("Scenes", [.paint, .beam, .fog]),
+        ("Scenes", [.paint, .beam, .fog, .verse, .clock, .poster, .dotMatrix]),
     ]
     static let choices: [LyricStyleID] = groups.flatMap(\.styles)
 
@@ -26,9 +25,9 @@ enum LyricStyleID: String, CaseIterable {
         case .ink: return .continuous(exit: InkWords.melt)
         case .focusFill: return .singingWithEntrance(FocusFillStyle.entrance)
         case .quiet: return .lineEntrance(QuietStyle.fade)
-        case .lean, .steps, .orbit, .verse, .clock, .poster, .chat: return .continuous(exit: 1)
+        case .lean, .steps, .orbit, .verse, .clock, .poster: return .continuous(exit: 1)
         case .drift, .layers, .dotMatrix: return .continuous(exit: 2.5)
-        case .paint, .beam, .fog, .fireworks, .pixel, .town: return .always
+        case .paint, .beam, .fog: return .always
         case .karaoke: return .singing
         case .fadeSlide: return .lineEntrance(0.45)
         case .pop: return .wordEntrance(0.45)
@@ -41,9 +40,8 @@ enum LyricStyleID: String, CaseIterable {
     /// the wallpaper's full rate; scenes drawn whole each frame take 30.
     var maxFPS: Double {
         switch self {
-        case .glow, .lean, .steps, .drift, .orbit, .layers, .verse, .clock, .chat: return 60
-        case .ink, .karaoke, .quiet, .paint, .beam, .fog, .poster, .dotMatrix, .fireworks, .town: return 30
-        case .pixel: return 24
+        case .glow, .lean, .steps, .drift, .orbit, .layers, .verse, .clock: return 60
+        case .ink, .karaoke, .quiet, .paint, .beam, .fog, .poster, .dotMatrix: return 30
         case .typewriter: return 20
         case .focusFill, .fadeSlide, .pop, .blurFocus: return 120
         }
@@ -67,10 +65,6 @@ enum LyricStyleID: String, CaseIterable {
         case .clock: return "Clock"
         case .poster: return "Poster"
         case .dotMatrix: return "Dot Matrix"
-        case .fireworks: return "Fireworks"
-        case .chat: return "Chat"
-        case .pixel: return "Pixel"
-        case .town: return "Town"
         case .karaoke: return "Karaoke Fill"
         case .fadeSlide: return "Fade-Slide"
         case .pop: return "Pop"
@@ -98,10 +92,6 @@ enum LyricStyleID: String, CaseIterable {
         case .clock: return "The cover in a clock face; the words tick along an arc, one escapement at a time."
         case .poster: return "A poster: the lines down the left, the cover on the right, a spectrum along the bottom."
         case .dotMatrix: return "Dot-matrix lines fly in through space, the camera cutting to each one."
-        case .fireworks: return "Words pop in on bright blocks, fireworks and stickers burst, and the world keeps rising."
-        case .chat: return "Lines arrive as chat bubbles, left and right, with typing dots and stickers."
-        case .pixel: return "Pixel lyrics over a scrolling text-art landscape, with a little creature listening along."
-        case .town: return "A tiny street corner at night or day: the line on the shop's screen, the next on its ticker."
         case .karaoke: return "The line fills word by word."
         case .fadeSlide: return "Lines glide up and fade."
         case .pop: return "Words pop in as they're sung."
@@ -114,7 +104,7 @@ enum LyricStyleID: String, CaseIterable {
     /// marks or a scene of their own).
     var halo: Bool {
         switch self {
-        case .ink, .paint, .beam, .fog, .clock, .poster, .dotMatrix, .fireworks, .chat, .pixel, .town: return false
+        case .ink, .paint, .beam, .fog, .clock, .poster, .dotMatrix: return false
         default: return true
         }
     }
@@ -186,10 +176,6 @@ extension LyricStyleID {
         case .clock: ClockStyle().render(c)
         case .poster: PosterStyle().render(c)
         case .dotMatrix: DotMatrixStyle().render(c)
-        case .fireworks: FireworksStyle().render(c)
-        case .chat: ChatStyle().render(c)
-        case .pixel: PixelStyle().render(c)
-        case .town: TownStyle().render(c)
         case .karaoke: KaraokeFillStyle().render(c)
         case .fadeSlide: FadeSlideStyle().render(c)
         case .pop: PopStyle().render(c)

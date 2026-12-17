@@ -21,7 +21,7 @@ struct LyricsAppearance: Equatable {
     var accent = Color.white
     /// The wallpaper background colour, used for the halo.
     var halo = Color.black
-    /// The cover's colours as they are (for fields, blocks and fireworks), else the accent.
+    /// The cover's colours as they are (for Paint's fields, Fog's lights and the like), else the accent.
     var colors: [Color] = [.white]
     /// Light ink on a dark background (the usual), or dark ink on a light one.
     var darkBackground = true
