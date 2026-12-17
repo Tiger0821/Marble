@@ -8,9 +8,11 @@ import LyricsCore
 /// Draws Ink (timing and layouts in `InkWords`) with Metal, in two passes:
 ///
 /// 1. The ink: each word is a quad over its cell in a glyph atlas with two channels, the letters
-///    (barely blurred) and a wide blot around them (heavily blurred). Quads add up in a float
-///    image: red is ink, blue the share of it in the song's colour. Blots of neighbouring words
-///    run together.
+///    (barely blurred) and a wide blot around them (heavily blurred), placed through the line's
+///    camera (`InkWords.camera`: cuts between framings in full screen). The ink balls colliding on
+///    sung words (`InkWords.balls`) go into the same image. Everything adds up in a float image:
+///    red is ink, blue the share of it in the song's colour. Blots of neighbouring words run
+///    together.
 /// 2. The marks: one full pass turns the ink into solid ink above a rough threshold, halftone
 ///    dots below it (sized by the ink at each dot), and a little grain, everything nudged by a
 ///    slow flow that moves in steps, 8 a second, like animation drawn frame by frame. The paper
@@ -24,6 +26,7 @@ final class InkRenderer {
     let device: MTLDevice
     private let queue: MTLCommandQueue
     private let wordPipeline: MTLRenderPipelineState
+    private let ballPipeline: MTLRenderPipelineState
     private let developPipeline: MTLRenderPipelineState
     private let fieldSampler: MTLSamplerState
     private let atlasSampler: MTLSamplerState
@@ -52,13 +55,16 @@ final class InkRenderer {
         add.destinationRGBBlendFactor = .one
         add.sourceAlphaBlendFactor = .one
         add.destinationAlphaBlendFactor = .one
+        guard let w = try? device.makeRenderPipelineState(descriptor: word) else { return nil }
+        word.fragmentFunction = lib.makeFunction(name: "inkBallFragment")
         let develop = MTLRenderPipelineDescriptor()
         develop.vertexFunction = lib.makeFunction(name: "inkFullVertex")
         develop.fragmentFunction = lib.makeFunction(name: "inkDevelopFragment")
         develop.colorAttachments[0].pixelFormat = .bgra8Unorm
-        guard let w = try? device.makeRenderPipelineState(descriptor: word),
+        guard let b = try? device.makeRenderPipelineState(descriptor: word),
               let d = try? device.makeRenderPipelineState(descriptor: develop) else { return nil }
         wordPipeline = w
+        ballPipeline = b
         developPipeline = d
         let s = MTLSamplerDescriptor()
         s.minFilter = .linear
@@ -89,35 +95,66 @@ final class InkRenderer {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         pass.colorAttachments[0].storeAction = .store
         if let enc = cb.makeRenderCommandEncoder(descriptor: pass) {
-            enc.setRenderPipelineState(wordPipeline)
             enc.setFragmentSamplerState(atlasSampler, index: 0)
             for k in Self.shown(c) {
                 guard let line = c.line(k), let art = art(for: line, index: k, width: W, height: H, font: a.fontName, wait: true)
                 else { continue }
-                // A line starts melting as the next one's first blot gathers, and thins fast, so it
-                // has broken into dots by the time new words land where it was.
-                let next = c.line(k + 1)?.start
-                let melt = InkWords.melt(next: next.map { $0 - InkWords.gather }, at: c.time)
+                // Giving way to the next line, from when its first blot gathers: either gone at once
+                // (a cut), or spreading and thinning fast, so it has broken into dots by the time
+                // new words land where it was. Into a break it always spreads.
+                let following = c.line(k + 1)
+                let next = following.map { $0.start - InkWords.gather }
+                if let next, let following, c.time >= next, !following.isBreak, InkWords.handover(line: k + 1) == .cut { continue }
+                let melt = InkWords.melt(next: next, at: c.time)
                 let left = (1 - melt) * (1 - melt)
                 guard melt < 1 else { continue }
+                // The camera: cuts between framings in full screen; in the column, one wide shot.
+                let starts = line.words.map(\.start)
+                let shots = InkWords.shots(line: k, starts: starts, cuts: a.fullScreen)
+                let cam = InkWords.camera(line: k, comp: art.comp, starts: starts, shots: shots, at: c.time)
+                let s = art.blockPx * cam.zoom
+                func ndc(_ bx: Double, _ by: Double) -> (Float, Float) {
+                    (Float((Double(W) / 2 + (bx - cam.x) * s) / Double(W) * 2 - 1),
+                     Float(1 - (Double(H) / 2 + (by - cam.y) * s) / Double(H) * 2))
+                }
+
                 var quads: [Float] = []
-                let ox = (Double(W) - art.blockPx) / 2
-                let oy = (Double(H) - art.comp.height * art.blockPx) / 2
                 for (j, w) in line.words.enumerated() where j < art.cells.count {
                     let ink = InkWords.ink(start: w.start, end: w.end, at: c.time)
                     guard ink.amount > 0.001 else { continue }
                     let cell = art.cells[j]
-                    let x0 = (ox + cell.rect.minX) / Double(W) * 2 - 1, x1 = (ox + cell.rect.maxX) / Double(W) * 2 - 1
-                    let y0 = 1 - (oy + cell.rect.minY) / Double(H) * 2, y1 = 1 - (oy + cell.rect.maxY) / Double(H) * 2
-                    quads += [Float(x0), Float(y0), Float(x1), Float(y1),
+                    let (x0, y0) = ndc(cell.rect.minX / art.blockPx, cell.rect.minY / art.blockPx)
+                    let (x1, y1) = ndc(cell.rect.maxX / art.blockPx, cell.rect.maxY / art.blockPx)
+                    quads += [x0, y0, x1, y1,
                               Float(cell.uv.minX), Float(cell.uv.minY), Float(cell.uv.maxX), Float(cell.uv.maxY),
                               Float(ink.amount * left), Float(ink.sharp), Float(ink.accent), Float(melt)]
                 }
-                guard !quads.isEmpty,
-                      let buf = device.makeBuffer(bytes: quads, length: quads.count * 4, options: .storageModeShared) else { continue }
-                enc.setVertexBuffer(buf, offset: 0, index: 0)
-                enc.setFragmentTexture(art.atlas, index: 0)
-                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: quads.count / 12)
+                if !quads.isEmpty, let buf = device.makeBuffer(bytes: quads, length: quads.count * 4, options: .storageModeShared) {
+                    enc.setRenderPipelineState(wordPipeline)
+                    enc.setVertexBuffer(buf, offset: 0, index: 0)
+                    enc.setFragmentTexture(art.atlas, index: 0)
+                    enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: quads.count / 12)
+                }
+
+                // Ink balls colliding on sung words, drawn into the same ink so they get the same
+                // dots and grain.
+                var balls: [Float] = []
+                let timed = line.words.map { (start: $0.start, end: $0.end) }
+                for j in InkWords.collisions(line: k, words: timed) where j < art.comp.boxes.count {
+                    for b in InkWords.balls(line: k, word: j, box: art.comp.boxes[j], start: timed[j].start, at: c.time)
+                    where b.amount > 0.002 {
+                        let e = b.ring > 0 ? 1 + 3 * b.ring : 1
+                        let (x0, y0) = ndc(b.x - b.radius * e, b.y - b.radius * e)
+                        let (x1, y1) = ndc(b.x + b.radius * e, b.y + b.radius * e)
+                        balls += [x0, y0, x1, y1, Float(-e), Float(-e), Float(e), Float(e),
+                                  Float(b.amount * left), Float(b.ring), 1, 0]
+                    }
+                }
+                if !balls.isEmpty, let buf = device.makeBuffer(bytes: balls, length: balls.count * 4, options: .storageModeShared) {
+                    enc.setRenderPipelineState(ballPipeline)
+                    enc.setVertexBuffer(buf, offset: 0, index: 0)
+                    enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: balls.count / 12)
+                }
             }
             enc.endEncoding()
         }
@@ -388,6 +425,22 @@ extension InkRenderer {
         float sharp = in.ink.y, melt = in.ink.w;
         float v = g.x * sharp + g.y * (1.5 - 1.25 * sharp);
         v = mix(v, g.y * 1.1, melt) * in.ink.x;
+        return float4(v, 0.0, v * in.ink.z, 0.0);
+    }
+
+    // A ball (a soft round blot of ink), or a ring when ink.y (its thickness, a share of the
+    // radius) is above 0. uv runs over the quad in radii from the centre.
+    fragment float4 inkBallFragment(WordOut in [[stage_in]]) {
+        float d = length(in.uv);
+        float v;
+        if (in.ink.y > 0.0) {
+            float x = (d - 1.0) / in.ink.y;
+            v = exp(-x * x);
+        } else {
+            float q = saturate(1.0 - d * d);
+            v = q * q;
+        }
+        v *= in.ink.x;
         return float4(v, 0.0, v * in.ink.z, 0.0);
     }
 

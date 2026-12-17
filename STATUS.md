@@ -17,7 +17,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   fixed lyrics design and deleting photos. The app is now 1.9.2 (build 11): lyrics on the wallpaper
   with the Glow motion, optionally full screen (Floating and Big Words are gone), and Edge Light
   flowing and swelling on the beat; a release can be made with `scripts/package.sh`.
-- `swift test`: 133 tests, all passing.
+- `swift test`: 141 tests, all passing.
 
 ## In progress
 
@@ -31,6 +31,19 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Ink, stage 2: movement** (`LyricsCore/InkMotion.swift`). In full screen each line is filmed in
+  shots: it opens on the whole line (now and then stepped back), then cuts, always on a word as
+  it's sung, to a close-up of that word, a shot that glides to each word as it's sung, or back
+  out; no shot under 1.1 s, none over 2.4 s while words are left. Within a shot the camera creeps
+  in (at most 5% over 5 s) and drifts a little. In the column a line is one steady wide shot. On
+  some sung words (held at least a quarter second, never two within 0.9 s) two ink balls fly in
+  from opposite sides and meet in the word's middle as it's sung; a thin ring spreads and breaks
+  into dots, and fragments spiral slowly out and fade. Nothing drips. A line gives way to the next
+  either with a hard cut or by breaking into dots (always the latter into a break). The balls are
+  drawn into the same ink as the letters, so they get the same dots and grain. Release build: about
+  1.1 ms a frame in full screen on screen, GPU included (0.5 in the column); setting a line takes
+  about 33 ms, done in the background for the next line. Left out: collisions on the beat (the beat
+  only reaches Edge Light for now).
 - **Ink, stage 1** (`LyricsCore/InkWords.swift`, `Lyrics/InkRenderer.swift`, `Lyrics/InkStyle.swift`):
   a third Motion choice. Our own take on folia-major's Metaphor style (AGPL-3.0, looked at only;
   nothing copied). Each word is hidden until it's sung, gathers as a soft blot of ink just before,
@@ -43,8 +56,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   pinholes and specks of grain, all moved by a slow flow stepping 8 times a second. A line breaks
   into dots and fades as the next one gathers. New York Light (Songti for Chinese and Japanese).
   The paper is transparent, so it sits on the wallpaper, or on its background in full screen; the
-  preview shows it, and the snapshot tools render it offscreen. Stage 2 (ink balls colliding on sung
-  words, camera cuts between framings) is next.
+  preview shows it, and the snapshot tools render it offscreen.
 - **The Lyrics preview is a small copy of the screen**, so column and full screen look clearly
   different. It shows a still of the real wallpaper (your picture, palette, size and position,
   rendered once in the background by `PreviewStill`) with the lyrics in their column beside the

@@ -44,8 +44,12 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   ink as it's sung, in the cover's colour, then settles to the ink. A line is set like a poster
   (rows stretched to one width, stairs, one big key word, or scattered; Chinese and Japanese in
   rows or stairs), its edges break into halftone dots with a little grain, everything drifts in a
-  slow flow that moves 8 times a second, and a line breaks into dots as the next one gathers. The
-  idea comes from folia-major's Metaphor style, used only as a look reference. **Focus Fill**
+  slow flow that moves 8 times a second. On some sung words two ink balls fly in and collide: a
+  ring spreads and fragments spiral out. In full screen the camera cuts on sung words between
+  framings (the whole line, close on a word, following the words, stepped back) and creeps in
+  slowly within a shot (motion in `LyricsCore/InkMotion.swift`). A line either cuts away or breaks
+  into dots as the next one gathers. The idea comes from folia-major's Metaphor style, used only
+  as a look reference. **Focus Fill**
   (`FocusFillStyle`): the current line is large and fills word by word, the previous and next lines
   sit small above and below, and the column glides up on each new line. **Full screen** sets any
   motion large in the middle of
@@ -118,6 +122,7 @@ and drops to half frame rate when idle.
 .build/release/Marble --lyrics-preview /tmp/p.png --at 13.7 [--full-screen]   # the Lyrics tab's preview
 .build/release/Marble --lyrics-snapshot /tmp/g.png --style glow --at 11.2,12.4 --bench 120   # Glow frames, and ms a frame
 .build/release/Marble --snapshot /tmp/i.png --full-screen --style ink --edge-light --lyrics-at 13   # Ink, full screen
+.build/release/Marble --lyrics-snapshot /tmp/i.png --style ink --full-screen --size 1332x748 --at 11,13.5 --bench 90   # Ink frames; ms a frame
 .build/release/Marble --cover-colors cover.png    # the edge light's colours for a picture
 .build/release/Marble --beats song.wav --summary   # the beats the edge light would bounce to, and the tempo
 ~/Applications/Marble.app/Contents/MacOS/Marble --listen   # beats heard from Music/Spotify as they play (asks for audio permission once)

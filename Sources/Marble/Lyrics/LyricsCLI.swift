@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Metal
 import LyricsCore
 
 /// Command-line tools for the lyrics feature.
@@ -13,10 +14,11 @@ import LyricsCore
 ///
 ///   Marble --lyrics-snapshot <out.png> [--at 12.5,13.0] [--size 900x420] [--palette black|white|…]
 ///          [--style glow|ink|focusFill|karaoke|fadeSlide|pop|blurFocus|typewriter] [--lines 1-3]
-///          [--align leading|center|trailing] [--lrc <file>] [--bench 120]
+///          [--align leading|center|trailing] [--full-screen] [--lrc <file>] [--bench 120]
 ///       Renders the lyrics layer offscreen with the invented demo song at the given song times
-///       (several times → <out>-1.png, <out>-2.png, …). --lrc uses that file's (invented) lyrics;
-///       --bench first times that many frames from the first time.
+///       (several times → <out>-1.png, <out>-2.png, …). --full-screen sets them as in full screen
+///       (large; Ink cuts between framings); --lrc uses that file's (invented) lyrics; --bench
+///       first times that many frames from the first time.
 ///
 ///   Marble --cover-colors <image>
 ///       Prints the edge light's colours for a cover picture.
@@ -81,6 +83,7 @@ enum LyricsCLI {
         var appearance = LyricsAppearance.resolve(palette: Settings.shared.palette, cover: DemoPlayback.coverColors)
         if let l = value("--lines").flatMap(Int.init) { appearance.lines = min(max(l, 1), 3) }
         if let a = value("--align").flatMap(LyricsAlignment.init) { appearance.alignment = a }
+        if args.contains("--full-screen") { LyricsController.makeFullScreen(&appearance, screenHeight: size.height / 0.76) }
         // `--lrc <file>`: other (invented) lyrics, for trying other scripts.
         let lyrics = LRCParser.parse(value("--lrc").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? DemoPlayback.lrc)
         InkStyle.offscreenScale = 2
@@ -102,6 +105,26 @@ enum LyricsCLI {
             }
             print(String(format: "%@: %.1f ms a frame (%d frames at 2x)", state.style.rawValue,
                          Date().timeIntervalSince(start) * 1000 / Double(n), n))
+            // Ink on screen draws straight into the layer: time that too, without reading it back.
+            if state.style == .ink, let ink = InkRenderer.shared, let timeline = state.timeline {
+                let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Int(size.width * 2),
+                                                                    height: Int(size.height * 2), mipmapped: false)
+                desc.usage = .renderTarget
+                desc.storageMode = .private
+                if let tex = ink.device.makeTexture(descriptor: desc) {
+                    let first = Date()
+                    ink.draw(LyricContext(timeline: timeline, time: t0, appearance: appearance), size: size, scale: 2,
+                             into: tex, present: nil, wait: true)
+                    print(String(format: "ink, first frame (sets the line): %.1f ms", Date().timeIntervalSince(first) * 1000))
+                    let begin = Date()
+                    for k in 0..<n {
+                        let c = LyricContext(timeline: timeline, time: t0 + Double(k) / 60, appearance: appearance)
+                        ink.draw(c, size: size, scale: 2, into: tex, present: nil, wait: true)
+                    }
+                    print(String(format: "ink on screen: %.2f ms a frame (GPU included, %d frames at 2x)",
+                                 Date().timeIntervalSince(begin) * 1000 / Double(n), n))
+                }
+            }
         }
         MainActor.assumeIsolated {
             for (k, t) in times.enumerated() {
