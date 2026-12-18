@@ -14,7 +14,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.15.1 (build 20): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.15.2 (build 21): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
 - `swift test`: 208 tests, all passing (143 LyricsCore, 34 UpdateCore, 31 SongPickCore).
@@ -45,6 +45,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **The globe's buttons by hand only** (1.15.2). The user didn't want the blue focus ring Tab
+  puts on Random country: the globe's and the bar's buttons are no longer focusable, so Tab and
+  Space do nothing; Esc still closes the globe. On 1.15.1 the both-⌘ shortcut worked live.
 - **Draw a Song's shortcut: both ⌘ keys** (1.15.1). The user asked for ⌥⌘D; macOS already uses
   it to hide the Dock, so they chose left ⌘ + right ⌘ held together instead. `CommandChord`
   (SongPickCore, tested) reads only the modifier flags (the left and right ⌘ bits); a flagsChanged

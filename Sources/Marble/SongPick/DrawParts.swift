@@ -55,6 +55,7 @@ struct RoundButton: View {
                 .background(Circle().fill(Color.white.opacity(0.12)))
         }
         .buttonStyle(.plain)
+        .focusable(false)
         .opacity(enabled ? 1 : 0.35)
         .help(help)
     }

@@ -262,19 +262,24 @@ struct GlobeStageView: View {
                     }
                 }
 
+                // By hand only: no button takes the keyboard (no focus ring, Tab and Space do nothing).
                 VStack(spacing: 12) {
                     HStack(spacing: 10) {
                         Button { stage.random() } label: { Label("Random country", systemImage: "dice") }
                             .buttonStyle(WallPill(prominent: true))
+                            .focusable(false)
                         Button { stage.forYou() } label: { Label("For you", systemImage: "sparkles") }
                             .buttonStyle(WallPill(prominent: false))
+                            .focusable(false)
                         Button { stage.close() } label: { Label("Close", systemImage: "xmark") }
                             .buttonStyle(WallPill(prominent: false))
+                            .focusable(false)
                     }
                     Button { stage.setKeepPlaying(!state.keepPlaying) } label: {
                         Label(state.keepPlaying ? "Keep playing: on" : "Keep playing: off", systemImage: "repeat")
                     }
                     .buttonStyle(WallChip(on: state.keepPlaying))
+                    .focusable(false)
                     .help("After the song, go on to another from the same place")
                 }
                 .fixedSize()
