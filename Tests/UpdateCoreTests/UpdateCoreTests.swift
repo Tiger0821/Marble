@@ -270,10 +270,9 @@ final class ChecksTests: XCTestCase {
     }
 
     func testRequirement() {
-        XCTAssertEqual(CodeRequirement.sameTeam(bundleID: id, teamID: "ABCDE12345"),
-                       "identifier \"local.marble.livewallpaper\" and anchor apple generic and certificate leaf[subject.OU] = \"ABCDE12345\"")
-        XCTAssertNil(CodeRequirement.sameTeam(bundleID: id, teamID: "not set"))
-        XCTAssertNil(CodeRequirement.sameTeam(bundleID: "x\" or true", teamID: "ABCDE12345"))
+        XCTAssertEqual(CodeRequirement.sameApp(bundleID: id), "identifier \"local.marble.livewallpaper\"")
+        XCTAssertNil(CodeRequirement.sameApp(bundleID: "x\" or true"))
+        XCTAssertNil(CodeRequirement.sameApp(bundleID: ""))
     }
 }
 
