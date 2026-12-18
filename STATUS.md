@@ -45,6 +45,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Shout, big centred lyrics** (`Motions/ShoutWords.swift`, plan in `BIG_LYRICS_PLAN.md`). One or two words at a time, huge and heavy in the middle of the lyrics' space (the whole screen in full screen); the previous chunk floats up small, the next waits below; each chunk snaps in and kicks on the beat. Chunking is `ShoutChunks` (7 tests). Checked with snapshots only; not yet seen moving or with a live song.
 - **Orbit turns smoothly** (2.0.2, not released yet). The user saw the words jump to the middle
   at each new line: the ring held still through a line, then turned to the next in 0.9 s. Now
   the front follows the point being sung (along each word as it's sung, and on across the gaps),
@@ -382,7 +383,6 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - More lyric motions: batch C (Fireworks, Chat, Pixel, Town), planned but not started. Original
   designs only (see the rules below and `REFERENCE_NOTES.md`).
-- Big lyrics a word or two at a time, centred (the other half of the Edge Light reference). Our own design.
 - A v1.1 release with the new Settings.
 - A better face shape for the bust: SHARP is being tried locally (see In progress).
 

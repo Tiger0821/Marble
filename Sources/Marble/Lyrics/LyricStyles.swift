@@ -7,13 +7,13 @@ import LyricsCore
 /// stay for the `--lyrics-snapshot --style` tool.
 enum LyricStyleID: String, CaseIterable {
     case glow, ink, focusFill
-    case quiet, lean, steps, drift, orbit, layers
+    case quiet, lean, shout, steps, drift, orbit, layers
     case paint, beam, fog, verse, clock, poster, dotMatrix
     case karaoke, fadeSlide, pop, blurFocus, typewriter
 
     /// The motions Settings › Lyrics offers, in order, by group.
     static let groups: [(title: String, styles: [LyricStyleID])] = [
-        ("Words", [.glow, .ink, .focusFill, .quiet, .lean, .steps, .drift, .orbit, .layers]),
+        ("Words", [.glow, .ink, .focusFill, .quiet, .lean, .shout, .steps, .drift, .orbit, .layers]),
         ("Scenes", [.paint, .beam, .fog, .verse, .clock, .poster, .dotMatrix]),
     ]
     static let choices: [LyricStyleID] = groups.flatMap(\.styles)
@@ -25,7 +25,7 @@ enum LyricStyleID: String, CaseIterable {
         case .ink: return .continuous(exit: InkWords.melt)
         case .focusFill: return .singingWithEntrance(FocusFillStyle.entrance)
         case .quiet: return .lineEntrance(QuietStyle.fade)
-        case .lean, .steps, .orbit, .verse, .clock, .poster: return .continuous(exit: 1)
+        case .lean, .shout, .steps, .orbit, .verse, .clock, .poster: return .continuous(exit: 1)
         case .drift, .layers, .dotMatrix: return .continuous(exit: 2.5)
         case .paint, .beam, .fog: return .always
         case .karaoke: return .singing
@@ -40,7 +40,7 @@ enum LyricStyleID: String, CaseIterable {
     /// the wallpaper's full rate; scenes drawn whole each frame take 30.
     var maxFPS: Double {
         switch self {
-        case .glow, .lean, .steps, .drift, .orbit, .layers, .verse, .clock: return 60
+        case .glow, .lean, .shout, .steps, .drift, .orbit, .layers, .verse, .clock: return 60
         case .ink, .karaoke, .quiet, .paint, .beam, .fog, .poster, .dotMatrix: return 30
         case .typewriter: return 20
         case .focusFill, .fadeSlide, .pop, .blurFocus: return 120
@@ -54,6 +54,7 @@ enum LyricStyleID: String, CaseIterable {
         case .focusFill: return "Focus Fill"
         case .quiet: return "Quiet"
         case .lean: return "Lean"
+        case .shout: return "Shout"
         case .steps: return "Steps"
         case .drift: return "Drift"
         case .orbit: return "Orbit"
@@ -81,6 +82,7 @@ enum LyricStyleID: String, CaseIterable {
         case .focusFill: return "The line fills word by word, with the lines before and after it."
         case .quiet: return "One line, held still. No movement: the lightest on the Mac."
         case .lean: return "Long lines break into phrases that lean into italics, like someone talking close up."
+        case .shout: return "One or two words at a time, huge in the middle; the next one waits small below."
         case .steps: return "Phrases step down a staircase of fine lines, through soft cloud."
         case .drift: return "The line breaks into single letters that drift away across the screen."
         case .orbit: return "Lines ride a tilted ring; the near side is big, the far side small."
@@ -114,7 +116,7 @@ enum LyricStyleID: String, CaseIterable {
     /// scene costs a lot each frame.
     var drawn: Bool {
         switch self {
-        case .lean, .steps, .drift, .orbit, .layers, .paint, .beam, .fog, .verse, .clock, .poster, .dotMatrix: return true
+        case .lean, .shout, .steps, .drift, .orbit, .layers, .paint, .beam, .fog, .verse, .clock, .poster, .dotMatrix: return true
         default: return false
         }
     }
@@ -176,6 +178,7 @@ extension LyricStyleID {
         case .quiet: QuietStyle().render(c)
         // The drawn motions fade out towards their edges, so nothing is ever sliced off there.
         case .lean: LeanStyle().render(c).modifier(SoftEdges())
+        case .shout: ShoutStyle().render(c).modifier(SoftEdges())
         case .steps: StepsStyle().render(c).modifier(SoftEdges())
         case .drift: DriftStyle().render(c).modifier(SoftEdges())
         case .orbit: OrbitStyle().render(c).modifier(SoftEdges())
