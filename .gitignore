@@ -17,3 +17,7 @@ Busts/
 
 # Built from tools/3d/landmarks.swift
 tools/3d/landmarks
+
+# Python caches
+__pycache__/
+*.pyc
