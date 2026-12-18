@@ -45,6 +45,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Shout, big centred lyrics** (`Motions/ShoutWords.swift`, plan in `BIG_LYRICS_PLAN.md`). One or two words at a time, huge and heavy in the middle of the lyrics' space (the whole screen in full screen); the previous chunk floats up small, the next waits below; each chunk snaps in and kicks on the beat. Chunking is `ShoutChunks` (7 tests). Checked with snapshots only; not yet seen moving or with a live song.
 - **A small fix on the updater** (2.0.2). An update now only has to be Marble's app (same bundle id) with an intact code signature; it no longer has to be signed by the same Apple team as the copy running. Releases are packaged with the maintainer's certificate, which other people's copies don't share, so the old rule refused every update ("isn't signed by the same developer"). The Ed25519 signature on the zip is what proves it's ours. Copies on 2.0 and 2.0.1 still have the old check and need one manual install of 2.0.2.
 - **Orbit's letters no longer pile up** (2.0.1). A friend's copy showed words squashed together
   at the ends of the ring. Orbit turned a fixed angle per letter, but the ring's ends are much
@@ -377,7 +378,6 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - More lyric motions: batch C (Fireworks, Chat, Pixel, Town), planned but not started. Original
   designs only (see the rules below and `REFERENCE_NOTES.md`).
-- Big lyrics a word or two at a time, centred (the other half of the Edge Light reference). Our own design.
 - A v1.1 release with the new Settings.
 - A better face shape for the bust: SHARP is being tried locally (see In progress).
 
