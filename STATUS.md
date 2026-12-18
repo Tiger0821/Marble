@@ -14,7 +14,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 2.0.1 (build 28), published as a GitHub release: lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 2.0.2 (build 29); 2.0.1 is the latest GitHub release: lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
 - `swift test`: 210 tests, all passing (143 LyricsCore, 34 UpdateCore, 33 SongPickCore).
@@ -45,6 +45,11 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Orbit turns smoothly** (2.0.2, not released yet). The user saw the words jump to the middle
+  at each new line: the ring held still through a line, then turned to the next in 0.9 s. Now
+  the front follows the point being sung (along each word as it's sung, and on across the gaps),
+  softened over about a second either side, still a pure function of the time. Frame by frame
+  across a line change it moves evenly; the old one stopped dead, then jumped.
 - **Orbit's letters no longer pile up** (2.0.1). A friend's copy showed words squashed together
   at the ends of the ring. Orbit turned a fixed angle per letter, but the ring's ends are much
   shorter on screen per degree than its front, and letters there are drawn about half size, so

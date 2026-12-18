@@ -31,31 +31,53 @@ struct OrbitStyle: LyricStyle {
         // The letters of nearby lines on one track, at the front's size.
         var glyphs: [Glyph] = []
         var x = 0.0
-        var centres: [Int: (Double, Double)] = [:]
+        // Where on the track each word is as it starts and as it ends being sung, in time order.
+        var marks: [(t: Double, s: Double)] = []
         for r in max(0, rank - 5)...min(sungLines.count - 1, rank + 5) {
             let k = sungLines[r]
             let cjk = GlowWords.isCJK(lines[k].text)
             let font = MotionFont.serif(S, cjk: cjk, weight: .semibold, override: a.fontName)
-            let lineStart = x
             for (j, w) in lines[k].words.enumerated() {
+                let wordStart = x
                 for ch in LyricContext.text(w) {
                     let s = String(ch)
                     let cw = ctx.measure(s, font: font).width
                     glyphs.append(Glyph(s: s, x: x, w: cw, k: k, word: j))
                     x += cw
                 }
+                let after = marks.last?.t ?? -.infinity
+                marks.append((max(w.start, after), wordStart))
+                marks.append((max(w.end, w.start, after), x))
                 x += cjk ? S * 0.08 : S * 0.3
             }
-            centres[k] = (lineStart, x)
             x += S * 1.6        // a gap between lines, with a mark in it
         }
-        // Where the front is: the point being sung, gliding from line to line.
-        guard let (a0, a1) = centres[cur] else { return }
-        let progress = c.sung(cur)
-        let target = a0 + (a1 - a0) * (0.15 + 0.7 * progress)
-        let previous = rank > 0 ? centres[sungLines[rank - 1]].map { $0.0 + ($0.1 - $0.0) * 0.85 } ?? target : target
-        let glide = Ease.inOut(c.entrance(cur, over: 0.9))
-        let front = lerp(previous, target, glide)
+        guard !marks.isEmpty else { return }
+        // The point being sung at time `t`: along each word as it's sung, and on across the gaps
+        // to the next word (slowly over a long pause, quickly over a short one).
+        func sungPoint(_ t: Double) -> Double {
+            if t <= marks[0].t { return marks[0].s }
+            if t >= marks[marks.count - 1].t { return marks[marks.count - 1].s }
+            var lo = 0, hi = marks.count - 1
+            while hi - lo > 1 {
+                let mid = (lo + hi) / 2
+                if marks[mid].t <= t { lo = mid } else { hi = mid }
+            }
+            let m0 = marks[lo], m1 = marks[hi]
+            return m1.t > m0.t ? m0.s + (m1.s - m0.s) * (t - m0.t) / (m1.t - m0.t) : m1.s
+        }
+        // The front follows it softened over about a second either side, so the ring never
+        // jumps: it speeds up and slows down gently, and drifts on to the next line as this one
+        // ends. (Lyrics are timed ahead, so it can look ahead: no lag, and still a pure function
+        // of the time.)
+        var sum = 0.0, weights = 0.0
+        for i in -12...12 {
+            let o = Double(i) * 0.08
+            let wt = exp(-o * o / (2 * 0.38 * 0.38))
+            sum += wt * sungPoint(c.time + o)
+            weights += wt
+        }
+        let front = sum / weights
         // How big a letter is drawn at angle `t` (1 at the front, smaller further back).
         func scale(at t: Double) -> Double {
             let near = (sin(t) + 1) / 2

@@ -60,8 +60,9 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   Marble's own takes on more folia-major styles, looked at only. Words: **Quiet** (one line held
   still, a short cross-fade), **Lean** (phrases slide in one under another and lean into italics),
   **Steps** (phrases walk down a staircase of guide lines through cloud), **Drift** (letters land
-  as they're sung, then drift away), **Orbit** (the lyrics run along a tilted ring that turns as
-  they're sung; each letter sits its own drawn width from the next all the way round, and a word
+  as they're sung, then drift away), **Orbit** (the lyrics run along a tilted ring that turns
+  smoothly with the singing, the word being sung at the front: it follows each word's timing,
+  softened over about a second, and glides on into the next line instead of jumping; each letter sits its own drawn width from the next all the way round, and a word
   turns to read the far side's way as a whole), **Layers** (a page of lines with a big faint copy behind; the camera drifts to
   the line being sung). Scenes: **Paint** (fields of the cover's colours, solid, dotted or
   striped, rearrange round a poster-set line; words crossing a field show in its opposite colour),
