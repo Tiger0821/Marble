@@ -34,15 +34,19 @@ struct SongsSettingsView: View {
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.primary.opacity(0.08)))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Draw a Song").font(.title2.weight(.semibold))
-                    Text("One song picked for you from what you play most, what you loved long ago and what's big in your country, started in Music.")
+                    Text("One song picked for you from what you play most, what you loved long ago and what's big in your country, started in Music. Or spin the globe, or click any country on it, and get a song from its top 100.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 12)
-                Button("Draw a Song") { MainActor.assumeIsolated { SongDraw.shared.draw() } }
-                    .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
+                VStack(spacing: 8) {
+                    Button("Draw a Song") { MainActor.assumeIsolated { SongDraw.shared.draw() } }
+                        .controlSize(.large)
+                        .keyboardShortcut(.defaultAction)
+                    Button("Open the Globe") { MainActor.assumeIsolated { SongDraw.shared.globe.show() } }
+                        .controlSize(.large)
+                }
             }
 
             Divider()
@@ -102,9 +106,9 @@ struct SongsSettingsView: View {
             }
 
             HStack(spacing: 10) {
-                Toggle("Shortcut ⌃⌥⌘D, in any app", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))
+                Toggle("Shortcuts in any app: ⌃⌥⌘D draws a song, ⌃⌥⌘G opens the globe", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))
                 if MainActor.assumeIsolated({ SongDraw.shared.hotKeyTaken }) {
-                    Text("Another app already uses these keys.").font(.callout).foregroundStyle(.orange)
+                    Text("Another app already uses one of them.").font(.callout).foregroundStyle(.orange)
                 }
             }
 

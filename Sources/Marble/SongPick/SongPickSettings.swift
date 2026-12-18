@@ -1,4 +1,5 @@
 import Foundation
+import SongPickCore
 
 extension Notification.Name {
     /// Draw a Song settings changed, or what it knows (library, listening) did.
@@ -42,10 +43,8 @@ final class SongPickSettings {
         Locale(identifier: "en_US").localizedString(forRegionCode: code.uppercased()) ?? code.uppercased()
     }
 
-    /// Countries with an Apple Music chart, for the picker.
-    static let countries = ["us", "gb", "ca", "au", "nz", "ie", "tw", "hk", "jp", "kr", "cn", "sg", "my", "th", "ph",
-                            "id", "vn", "in", "de", "fr", "it", "es", "pt", "nl", "be", "ch", "at", "se", "no", "dk",
-                            "fi", "pl", "tr", "ae", "sa", "za", "br", "mx", "ar", "cl", "co"]
+    /// Countries with an Apple Music chart (as checked when the world map was made).
+    static var countries: [String] { WorldMap.shared.chartCodes }
 
     /// Keep a log of what plays in Music and Spotify (on this Mac only). On by default.
     var remember: Bool {
@@ -53,7 +52,7 @@ final class SongPickSettings {
         set { store("remember", newValue) }
     }
 
-    /// The ⌃⌥⌘D shortcut, anywhere. On by default.
+    /// The shortcuts, anywhere: ⌃⌥⌘D draws a song, ⌃⌥⌘G opens the globe. On by default.
     var hotKey: Bool {
         get { (value("hotKey") as? Bool) ?? true }
         set { store("hotKey", newValue) }

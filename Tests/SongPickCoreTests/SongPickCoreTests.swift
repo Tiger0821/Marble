@@ -143,6 +143,16 @@ final class SongPickerTests: XCTestCase {
         if case .catalog(let id, _) = other[.chart]?.last?.pick.target { XCTAssertEqual(id, "8") } else { XCTFail() }
     }
 
+    func testACountryChartOnItsOwnKeepsSongsYouOwn() {
+        let chart = [store("8", "Summer Static (Remastered)", "Tin Parade"), store("9", "Fresh Thing", "New Star")]
+        var i = input(newness: 1, chart: chart)
+        i.libraryPools = false
+        let pools = SongPicker.pools(i)
+        XCTAssertEqual(Set(pools.keys), [.chart])
+        XCTAssertEqual(pools[.chart]?.first?.pick.target, .library(id: "B1"))   // owned: plays straight away
+        XCTAssertEqual(pools[.chart]?.count, 2)
+    }
+
     func testLovedArtistsClimbTheChart() {
         let chart = [store("1", "Top Hit", "Stranger"), store("2", "Low Hit", "Pale Comet")]
         let pools = SongPicker.pools(input(newness: 1, chart: chart))

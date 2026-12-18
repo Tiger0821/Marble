@@ -101,8 +101,9 @@ struct SongCardView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.10)))
+        .shadow(color: .black.opacity(model.flat ? 0 : 0.35), radius: 8, y: 3)
         .environment(\.colorScheme, .dark)
-        .onHover { model.onHover($0) }
+        .overlay(HoverTracker { model.onHover($0 != nil) })
     }
 
     private var reel: some View {
@@ -218,22 +219,166 @@ private struct CardBlur: NSViewRepresentable {
 }
 
 /// A panel that floats over everything without taking focus from the app in front.
-private final class CardPanel: NSPanel {
+final class FloatingPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    static func make<V: View>(size: CGSize, content: V) -> FloatingPanel {
+        let p = FloatingPanel(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isFloatingPanel = true
+        p.level = .statusBar
+        p.backgroundColor = .clear
+        p.isOpaque = false
+        p.hasShadow = false   // the cards draw their own
+        p.hidesOnDeactivate = false
+        p.becomesKeyOnlyIfNeeded = true
+        p.isMovableByWindowBackground = false
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        p.acceptsMouseMovedEvents = true
+        let host = FirstClickHostingView(rootView: content)
+        host.frame = NSRect(origin: .zero, size: size)
+        p.contentView = host
+        return p
+    }
+
+    /// At the top right of the screen with the pointer.
+    func placeTopRight() {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        if let vf = screen?.visibleFrame {
+            setFrameOrigin(NSPoint(x: vf.maxX - frame.width - 4, y: vf.maxY - frame.height))
+        }
+    }
+
+    func fadeIn() {
+        if !isVisible {
+            alphaValue = 0
+            orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.2; self.animator().alphaValue = 1 }
+        } else {
+            // It may be fading out: fade back in instead.
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.1; self.animator().alphaValue = 1 }
+        }
+    }
+
+    func fadeOut() {
+        guard isVisible else { return }
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; self.animator().alphaValue = 0 }) {
+            MainActor.assumeIsolated {
+                if self.alphaValue == 0 { self.orderOut(nil) }
+            }
+        }
+    }
+}
+
+/// Takes the first click even though Marble isn't the app in front.
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// Reports where the pointer is over a view (top-left origin; nil when it leaves), also while
+/// another app is in front, which SwiftUI's hover doesn't promise. Lets every click through.
+struct HoverTracker: NSViewRepresentable {
+    var onMove: (CGPoint?) -> Void
+
+    func makeNSView(context: Context) -> TrackingView {
+        let v = TrackingView()
+        v.onMove = onMove
+        return v
+    }
+
+    func updateNSView(_ v: TrackingView, context: Context) { v.onMove = onMove }
+
+    final class TrackingView: NSView {
+        var onMove: (CGPoint?) -> Void = { _ in }
+        private var area: NSTrackingArea?
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let area { removeTrackingArea(area) }
+            let a = NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect],
+                                   owner: self, userInfo: nil)
+            addTrackingArea(a)
+            area = a
+        }
+
+        override func mouseEntered(with event: NSEvent) { onMove(convert(event.locationInWindow, from: nil)) }
+        override func mouseMoved(with event: NSEvent) { onMove(convert(event.locationInWindow, from: nil)) }
+        override func mouseExited(with event: NSEvent) { onMove(nil) }
+    }
+}
+
+/// Where a draw shows its progress and its song.
+@MainActor
+protocol DrawPresenter: AnyObject {
+    func begin(spinning lines: [(String, String)])
+    func say(_ note: String)
+    func land(on pick: Pick, reason: String, teasers: [(String, String)], outcome: SongDraw.Outcome)
+    func nothing(_ note: String)
+    func show(cover: CGImage, for key: String)
+}
+
+extension SongCardModel {
+    func begin(spinning lines: [(String, String)]) {
+        self.lines = lines.map { ReelLine(title: $0.0, artist: $0.1) }
+        cover = nil
+        pickKey = nil
+        note = "Shuffling…"
+        reason = ""
+        status = ""
+        failed = false
+        spinStart = Date()
+        phase = .spinning
+    }
+
+    /// `landed` runs once the reel has stopped on the pick.
+    func land(on pick: Pick, reason: String, teasers: [(String, String)], outcome: SongDraw.Outcome,
+              landed: @escaping () -> Void = {}) {
+        lines = teasers.map { ReelLine(title: $0.0, artist: $0.1) } + [ReelLine(title: pick.title, artist: pick.artist)]
+        pickKey = pick.key
+        self.reason = reason
+        switch outcome {
+        case .playing: status = "▶︎  Playing in Music"; failed = false
+        case .opened: status = "Opened in Music · press ▶︎ to play"; failed = false
+        case .failed(let why): status = why; failed = true
+        }
+        landStart = Date()
+        phase = .landing
+        DispatchQueue.main.asyncAfter(deadline: .now() + landDuration) { [weak self] in
+            guard let self, self.pickKey == pick.key, self.phase == .landing else { return }
+            withAnimation(.easeOut(duration: 0.25)) { self.phase = .landed }
+            landed()
+        }
+    }
+
+    func nothing(_ note: String) {
+        self.note = note
+        lines = []
+        phase = .nothing
+    }
+
+    func show(cover image: CGImage, for key: String) {
+        guard pickKey == key else { return }
+        cover = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    }
 }
 
 /// Shows the card at the top right of the screen with the pointer, and hides it a few seconds
 /// after the song lands (not while the pointer is on it).
 @MainActor
-final class SongCard {
+final class SongCard: DrawPresenter {
     let model = SongCardModel()
     var onAgain: (() -> Void)? {
         didSet { model.onAgain = { [weak self] in self?.onAgain?() } }
     }
-    private var panel: NSPanel?
+    private var panel: FloatingPanel?
     private var hideWork: DispatchWorkItem?
     private var hovering = false
+    /// Room around the card for its shadow.
+    static let margin: CGFloat = 14
 
     init() {
         model.onClose = { [weak self] in self?.hide() }
@@ -246,50 +391,22 @@ final class SongCard {
 
     func begin(spinning lines: [(String, String)]) {
         hideWork?.cancel()
-        model.lines = lines.map { ReelLine(title: $0.0, artist: $0.1) }
-        model.cover = nil
-        model.pickKey = nil
-        model.note = "Shuffling…"
-        model.reason = ""
-        model.status = ""
-        model.failed = false
-        model.spinStart = Date()
-        model.phase = .spinning
+        model.begin(spinning: lines)
         present()
     }
 
     func say(_ note: String) { model.note = note }
 
     func land(on pick: Pick, reason: String, teasers: [(String, String)], outcome: SongDraw.Outcome) {
-        model.lines = teasers.map { ReelLine(title: $0.0, artist: $0.1) } + [ReelLine(title: pick.title, artist: pick.artist)]
-        model.pickKey = pick.key
-        model.reason = reason
-        switch outcome {
-        case .playing: model.status = "▶︎  Playing in Music"; model.failed = false
-        case .opened: model.status = "Opened in Music · press ▶︎ to play"; model.failed = false
-        case .failed(let why): model.status = why; model.failed = true
-        }
-        model.landStart = Date()
-        model.phase = .landing
-        let d = model.landDuration
-        DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
-            guard let self, self.model.pickKey == pick.key, self.model.phase == .landing else { return }
-            withAnimation(.easeOut(duration: 0.25)) { self.model.phase = .landed }
-            self.scheduleHide(after: 10)
-        }
+        model.land(on: pick, reason: reason, teasers: teasers, outcome: outcome) { [weak self] in self?.scheduleHide(after: 10) }
     }
 
     func nothing(_ note: String) {
-        model.note = note
-        model.lines = []
-        model.phase = .nothing
+        model.nothing(note)
         scheduleHide(after: 9)
     }
 
-    func show(cover: CGImage, for key: String) {
-        guard model.pickKey == key else { return }
-        model.cover = NSImage(cgImage: cover, size: NSSize(width: cover.width, height: cover.height))
-    }
+    func show(cover: CGImage, for key: String) { model.show(cover: cover, for: key) }
 
     private func scheduleHide(after seconds: Double) {
         hideWork?.cancel()
@@ -300,47 +417,16 @@ final class SongCard {
     }
 
     private func present() {
-        let size = SongCardView.size
-        let p: NSPanel
-        if let panel { p = panel } else {
-            p = CardPanel(contentRect: NSRect(origin: .zero, size: size),
-                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            p.isFloatingPanel = true
-            p.level = .statusBar
-            p.backgroundColor = .clear
-            p.isOpaque = false
-            p.hasShadow = true
-            p.hidesOnDeactivate = false
-            p.becomesKeyOnlyIfNeeded = true
-            p.isMovableByWindowBackground = false
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-            let host = NSHostingView(rootView: SongCardView(model: model))
-            host.frame = NSRect(origin: .zero, size: size)
-            p.contentView = host
-            panel = p
-        }
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
-        if let vf = screen?.visibleFrame {
-            p.setFrameOrigin(NSPoint(x: vf.maxX - size.width - 14, y: vf.maxY - size.height - 10))
-        }
-        if !p.isVisible {
-            p.alphaValue = 0
-            p.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { $0.duration = 0.2; p.animator().alphaValue = 1 }
-        } else {
-            // It may be fading out: fade back in instead.
-            NSAnimationContext.runAnimationGroup { $0.duration = 0.1; p.animator().alphaValue = 1 }
-        }
+        let m = Self.margin
+        let size = CGSize(width: SongCardView.size.width + 2 * m, height: SongCardView.size.height + 2 * m)
+        let p = panel ?? FloatingPanel.make(size: size, content: SongCardView(model: model).padding(m))
+        panel = p
+        p.placeTopRight()
+        p.fadeIn()
     }
 
     func hide() {
         hideWork?.cancel()
-        guard let p = panel, p.isVisible else { return }
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; p.animator().alphaValue = 0 }) {
-            MainActor.assumeIsolated {
-                if p.alphaValue == 0 { p.orderOut(nil) }
-            }
-        }
+        panel?.fadeOut()
     }
 }

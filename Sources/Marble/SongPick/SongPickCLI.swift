@@ -6,6 +6,8 @@ import SongPickCore
 ///
 ///   Marble --song-card <out.png> [--phase spinning|landing|landed|nothing] [--scale 2]
 ///       Renders the card with invented songs.
+///   Marble --globe <out.png> [--lat 20 --lon 120] [--select tw] [--hover jp] [--card] [--bench 60]
+///       Renders the globe panel; --bench times drawing the globe.
 ///   Marble --songs-settings <out.png>
 ///       Renders Settings › Songs offscreen.
 ///   Marble --song-feeds [cc]
@@ -18,6 +20,14 @@ enum SongPickCLI {
         }
         if let out = value("--song-card") {
             MainActor.assumeIsolated { card(out: out, phase: value("--phase") ?? "landed", scale: value("--scale").flatMap(Double.init) ?? 2) }
+            return true
+        }
+        if let out = value("--globe") {
+            MainActor.assumeIsolated {
+                globe(out: out, lat: value("--lat").flatMap(Double.init), lon: value("--lon").flatMap(Double.init),
+                      select: value("--select"), hover: value("--hover"), card: args.contains("--card"),
+                      bench: value("--bench").flatMap(Int.init))
+            }
             return true
         }
         if let out = value("--songs-settings") {
@@ -61,6 +71,48 @@ enum SongPickCLI {
         guard let image = renderer.cgImage else { print("couldn't render"); return }
         let rep = NSBitmapImageRep(cgImage: image)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+        print("wrote \(out) \(image.width)x\(image.height)")
+    }
+
+    @MainActor
+    private static func globe(out: String, lat: Double?, lon: Double?, select: String?, hover: String?, card: Bool, bench: Int?) {
+        let model = GlobeModel()
+        model.flat = true
+        let map = WorldMap.shared
+        let sel = select.flatMap(map.index(of:))
+        model.selected = sel
+        model.hovered = hover.flatMap(map.index(of:))
+        let facing = sel.map { map.countries[$0] }
+        model.motion = .still(Globe.View(lat: lat ?? (facing.map { $0.lat * 0.85 } ?? 20), lon: lon ?? (facing?.lon ?? 110)))
+        if card {
+            model.card.flat = true
+            model.card.lines = [ReelLine(title: "Paper Lanterns", artist: "Velvet Harbor")]
+            model.card.reason = "#12 in \(sel.map(model.name) ?? "Testland") right now"
+            model.card.status = "Opened in Music · press ▶︎ to play"
+            model.card.phase = .landed
+            model.showCard = true
+        }
+        if let n = bench {
+            let view = model.view(at: Date())
+            let side = GlobeSectionView.side * 2
+            let t0 = Date()
+            for _ in 0..<n {
+                let r = ImageRenderer(content: Canvas { ctx, size in GlobeCanvas.draw(ctx, size: size, view: view, model: model) }
+                    .frame(width: side / 2, height: side / 2))
+                r.scale = 2
+                _ = r.cgImage
+            }
+            print(String(format: "globe: %.2f ms a frame (with rendering at 2x)", Date().timeIntervalSince(t0) * 1000 / Double(n)))
+        }
+        let content = VStack(spacing: 12) {
+            GlobeSectionView(model: model)
+            if model.showCard { SongCardView(model: model.card) }
+        }
+        .padding(20).background(Color(white: 0.55))
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { print("couldn't render"); return }
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
         print("wrote \(out) \(image.width)x\(image.height)")
     }
 

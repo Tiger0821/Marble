@@ -74,6 +74,9 @@ public struct PickInput: Sendable {
     /// 0: only songs from the library; 1: only songs new to the library.
     public var newness: Double
     public var now: Date
+    /// False: the library only says which chart songs can play straight away (a country's chart
+    /// on its own, from the globe).
+    public var libraryPools = true
 
     public init(library: [LibrarySong] = [], log: ListeningLog = ListeningLog(), chart: [CatalogSong] = [],
                 countryName: String = "", artistSongs: [CatalogSong] = [], recentPicks: [String] = [],
@@ -125,7 +128,7 @@ public enum SongPicker {
         }
 
         // The library: loved lately, or loved long ago.
-        for s in input.library {
+        for s in input.library where input.libraryPools {
             let days = s.lastPlayed.map { now.timeIntervalSince($0) / 86400 }
             let loved = s.plays >= 2 || s.favorite || s.rating >= 80
             guard loved else { continue }
@@ -142,7 +145,7 @@ public enum SongPicker {
         }
         // Heard often from the library, when the library itself couldn't be read.
         let libraryIDs = Set(input.library.map(\.id))
-        for e in input.log.entries.values where e.listens >= 2 {
+        for e in input.log.entries.values where e.listens >= 2 && input.libraryPools {
             guard let id = e.libraryID, !libraryIDs.contains(id) else { continue }
             let pick = Pick(title: e.title, artist: e.artist, album: e.album, target: .library(id: id),
                             source: .favourite, reason: .favourite(plays: e.listens, favorited: false))

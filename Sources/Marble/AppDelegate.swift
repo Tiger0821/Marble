@@ -311,7 +311,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         statusItem.menu = menu
     }
 
-    /// The name and version, Draw a Song, Settings… and Quit; everything else is in Settings.
+    /// The name and version, Draw a Song and the globe, Settings… and Quit; everything else is
+    /// in Settings.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         actions.removeAll()
@@ -343,6 +344,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
             draw.keyEquivalentModifierMask = [.control, .option, .command]
         }
         menu.addItem(draw)
+        let world = item("Draw from the World…", checked: false) { SongDraw.shared.globe.toggle() }
+        world.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
+        if SongPickSettings.shared.hotKey {
+            world.keyEquivalent = "g"
+            world.keyEquivalentModifierMask = [.control, .option, .command]
+        }
+        menu.addItem(world)
         menu.addItem(.separator())
         let open = item("Settings…", checked: false) { [weak self] in self?.settings.show() }
         open.keyEquivalent = ","

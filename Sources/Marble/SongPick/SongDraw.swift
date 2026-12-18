@@ -3,9 +3,9 @@ import Carbon
 import LyricsCore
 import SongPickCore
 
-/// Draw a Song: picks one song from the user's habits and their country's chart and starts it
-/// in Music. Library songs play straight away; songs only in the Apple Music catalogue open on
-/// their page in Music.
+/// Draw a Song: picks one song from the user's habits and their country's chart, or from the
+/// chart of a country chosen on the globe, and starts it in Music. Library songs play straight
+/// away; songs only in the Apple Music catalogue open on their page in Music.
 @MainActor
 final class SongDraw {
     static let shared = SongDraw()
@@ -13,7 +13,8 @@ final class SongDraw {
     let recorder = ListeningRecorder()
     private let data = SongPickData.shared
     private let card = SongCard()
-    private var hotKey: HotKey?
+    private(set) lazy var globe = GlobePanel()
+    private var hotKeys: [HotKey] = []
     private var drawing = false
     private var rng = SystemRandomNumberGenerator()
     private var observer: NSObjectProtocol?
@@ -25,6 +26,14 @@ final class SongDraw {
         case failed(String)
     }
 
+    /// Where the song comes from.
+    enum Source: Equatable {
+        /// The user's habits and their country's chart, mixed by the Familiar ↔ New slider.
+        case taste
+        /// One country's chart (a two-letter code), as chosen on the globe.
+        case country(String)
+    }
+
     private var started = false
 
     func start() {
@@ -32,64 +41,81 @@ final class SongDraw {
         recorder.start()
         card.onAgain = { [weak self] in self?.draw() }
         observer = NotificationCenter.default.addObserver(forName: .marblePickChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateHotKey() }
+            MainActor.assumeIsolated { self?.updateHotKeys() }
         }
-        updateHotKey()
+        updateHotKeys()
     }
 
     func stop() {
         recorder.flush()
     }
 
-    private func updateHotKey() {
+    private func updateHotKeys() {
         let want = SongPickSettings.shared.hotKey
-        if want, hotKey == nil {
-            hotKey = HotKey(keyCode: UInt32(kVK_ANSI_D), modifiers: UInt32(controlKey | optionKey | cmdKey)) { [weak self] in
-                self?.draw()
-            }
+        if want, hotKeys.isEmpty {
+            let mods = UInt32(controlKey | optionKey | cmdKey)
+            hotKeys = [HotKey(keyCode: UInt32(kVK_ANSI_D), modifiers: mods) { [weak self] in self?.draw() },
+                       HotKey(keyCode: UInt32(kVK_ANSI_G), modifiers: mods) { [weak self] in self?.globe.toggle() }]
+                .compactMap { $0 }
         } else if !want {
-            hotKey = nil
+            hotKeys = []
         }
     }
 
-    /// The shortcut is wanted but another app took it first.
-    var hotKeyTaken: Bool { started && SongPickSettings.shared.hotKey && hotKey == nil }
+    /// A shortcut is wanted but another app took it first.
+    var hotKeyTaken: Bool { started && SongPickSettings.shared.hotKey && hotKeys.count < 2 }
 
     // MARK: Drawing
 
-    func draw() {
+    /// `presenter`: where to show it (the card at the top right unless given).
+    func draw(_ source: Source = .taste, on presenter: DrawPresenter? = nil) {
         guard !drawing else { return }
         drawing = true
-        card.begin(spinning: data.library.shuffled().prefix(24).map { ($0.title, $0.artist) })
+        let show = presenter ?? card
+        show.begin(spinning: data.library.shuffled().prefix(24).map { ($0.title, $0.artist) })
         Task { @MainActor in
-            await run()
+            await run(source, show)
             drawing = false
         }
     }
 
-    private func run() async {
+    var isDrawing: Bool { drawing }
+
+    private func run(_ source: Source, _ show: DrawPresenter) async {
         let s = SongPickSettings.shared
         // The library is read only while Music is open; open it (in the background) when the
         // copy is old, since the song will play there anyway.
         if data.libraryIsStale {
-            card.say("Reading your Music library…")
+            show.say("Reading your Music library…")
             if await openMusic(activate: false) { _ = await data.readLibrary() }
         }
-        let country = s.countryCode
-        let newness = s.newness
+        let country: String
+        let newness: Double
         var chart: [CatalogSong] = []
         var artistSongs: [CatalogSong] = []
-        if newness > 0 {
-            card.say("Looking at the charts…")
-            let taste = Taste(library: data.library, log: data.log, now: Date())
-            async let c = data.chart(country)
-            async let a = data.songs(by: taste.topArtists(6), country: country)
-            chart = await c
-            artistSongs = await a
+        switch source {
+        case .taste:
+            country = s.countryCode
+            newness = s.newness
+            if newness > 0 {
+                show.say("Looking at the charts…")
+                let taste = Taste(library: data.library, log: data.log, now: Date())
+                async let c = data.chart(country)
+                async let a = data.songs(by: taste.topArtists(6), country: country)
+                chart = await c
+                artistSongs = await a
+            }
+        case .country(let code):
+            // Only that country's chart; loved artists still weigh more in it.
+            country = code
+            newness = 1
+            show.say("Looking at the chart in \(SongPickSettings.countryName(code))…")
+            chart = await data.chart(code)
         }
         var input = PickInput(library: data.library, log: data.log, chart: chart,
                               countryName: SongPickSettings.countryName(country), artistSongs: artistSongs,
                               recentPicks: s.recentPicks, newness: newness, now: Date())
+        if case .country = source { input.libraryPools = false }
         // A library song that's gone (deleted since the library was read) is skipped for the next.
         for _ in 0..<3 {
             let pools = SongPicker.pools(input)
@@ -97,17 +123,24 @@ final class SongDraw {
             s.recentPicks.append(pick.key)
             input.recentPicks.append(pick.key)
             let teasers = SongPicker.teasers(from: pools, excluding: pick.key, count: 8, using: &rng)
-            card.say(pick.inLibrary ? "Starting it in Music…" : "Opening it in Music…")
+            show.say(pick.inLibrary ? "Starting it in Music…" : "Opening it in Music…")
             let outcome = await play(pick)
             if case .failed(let why) = outcome, pick.inLibrary, why == NowPlayingError.noTrack.message { continue }
-            card.land(on: pick, reason: pick.reason.text(now: Date()), teasers: teasers.map { ($0.title, $0.artist) },
+            show.land(on: pick, reason: pick.reason.text(now: Date()), teasers: teasers.map { ($0.title, $0.artist) },
                       outcome: outcome)
-            await loadCover(for: pick, outcome: outcome)
+            await loadCover(for: pick, outcome: outcome, on: show)
             return
         }
-        card.nothing(data.library.isEmpty && chart.isEmpty
-                     ? "Nothing to draw from yet. Open Music and play a few songs, or check the internet for the charts."
-                     : "Every song here was drawn or played just now. Try again later, or move the slider in Settings › Songs.")
+        switch source {
+        case .country(let code) where chart.isEmpty:
+            show.nothing("Couldn't get the chart in \(SongPickSettings.countryName(code)). Check the internet and try again.")
+        case .country(let code):
+            show.nothing("Every song in \(SongPickSettings.countryName(code))'s chart was drawn just now. Try another country.")
+        case .taste:
+            show.nothing(data.library.isEmpty && chart.isEmpty
+                         ? "Nothing to draw from yet. Open Music and play a few songs, or check the internet for the charts."
+                         : "Every song here was drawn or played just now. Try again later, or move the slider in Settings › Songs.")
+        }
     }
 
     // MARK: Music
@@ -161,7 +194,7 @@ final class SongDraw {
     }
 
     /// The cover: from the store for catalogue songs, from Music for library songs (once it plays).
-    private func loadCover(for pick: Pick, outcome: Outcome) async {
+    private func loadCover(for pick: Pick, outcome: Outcome, on show: DrawPresenter) async {
         var image: CGImage?
         if let url = StoreFeeds.artwork(pick.artwork, size: 300) {
             var request = URLRequest(url: url)
@@ -174,6 +207,6 @@ final class SongDraw {
             }
             if case .success(let d) = result { image = CoverArt.decode(d.data) }
         }
-        if let image { card.show(cover: image, for: pick.key) }
+        if let image { show.show(cover: image, for: pick.key) }
     }
 }
