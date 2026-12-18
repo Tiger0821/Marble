@@ -61,7 +61,8 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   still, a short cross-fade), **Lean** (phrases slide in one under another and lean into italics),
   **Steps** (phrases walk down a staircase of guide lines through cloud), **Drift** (letters land
   as they're sung, then drift away), **Orbit** (the lyrics run along a tilted ring that turns as
-  they're sung), **Layers** (a page of lines with a big faint copy behind; the camera drifts to
+  they're sung; each letter sits its own drawn width from the next all the way round, and a word
+  turns to read the far side's way as a whole), **Layers** (a page of lines with a big faint copy behind; the camera drifts to
   the line being sung). Scenes: **Paint** (fields of the cover's colours, solid, dotted or
   striped, rearrange round a poster-set line; words crossing a field show in its opposite colour),
   **Beam** (a spotlight follows the word being sung, with haze and dust), **Fog** (a city out of

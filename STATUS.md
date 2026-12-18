@@ -14,7 +14,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 2.0 (build 27), published as a GitHub release: lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 2.0.1 (build 28), published as a GitHub release: lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
 - `swift test`: 210 tests, all passing (143 LyricsCore, 34 UpdateCore, 33 SongPickCore).
@@ -45,6 +45,13 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Orbit's letters no longer pile up** (2.0.1). A friend's copy showed words squashed together
+  at the ends of the ring. Orbit turned a fixed angle per letter, but the ring's ends are much
+  shorter on screen per degree than its front, and letters there are drawn about half size, so
+  they overlapped by about a third. Letters are now spaced by the ring's on-screen length there
+  over their drawn size, sit on the track along their own up, and a word turns to read the far
+  side's way as a whole (no lone first letter facing the other way). Checked with frames of the
+  demo song, full screen and column size.
 - **For you lands where its song is from; a higher die; a plain fade for the bar** (1.16.2). The
   user saw For you always land on the USA while playing Chinese and Japanese songs. For you now
   draws first (the globe turning on, saying what it's at), then turns to the song's country

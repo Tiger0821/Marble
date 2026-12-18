@@ -32,7 +32,7 @@ struct OrbitStyle: LyricStyle {
         var glyphs: [Glyph] = []
         var x = 0.0
         var centres: [Int: (Double, Double)] = [:]
-        for r in max(0, rank - 4)...min(sungLines.count - 1, rank + 4) {
+        for r in max(0, rank - 5)...min(sungLines.count - 1, rank + 5) {
             let k = sungLines[r]
             let cjk = GlowWords.isCJK(lines[k].text)
             let font = MotionFont.serif(S, cjk: cjk, weight: .semibold, override: a.fontName)
@@ -56,16 +56,48 @@ struct OrbitStyle: LyricStyle {
         let previous = rank > 0 ? centres[sungLines[rank - 1]].map { $0.0 + ($0.1 - $0.0) * 0.85 } ?? target : target
         let glide = Ease.inOut(c.entrance(cur, over: 0.9))
         let front = lerp(previous, target, glide)
-        // Arc length to angle: the ring's near side is about rx·π long.
-        let perRadian = rx * 0.98
-        func place(_ s: Double) -> (p: CGPoint, depth: Double, angle: Double) {
-            let t = .pi / 2 - (s - front) / perRadian
+        // How big a letter is drawn at angle `t` (1 at the front, smaller further back).
+        func scale(at t: Double) -> Double {
+            let near = (sin(t) + 1) / 2
+            return 0.38 + 0.62 * near * near
+        }
+        // Text length to angle, so each letter sits its own drawn width from the next all the way
+        // round: the ring is much shorter on screen per degree at its two ends than at the front
+        // and back, and letters there are drawn at about half size. `along[i]`: how much text
+        // fits between the front and i/steps of the way to the back.
+        let steps = 720
+        var along = [0.0]
+        along.reserveCapacity(steps + 1)
+        for i in 1...steps {
+            let t = .pi / 2 - (Double(i) - 0.5) / Double(steps) * .pi
+            let speed = (rx * rx * sin(t) * sin(t) + ry * ry * cos(t) * cos(t)).squareRoot()
+            along.append(along[i - 1] + speed / scale(at: t) * .pi / Double(steps))
+        }
+        let reach = along[Int(Double(steps) * 0.98)]
+        /// How far round from the front text `d` from it goes (negative: the other way).
+        func turn(_ d: Double) -> Double {
+            let m = min(abs(d), along[steps])
+            var lo = 0, hi = steps
+            while hi - lo > 1 {
+                let mid = (lo + hi) / 2
+                if along[mid] <= m { lo = mid } else { hi = mid }
+            }
+            let f = (m - along[lo]) / max(1e-9, along[hi] - along[lo])
+            let a = (Double(lo) + f) / Double(steps) * .pi
+            return d < 0 ? -a : a
+        }
+        /// Where text `s` sits; `far`: its word is read the far side's way (see below).
+        func place(_ s: Double, far: Bool) -> (p: CGPoint, depth: Double, angle: Double) {
+            let t = .pi / 2 - turn(s - front)
             let ex = rx * cos(t), ey = ry * sin(t)
             let p = CGPoint(x: cx + ex * cos(tilt) - ey * sin(tilt), y: cy + ex * sin(tilt) + ey * cos(tilt))
             // The track's direction there, for the letter's tilt.
             let dx = rx * sin(t), dy = -ry * cos(t)
             var ang = atan2(dx * sin(tilt) + dy * cos(tilt), dx * cos(tilt) - dy * sin(tilt)) * 180 / .pi
-            if ang > 90 { ang -= 180 } else if ang < -90 { ang += 180 }
+            // The near half reads along the track, the far half the other way round (kept
+            // upright). They change over where the ring turns away, a whole word at a time.
+            if far { ang += 180 }
+            if ang > 180 { ang -= 360 }
             return (p, sin(t), ang)
         }
         // The track.
@@ -82,18 +114,30 @@ struct OrbitStyle: LyricStyle {
         axis.addLine(to: CGPoint(x: cx, y: cy + ry * 2))
         ctx.stroke(axis, with: .color(a.text.opacity(0.07)), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
         // Letters back to front.
-        let placed = glyphs.map { g in (g, place(g.x + g.w / 2)) }.filter { abs($0.0.x - front) < perRadian * .pi * 0.98 }
+        var words: [Int: (Double, Double)] = [:]
+        for g in glyphs {
+            let id = g.k * 10_000 + g.word
+            let span = words[id] ?? (g.x, g.x + g.w)
+            words[id] = (min(span.0, g.x), max(span.1, g.x + g.w))
+        }
+        func far(_ g: Glyph) -> Bool {
+            guard let span = words[g.k * 10_000 + g.word] else { return false }
+            return abs((span.0 + span.1) / 2 - front) > along[steps / 2]
+        }
+        let placed = glyphs.filter { abs($0.x + $0.w / 2 - front) < reach }.map { g in (g, place(g.x + g.w / 2, far: far(g))) }
         for (g, pl) in placed.sorted(by: { $0.1.depth < $1.1.depth }) {
             let near = (pl.depth + 1) / 2
             let scale = 0.38 + 0.62 * near * near
             let fade = 0.12 + 0.88 * pow(near, 1.8)
+            // Sitting on the track: lifted along the letter's own up, which turns with it.
+            let lift = S * 0.3 * scale, up = pl.angle * .pi / 180
             let w = lines[g.k].words[g.word]
             let colour: Color
             if g.k == cur { colour = w.start > c.time ? a.dim : (w.end > c.time ? a.highlight : a.text) }
             else { colour = g.k < cur ? a.text : a.dim }
             let cjk = GlowWords.isCJK(lines[g.k].text)
             ctx.word(g.s, font: MotionFont.serif(S, cjk: cjk, weight: .semibold, override: a.fontName), color: colour,
-                     at: CGPoint(x: pl.p.x, y: pl.p.y - S * 0.3 * scale), rotation: pl.angle, scale: scale, opacity: fade)
+                     at: CGPoint(x: pl.p.x + lift * sin(up), y: pl.p.y - lift * cos(up)), rotation: pl.angle, scale: scale, opacity: fade)
         }
     }
 }
