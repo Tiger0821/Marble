@@ -14,7 +14,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 2.0.1 (build 28), published as a GitHub release: lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 2.0.2 (build 29), published as a GitHub release: lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
 - `swift test`: 210 tests, all passing (143 LyricsCore, 34 UpdateCore, 33 SongPickCore).
@@ -45,6 +45,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **A small fix on the updater** (2.0.2). An update now only has to be Marble's app (same bundle id) with an intact code signature; it no longer has to be signed by the same Apple team as the copy running. Releases are packaged with the maintainer's certificate, which other people's copies don't share, so the old rule refused every update ("isn't signed by the same developer"). The Ed25519 signature on the zip is what proves it's ours. Copies on 2.0 and 2.0.1 still have the old check and need one manual install of 2.0.2.
 - **Orbit's letters no longer pile up** (2.0.1). A friend's copy showed words squashed together
   at the ends of the ring. Orbit turned a fixed angle per letter, but the ring's ends are much
   shorter on screen per degree than its front, and letters there are drawn about half size, so
