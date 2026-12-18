@@ -33,7 +33,7 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   static backup wallpaper; and **Restore Original Wallpaper**, which turns Marble off and puts back
   the desktop picture you had before it (other Spaces switch back as you visit them; turn Marble
   back on there).
-- **Lyrics** sit on the wallpaper, in a column beside the bust, and move in one of 16 ways
+- **Lyrics** sit on the wallpaper, in a column beside the bust, and move in one of 17 ways
   (Settings › Lyrics › Motion: a menu in two groups, Words and Scenes, with ◀ ▶ buttons to step
   through them and a line about each). **Glow** (the default; `GlowStyle`, motion in
   `LyricsCore/GlowWords.swift`): each word is hidden until it is sung, then flies into its place
@@ -59,6 +59,8 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   (`Lyrics/Motions/`, drawn with SwiftUI `Canvas`; shared pieces in `MotionKit.swift`) are
   Marble's own takes on more folia-major styles, looked at only. Words: **Quiet** (one line held
   still, a short cross-fade), **Lean** (phrases slide in one under another and lean into italics),
+  **Shout** (`ShoutWords.swift`: one or two words at a time, huge and heavy in the middle; the
+  last chunk floats up small, the next waits below),
   **Steps** (phrases walk down a staircase of guide lines through cloud), **Drift** (letters land
   as they're sung, then drift away), **Orbit** (the lyrics run along a tilted ring that turns
   smoothly with the singing, the word being sung at the front: it follows each word's timing,
