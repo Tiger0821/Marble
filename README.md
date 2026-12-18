@@ -107,12 +107,14 @@ when they cover where it goes). It turns by itself; drag it, point at a country 
 and then:
 - **click a country** for a song from its top 100: the globe turns to it, drops a pin, dives in
   and the song starts as it does;
-- **Random country** (with a die drawn in 2.5D, `Die`, that jumps about when the pointer comes
-  onto it) spins it twice round first, slowly at first, rapid, then a long slowing down (the name
+- **Random country** (with a die, `Die` in `Toys.swift`: a small cube drawn in 3D, lit and in
+  perspective, that rolls over onto another face, bouncing, when the pointer comes onto it) spins it twice round first, slowly at first, rapid, then a long slowing down (the name
   under it flicking through the countries passing the middle), and lands on a random country with
   an Apple Music chart;
-- **For you** (its sparkles in a turning blue-violet-rose gradient) turns to your own country and
-  draws from your habits (the pools below).
+- **For you** (with `Sparkle`: a four-pointed star cut like a gem, in 3D, in a turning
+  blue-violet-rose gradient, rocking gently; on hover it spins twice round, wobbling and swelling,
+  as two little ones circle it) turns to your own country and draws from your habits (the pools
+  below).
 
 After that song comes another from the same country (or For you), and so on, until you close the
 song bar or play something else in Music. A click outside the globe, **Cancel** (red words,
@@ -259,7 +261,7 @@ Draw a Song tools (none talk to Music):
 .build/release/Marble --wall-globe /tmp/w --select jp --times 2,3.9,5.4   # the show at those seconds (--for-you)
 .build/release/Marble --song-bar /tmp/b.png --phase playing        # the song bar (drawing, playing, note)
 .build/release/Marble --song-bar-genie /tmp/g --times 0,0.3,0.6     # the bar going into the Dock
-.build/release/Marble --wall-stage /tmp/s.png --hop 0.2 --cancel-hover   # the die mid-jump, Cancel under the pointer
+.build/release/Marble --wall-stage /tmp/s.png --hop 0.2 --star 0.3 --cancel-hover   # the die mid-roll, the star mid-spin
 .build/release/Marble --songs-settings /tmp/s.png              # Settings › Songs, rendered offscreen
 .build/release/Marble --song-feeds tw                          # Taiwan's chart and one artist's songs: counts
 ```

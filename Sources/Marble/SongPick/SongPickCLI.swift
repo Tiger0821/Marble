@@ -6,7 +6,7 @@ import SongPickCore
 ///
 ///   Marble --wall-globe <out-prefix> [--select jp] [--for-you] [--times 0.4,2,3.9,5] [--size 1512x982]
 ///       Renders frames of the globe show on the wallpaper (<out-prefix>-<t>.png), over a grey wallpaper.
-///   Marble --wall-stage <out.png> [--hover jp] [--lon 120] [--hop 0.2] [--cancel-hover]
+///   Marble --wall-stage <out.png> [--hover jp] [--lon 120] [--hop 0.2] [--star 0.3] [--cancel-hover]
 ///       Renders the globe to pick from on the wallpaper.
 ///   Marble --song-bar <out.png> [--phase drawing|playing|note] [--scale 2]
 ///       Renders the song bar with an invented song.
@@ -51,8 +51,11 @@ enum SongPickCLI {
                 stage.state.mode = .picking
                 stage.state.shownAt = .distantPast
                 stage.state.buttons = true
-                // The die that many seconds into a jump; Cancel under the pointer.
-                if let t = value("--hop").flatMap(Double.init) { stage.state.dieHop = Date().addingTimeInterval(-t) }
+                // The die that many seconds into a roll, the star into its spin; Cancel under the pointer.
+                if let t = value("--hop").flatMap(Double.init) {
+                    stage.state.dieRoll = DieRoll(turnsX: 1.25, turnsZ: 0.5, start: Date().addingTimeInterval(-t))
+                }
+                if let t = value("--star").flatMap(Double.init) { stage.state.starHop = Date().addingTimeInterval(-t) }
                 stage.state.cancelHover = args.contains("--cancel-hover")
                 let content = GlobeStageView(model: stage.model, state: stage.state, stage: stage)
                     .frame(width: 1512, height: 982)

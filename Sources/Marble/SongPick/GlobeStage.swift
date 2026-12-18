@@ -262,12 +262,12 @@ final class StageState: ObservableObject {
     @Published var shownAt = Date()
     @Published var closingAt: Date?
     @Published var buttons = false
-    /// The die on Random country last started to jump.
-    @Published var dieHop = Date.distantPast
+    /// The die on Random country: its last roll.
+    @Published var dieRoll = DieRoll()
+    /// For you's star last started to spin.
+    @Published var starHop = Date.distantPast
     /// The pointer is on Cancel.
     @Published var cancelHover = false
-    /// The pointer is on For you.
-    @Published var forYouHover = false
 }
 
 /// A window on the wallpaper that takes clicks (and, when `keyable`, Esc) without taking focus
@@ -321,23 +321,27 @@ struct GlobeStageView: View {
                     HStack(spacing: 10) {
                         Button { stage.random() } label: {
                             HStack(spacing: 8) {
-                                Die(hop: state.dieHop).frame(width: 20, height: 20)
+                                Die(roll: state.dieRoll).frame(width: 22, height: 22)
                                 Text("Random country")
                             }
                         }
                         .buttonStyle(WallPill(prominent: true))
                         .focusable(false)
-                        .hapticHover(!model.flat) { inside in if inside { state.dieHop = Date() } }
+                        .hapticHover(!model.flat) { inside in
+                            if inside, !state.dieRoll.rolling(at: Date()) { state.dieRoll = state.dieRoll.next(at: Date()) }
+                        }
                         .modifier(PopIn(shown: state.buttons, order: 0))
                         Button { stage.forYou() } label: {
                             HStack(spacing: 7) {
-                                GradientSparkles(hover: state.forYouHover)
+                                Sparkle(hop: state.starHop).frame(width: 24, height: 24)
                                 Text("For you")
                             }
                         }
                         .buttonStyle(WallPill(prominent: false))
                         .focusable(false)
-                        .hapticHover(!model.flat) { state.forYouHover = $0 }
+                        .hapticHover(!model.flat) { inside in
+                            if inside, Date().timeIntervalSince(state.starHop) > Sparkle.length { state.starHop = Date() }
+                        }
                         .modifier(PopIn(shown: state.buttons, order: 1))
                     }
                     Button { stage.close() } label: { Label("Cancel", systemImage: "xmark") }
@@ -444,29 +448,6 @@ private struct PopIn: ViewModifier {
             .offset(y: shown ? 0 : 14)
             .animation(shown ? .spring(response: 0.45, dampingFraction: 0.58).delay(0.18 + 0.07 * Double(order))
                              : .easeOut(duration: 0.16), value: shown)
-    }
-}
-
-/// For you's sparkles in a blue → violet → rose gradient that slowly turns.
-private struct GradientSparkles: View {
-    /// The pointer is on the button: they grow and give a twist.
-    var hover = false
-
-    static let colors = [Color(red: 0.30, green: 0.56, blue: 1.0), Color(red: 0.58, green: 0.45, blue: 1.0),
-                         Color(red: 0.86, green: 0.45, blue: 0.90), Color(red: 1.0, green: 0.50, blue: 0.60)]
-
-    var body: some View {
-        TimelineView(.animation) { tl in
-            let a = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6) / 6 * 2 * .pi
-            Image(systemName: "sparkles")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(LinearGradient(colors: Self.colors,
-                                                startPoint: UnitPoint(x: 0.5 - 0.5 * cos(a), y: 0.5 - 0.5 * sin(a)),
-                                                endPoint: UnitPoint(x: 0.5 + 0.5 * cos(a), y: 0.5 + 0.5 * sin(a))))
-        }
-        .scaleEffect(hover ? 1.3 : 1)
-        .rotationEffect(.degrees(hover ? 18 : 0))
-        .animation(.spring(response: 0.3, dampingFraction: 0.45), value: hover)
     }
 }
 
