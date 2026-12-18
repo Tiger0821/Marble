@@ -124,7 +124,7 @@ struct SongsSettingsView: View {
             }
 
             HStack(spacing: 10) {
-                Toggle("Shortcut in any app: left ⌘ and right ⌘ together show the globe", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))
+                Toggle("Shortcut in any app: left ⌘ and right ⌘ together show the globe (again to close it)", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))
                 if MainActor.assumeIsolated({ SongDraw.shared.hotKeyNeedsAccess }) {
                     Text("In other apps it needs Accessibility (above).").font(.callout).foregroundStyle(.orange)
                 }

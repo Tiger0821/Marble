@@ -99,8 +99,8 @@ The preview only draws while you can see it.
 ## Draw a Song (`Sources/Marble/SongPick`, `Sources/SongPickCore`)
 
 **Draw a Song…** in the menu bar menu (or left ⌘ and right ⌘ held together, anywhere:
-`CommandChord`, which looks only at the modifier keys and needs Accessibility in other apps) is
-the one way in: a dotted globe in
+`CommandChord`, which looks only at the modifier keys and needs Accessibility in other apps;
+let one go and press it again, or both again, to close it) is the one way in: a dotted globe in
 the middle of the wallpaper (`GlobeStage`: a see-through window just above the desktop icons and
 under every other window, since the wallpaper's own window can't take clicks; over the windows
 when they cover where it goes). It turns by itself; drag it, point at a country for its name,

@@ -2,7 +2,8 @@ import Foundation
 
 /// Both ⌘ keys held down together, left and right: Draw a Song's shortcut. Fed the modifier
 /// flags' raw value each time a modifier key goes down or up (only those: no other key is
-/// looked at). Fires once as the second ⌘ goes down, and again only after both are let go.
+/// looked at). Fires each time the second ⌘ goes down: holding one and pressing the other again
+/// fires again (the globe opens, then closes).
 public struct CommandChord {
     /// The device-dependent bits for each ⌘ key (IOKit's NX_DEVICELCMDKEYMASK, NX_DEVICERCMDKEYMASK).
     public static let leftCommand: UInt = 0x08
@@ -17,12 +18,12 @@ public struct CommandChord {
     /// True when this change makes the chord.
     public mutating func update(_ flags: UInt) -> Bool {
         let both = Self.leftCommand | Self.rightCommand
-        let down = flags & both
-        if down == 0 {
+        guard flags & both == both else {
             armed = true
             return false
         }
-        guard armed, down == both, flags & Self.others == 0 else { return false }
+        // Both still down as another modifier goes down or up: not a new press.
+        guard armed, flags & Self.others == 0 else { return false }
         armed = false
         return true
     }

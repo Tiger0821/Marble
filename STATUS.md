@@ -14,7 +14,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.15.3 (build 22): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.15.4 (build 23): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
 - `swift test`: 208 tests, all passing (143 LyricsCore, 34 UpdateCore, 31 SongPickCore).
@@ -45,6 +45,9 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Both ⌘ keys close the globe too** (1.15.4). The user asked to close it by letting go of one
+  ⌘ and pressing it again while holding the other: `CommandChord` now fires each time the
+  second ⌘ goes down (not only after both are let go), and the globe toggles.
 - **The globe: always plays on, red Cancel, gradient For you, trackpad ticks** (1.15.3). The user
   asked to drop the Keep playing switch (it should always keep playing), to put Close in its
   place as a red Cancel, to colour For you like Gemini's blue-violet-rose (our own slowly turning

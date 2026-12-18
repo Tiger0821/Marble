@@ -346,15 +346,19 @@ final class CommandChordTests: XCTestCase {
     let l = CommandChord.leftCommand, r = CommandChord.rightCommand
     let command: UInt = 1 << 20, shift: UInt = 1 << 17
 
-    func testBothCommandKeysFireOnce() {
+    func testEachSecondCommandKeyDownFires() {
         var c = CommandChord()
         XCTAssertFalse(c.update(command | l))           // left down
-        XCTAssertTrue(c.update(command | l | r))        // right down too
-        XCTAssertFalse(c.update(command | r))           // left up
-        XCTAssertFalse(c.update(command | l | r))       // left down again: still held, no second time
+        XCTAssertTrue(c.update(command | l | r))        // right down too: opens
+        XCTAssertFalse(c.update(command | l | r | shift))   // Shift while both are held: not a new press
+        XCTAssertFalse(c.update(command | l | r))
+        XCTAssertFalse(c.update(command | r))           // left up, right still held
+        XCTAssertTrue(c.update(command | l | r))        // left down again: closes
+        XCTAssertFalse(c.update(command | l))           // right up
+        XCTAssertTrue(c.update(command | l | r))        // right down again
         XCTAssertFalse(c.update(0))                     // all up
         XCTAssertFalse(c.update(command | r))
-        XCTAssertTrue(c.update(command | l | r))        // again after letting go
+        XCTAssertTrue(c.update(command | l | r))        // and from nothing again
     }
 
     func testOneCommandKeyOrOtherModifiersDoNot() {
