@@ -19,6 +19,13 @@ final class SongDraw {
     private(set) lazy var globe = GlobePanel()
     /// The globe shown on the wallpaper.
     private let wallGlobe = WallpaperGlobe()
+    /// The country picker on the wallpaper.
+    private lazy var picker: WallpaperPicker = {
+        let p = WallpaperPicker()
+        p.onPick = { [weak self] row, view in self?.spinGlobe(to: row, from: view, chosen: true) }
+        p.onRandom = { [weak self] view in self?.spinGlobe(from: view) }
+        return p
+    }()
     private weak var wallpaper: WallpaperController?
     private var lastWasWorld = false
     private var hotKeys: [HotKey] = []
@@ -96,13 +103,25 @@ final class SongDraw {
 
     /// Whether the main screen's wallpaper is on and can be seen (not covered by windows).
     var wallpaperCanShow: Bool {
-        Settings.shared.wallpaperOn && wallpaper?.primaryContainer != nil && wallpaper?.primaryVisible == true
+        Settings.shared.wallpaperOn && wallpaper?.primaryContainer != nil && wallpaper?.primaryOnScreen == true
+    }
+
+    /// The country picker: on the wallpaper, in the middle, when it can be seen; else the globe
+    /// in its panel at the top right.
+    func chooseCountry() {
+        guard !wallGlobe.running else { return }
+        if wallpaperCanShow, let screen = wallpaper?.primaryContainer?.window?.screen ?? NSScreen.screens.first {
+            globe.hide()
+            picker.show(on: screen)
+        } else {
+            globe.show()
+        }
     }
 
     /// Spins the globe on the wallpaper to `row` (a random country with a chart when nil), dives
     /// into it and plays a song from its chart as it does. When nobody can see the wallpaper, the
     /// globe spins in its panel instead.
-    func spinGlobe(to row: Int? = nil) {
+    func spinGlobe(to row: Int? = nil, from view: Globe.View? = nil, chosen: Bool = false) {
         guard !drawing, !wallGlobe.running else { return }
         let map = WorldMap.shared
         let rows = map.countries.indices.filter { map.countries[$0].chart }
@@ -114,7 +133,10 @@ final class SongDraw {
         }
         globe.hide()
         card.hide()
-        wallGlobe.run(in: container, to: target)
+        // From the picker (or ⌃⌥⌘G while it's open): the show takes over where it faces.
+        let start = view ?? (picker.isVisible ? picker.model.view(at: Date()) : nil)
+        if picker.isVisible { picker.handOff() }
+        wallGlobe.run(in: container, to: target, from: start, chosen: chosen)
         draw(.country(map.countries[target].code), on: WorldPresenter(card: card, globe: wallGlobe))
     }
 

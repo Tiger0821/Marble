@@ -14,7 +14,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.14 (build 17): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.14.1 (build 18): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
 - `swift test`: 205 tests, all passing (143 LyricsCore, 34 UpdateCore, 28 SongPickCore).
@@ -44,6 +44,14 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   be installed by hand once.
 
 ## Done recently (newest first)
+
+- **Choose a Country on the wallpaper** (1.14.1). The user asked why the picker was still at the
+  side: Choose a Country… now shows the globe in the middle of the wallpaper (`WallpaperPicker`,
+  a window just above the desktop icons), drawn exactly like the show (`GlobeFrame`,
+  `GlobeLayout`), so a click hands over without a jump. The panel is only for when the wallpaper
+  is covered (now judged by the window's occlusion, `primaryOnScreen`, not by whether it
+  animates). On 1.14 the user's first ⌃⌥⌘G worked: a chart song not in their library started in
+  the background through Accessibility, with no fallback logged.
 
 - **The globe on the wallpaper; chart songs start in the background** (1.14). The user wanted the
   globe on the wallpaper itself for a few seconds, fading into the country, the song just playing

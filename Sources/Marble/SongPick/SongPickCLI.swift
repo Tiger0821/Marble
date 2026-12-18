@@ -10,6 +10,8 @@ import SongPickCore
 ///       Renders the globe panel; --bench times drawing the globe.
 ///   Marble --wall-globe <out-prefix> [--select jp] [--times 0.4,2,3.9,5] [--size 1512x982]
 ///       Renders frames of the globe show on the wallpaper (<out-prefix>-<t>.png), over a grey wallpaper.
+///   Marble --wall-picker <out.png> [--hover jp] [--lon 120]
+///       Renders the country picker on the wallpaper.
 ///   Marble --songs-settings <out.png>
 ///       Renders Settings › Songs offscreen.
 ///   Marble --song-feeds [cc]
@@ -30,6 +32,26 @@ enum SongPickCLI {
                 let dims = (value("--size") ?? "1512x982").split(separator: "x").compactMap { Double($0) }
                 wallGlobe(out: out, select: value("--select") ?? "jp", times: times,
                           size: CGSize(width: dims.first ?? 1512, height: dims.last ?? 982))
+            }
+            return true
+        }
+        if let out = value("--wall-picker") {
+            MainActor.assumeIsolated {
+                let picker = WallpaperPicker()
+                picker.model.flat = true
+                let map = WorldMap.shared
+                picker.model.hovered = value("--hover").flatMap(map.index(of:))
+                picker.model.motion = .still(Globe.View(lat: 25, lon: value("--lon").flatMap(Double.init) ?? 110))
+                picker.state.shownAt = .distantPast
+                picker.state.buttons = true
+                let content = WallpaperPickerView(model: picker.model, state: picker.state, picker: picker)
+                    .frame(width: 1512, height: 982)
+                    .background(Color(white: 0.45))
+                let renderer = ImageRenderer(content: content)
+                renderer.scale = 1
+                guard let image = renderer.cgImage else { print("couldn't render"); return }
+                try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+                print("wrote \(out)")
             }
             return true
         }
@@ -137,7 +159,7 @@ enum SongPickCLI {
         for t in times {
             let content = Canvas { ctx, sz in
                 ctx.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(white: 0.45)))
-                WallpaperGlobeView.draw(ctx, size: sz, show: show, t: t)
+                show.frame(at: t).draw(ctx, size: sz)
             }
             .frame(width: size.width, height: size.height)
             let renderer = ImageRenderer(content: content)

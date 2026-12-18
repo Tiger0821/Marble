@@ -34,6 +34,13 @@ final class WallpaperController: NSObject {
         didSet { if primaryCovered != oldValue { updatePaused() } }
     }
 
+    /// Whether some of the main screen's wallpaper can be seen: it's on and not all covered by
+    /// windows (whether or not it's animating).
+    var primaryOnScreen: Bool {
+        guard let e = entries.first(where: { $0.view.superview === primaryContainer }) else { return false }
+        return e.window.isVisible && e.window.occlusionState.contains(.visible)
+    }
+
     init(engine: Engine) {
         self.engine = engine
         super.init()

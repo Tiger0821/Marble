@@ -125,10 +125,13 @@ it flicking through the countries passing the middle), stops on a random country
 Music chart, drops a pin, then dives into the country, which spreads out as points of light and
 fades back into the wallpaper as a song from its top 100 starts. About 6½ s in all, shorter
 without the dive with Reduce Motion on. The card at the top right follows and goes 4 s later.
-**Choose a Country…** opens the globe in a floating panel (`GlobePanel`) to pick by hand: drag it,
-point at a country for its name, click one, and the panel closes and the wallpaper globe lands on
-it. Countries without a chart are dim. When the wallpaper can't be seen (covered by windows, or
-turned off) the globe spins in the panel instead. A country's chart is drawn on its own, loved
+**Choose a Country…** shows the same globe on the wallpaper, in the same place, to pick by hand
+(`WallpaperPicker`: a see-through window just above the desktop icons and under every other
+window, since the wallpaper's own window can't take clicks). Drag it, point at a country for its
+name, click one, and the show takes over from where the globe faces, turning to it and diving in.
+Random country spins it; a click outside the globe, Close or Esc closes it. Countries without a
+chart are dim. When the wallpaper can't be seen (covered by windows, or turned off), both use the
+globe in a floating panel at the top right instead (`GlobePanel`). A country's chart is drawn on its own, loved
 artists weighing more, and songs you already own play straight away. The map is Natural
 Earth's 1:110m countries (public domain): `tools/worldmap/make_worldmap.py` turns it into 20,000
 evenly spread dots (5,768 on land, each with its country, plus a ring for small places such as

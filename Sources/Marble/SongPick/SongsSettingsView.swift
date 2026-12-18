@@ -46,7 +46,7 @@ struct SongsSettingsView: View {
                         .keyboardShortcut(.defaultAction)
                     Button("Spin the Globe") { MainActor.assumeIsolated { SongDraw.shared.spinGlobe() } }
                         .controlSize(.large)
-                    Button("Choose a Country…") { MainActor.assumeIsolated { SongDraw.shared.globe.show() } }
+                    Button("Choose a Country…") { MainActor.assumeIsolated { SongDraw.shared.chooseCountry() } }
                         .buttonStyle(.link)
                 }
             }

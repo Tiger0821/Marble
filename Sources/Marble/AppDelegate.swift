@@ -351,7 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
             world.keyEquivalentModifierMask = [.control, .option, .command]
         }
         menu.addItem(world)
-        let choose = item("Choose a Country…", checked: false) { SongDraw.shared.globe.show() }
+        let choose = item("Choose a Country…", checked: false) { SongDraw.shared.chooseCountry() }
         choose.image = NSImage(systemSymbolName: "mappin.and.ellipse", accessibilityDescription: nil)
         menu.addItem(choose)
         menu.addItem(.separator())
