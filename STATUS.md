@@ -1,6 +1,6 @@
 # What we're doing on Marble
 
-_Last updated 2026-12-17. Read this first; [README.md](README.md) explains how things work.
+_Last updated 2026-12-18. Read this first; [README.md](README.md) explains how things work.
 When you start or finish something, update this file in the same commit._
 
 ## Marble in one paragraph
@@ -14,10 +14,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.11.1 (build 14): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.12 (build 15): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
-  the beat, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
-- `swift test`: 177 tests, all passing (143 LyricsCore, 34 UpdateCore).
+  the beat, Draw a Song, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
+- `swift test`: 196 tests, all passing (143 LyricsCore, 34 UpdateCore, 19 SongPickCore).
 
 ## In progress
 
@@ -44,6 +44,20 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   be installed by hand once.
 
 ## Done recently (newest first)
+
+- **Draw a Song** (1.12). The user pointed at a Threads post (it wouldn't load: Threads refuses
+  automated visits) about drawing songs at random to play in Apple Music, from your listening
+  habits and your country's top songs. Our own version: ⌃⌥⌘D or the menu bar's Draw a Song spins a
+  reel on a small card and starts one song in Music, picked from favourites, songs to rediscover,
+  the country's Apple Music chart and new songs by the artists you play most, mixed by a
+  Familiar ↔ New slider (Settings › Songs). Library songs play straight away through AppleScript;
+  catalogue songs open on their page in Music (playing them by themselves needs MusicKit, which
+  needs the paid developer program, so it's not used). All free: Apple's chart feed and iTunes
+  Search, no keys. A listening log from the players' notices catches songs streamed but never
+  added. Picking logic in `Sources/SongPickCore` (tested with invented songs); the app side in
+  `Sources/Marble/SongPick`; see README › Draw a Song. Not yet tried on the user's Music library:
+  the first real draw will ask nothing new (Marble already has Automation access to Music), but
+  whether a catalogue song starts playing by itself after opening is still to be seen.
 
 - **Motions: no flicker, no cut edges** (1.11.1). The user saw Layers flicker and lines sliced
   off at the edge (割裂). A scan renders 0.5 s at 60 fps across two line changes and flags a frame

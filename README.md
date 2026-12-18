@@ -89,9 +89,39 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   lyrics to match (by up to 2 s): a check every second until 5 agree, then every 30 s for 5 more,
   then that song is done.
   Your own −0.5 s / +0.5 s nudge wins.
+- **Songs**: Draw a Song (see below): the Familiar ↔ New mix, whose charts, reading the library
+  again, remembering listening (with Forget) and the ⌃⌥⌘D shortcut.
 - **About**: version and updates (see below), photo, model, GPU, shortcuts and credits.
 
 The preview only draws while you can see it.
+
+## Draw a Song (`Sources/Marble/SongPick`, `Sources/SongPickCore`)
+
+**Draw a Song** in the menu bar menu (or ⌃⌥⌘D anywhere) picks one song and starts it in Music.
+A small card at the top right spins a reel of songs that slows down and stops on the pick, with
+why it was picked ("#3 in Taiwan right now", "Played 25 times · not since March"). It never takes
+focus and hides by itself.
+
+The pick comes from four pools (`SongPicker`), mixed by Settings › Songs' Familiar ↔ New slider:
+**favourites** (played a lot lately, favourited or rated highly), **rediscover** (once played a
+lot, not for two months), the country's **chart** (Apple's free most-played feed, up to 100
+songs; artists you love climb it) and **new by your artists** (iTunes Search songs by the artists
+you play most that aren't in your library or your listening). Songs heard or drawn in the last
+6 hours, and songs skipped again and again, sit out.
+
+What it knows, kept in `Application Support/Marble/Songs` on this Mac only:
+- the Music library (`MusicScripts.library`: one AppleScript request per property for every
+  checked song; disliked and unplayable songs left out), read again on a draw when older than
+  12 hours. Music is opened in the background for it if needed.
+- the listening log (`ListeningRecorder`): how long each song really played in Music or Spotify,
+  from the players' "playback changed" notices, pauses left out. It catches Apple Music songs
+  streamed without being added to the library.
+- the chart and artist songs, cached for 6 hours and 3 days.
+
+A library song plays straight away (`play` by persistent ID). A song only in the catalogue opens
+on its page in Music (`music://music.apple.com/…`), where you press play: starting a catalogue
+song by itself needs MusicKit, which needs a paid developer account. Apple is sent only the
+country code and the names of your most-played artists.
 
 ## Updates (`Updater.swift`, `UpdateController.swift`, `Sources/UpdateCore`)
 
@@ -179,6 +209,14 @@ and drops to half frame rate when idle.
 ~/Applications/Marble.app/Contents/MacOS/Marble --listen   # beats heard from Music/Spotify as they play (asks for audio permission once)
 .build/release/Marble --voice song.m4a                 # how much singing is heard, every half second
 .build/release/Marble --align song.m4a "Artist" "Title" --shift 2   # lyrics moved 2 s late: does listening put them back?
+```
+
+Draw a Song tools (none talk to Music):
+
+```bash
+.build/release/Marble --song-card /tmp/c.png --phase landed     # the card (spinning, landing, landed, nothing)
+.build/release/Marble --songs-settings /tmp/s.png              # Settings › Songs, rendered offscreen
+.build/release/Marble --song-feeds tw                          # Taiwan's chart and one artist's songs: counts
 ```
 
 Update tools: run them from inside an app bundle, since the updater updates the app it runs from.

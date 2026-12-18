@@ -9,6 +9,7 @@ final class ListeningRecorder {
     private let data = SongPickData.shared
     private var trackers: [PlayerKind: ListenTracker] = [:]
     private var observers: [NSObjectProtocol] = []
+    private var quitObserver: NSObjectProtocol?
     private var settingsObserver: NSObjectProtocol?
 
     func start() {
@@ -32,6 +33,16 @@ final class ListeningRecorder {
                 MainActor.assumeIsolated { self?.notice(p, info) }
             })
         }
+        // A player that quits doesn't always say it stopped: end its song then, or the time
+        // until the next song would count as listening.
+        quitObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+            MainActor.assumeIsolated {
+                guard let self, let p = PlayerKind.allCases.first(where: { $0.bundleID == id }) else { return }
+                if let done = self.trackers[p]?.flush(at: Date()) { self.data.record(done) }
+            }
+        }
     }
 
     private func stopListening() {
@@ -39,6 +50,8 @@ final class ListeningRecorder {
         let dnc = DistributedNotificationCenter.default()
         observers.forEach(dnc.removeObserver)
         observers.removeAll()
+        if let quitObserver { NSWorkspace.shared.notificationCenter.removeObserver(quitObserver) }
+        quitObserver = nil
         trackers.removeAll()
     }
 

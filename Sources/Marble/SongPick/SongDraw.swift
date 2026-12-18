@@ -142,8 +142,12 @@ final class SongDraw {
                 return .failed("Marble isn't allowed to use Music: System Settings › Privacy & Security › Automation")
             case .failure(let e): return .failed(e.message)
             }
-        case .catalog(_, let url):
+        case .catalog(_, let link):
             guard let app = musicURL else { return .failed("Music isn't installed") }
+            // music://music.apple.com/… is Music's own form of the song's link.
+            var c = URLComponents(url: link, resolvingAgainstBaseURL: false)
+            c?.scheme = "music"
+            let url = c?.url ?? link
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
             config.addsToRecentItems = false
