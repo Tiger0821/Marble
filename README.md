@@ -91,17 +91,35 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   Your own −0.5 s / +0.5 s nudge wins.
 - **Songs**: Draw a Song and the globe (see below): the Familiar ↔ New mix, whose charts, reading
   the library again, remembering listening (with Forget), Accessibility for starting chart songs
-  in the background, and the ⌃⌥⌘D / ⌃⌥⌘G shortcuts.
+  in the background, Keep playing, and the ⌃⌥⌘D shortcut.
 - **About**: version and updates (see below), photo, model, GPU, shortcuts and credits.
 
 The preview only draws while you can see it.
 
 ## Draw a Song (`Sources/Marble/SongPick`, `Sources/SongPickCore`)
 
-**Draw a Song** in the menu bar menu (or ⌃⌥⌘D anywhere) picks one song and starts it in Music.
-A small card at the top right spins a reel of songs that slows down and stops on the pick, with
-why it was picked ("#3 in Taiwan right now", "Played 25 times · not since March"). It never takes
-focus and hides by itself.
+**Draw a Song…** in the menu bar menu (or ⌃⌥⌘D anywhere) is the one way in: a dotted globe in
+the middle of the wallpaper (`GlobeStage`: a see-through window just above the desktop icons and
+under every other window, since the wallpaper's own window can't take clicks; over the windows
+when they cover where it goes). It turns by itself; drag it, point at a country for its name,
+and then:
+- **click a country** for a song from its top 100: the globe turns to it, drops a pin, dives in
+  and the song starts as it does;
+- **Random country** spins it twice round first (the name under it flicking through the countries
+  passing the middle) and lands on a random country with an Apple Music chart;
+- **For you** turns to your own country and draws from your habits (the pools below);
+- **Keep playing** (also in the bar, and in Settings › Songs): after the song, another from the
+  same country (or For you), and so on.
+
+A click outside the globe, Close or Esc closes it. Countries without a chart are dim. The show
+lasts about 6½ s for a random country and 4 s for one you clicked, without the dive with Reduce
+Motion on. The globe then fades back into the wallpaper and the **song bar** (`SongBar`) shows
+at the bottom of the wallpaper: the cover, the song and why it was drawn ("#3 in Taiwan right
+now", "Played 25 times · not since March"), pause, next (another from the same place), Keep
+playing, the globe and close. A click on the song opens it in Music. It stays while the song
+plays and goes when Music moves on to something else; when windows covered the globe it floats
+over them for a few seconds first. With Keep playing on it looks each second at how much is
+left (`MusicScripts.spot`), gets the next song ready 25 s before the end and starts it at the end.
 
 The pick comes from four pools (`SongPicker`), mixed by Settings › Songs' Familiar ↔ New slider:
 **favourites** (played a lot lately, favourited or rated highly), **rediscover** (once played a
@@ -119,19 +137,7 @@ What it knows, kept in `Application Support/Marble/Songs` on this Mac only:
   streamed without being added to the library.
 - the chart and artist songs, cached for 6 hours and 3 days.
 
-**Spin the Globe** (menu bar, or ⌃⌥⌘G anywhere) shows a dotted globe right on the wallpaper
-(`WallpaperGlobe`, above the bust and the lyrics): it fades in, spins twice round (the name under
-it flicking through the countries passing the middle), stops on a random country with an Apple
-Music chart, drops a pin, then dives into the country, which spreads out as points of light and
-fades back into the wallpaper as a song from its top 100 starts. About 6½ s in all, shorter
-without the dive with Reduce Motion on. The card at the top right follows and goes 4 s later.
-**Choose a Country…** shows the same globe on the wallpaper, in the same place, to pick by hand
-(`WallpaperPicker`: a see-through window just above the desktop icons and under every other
-window, since the wallpaper's own window can't take clicks). Drag it, point at a country for its
-name, click one, and the show takes over from where the globe faces, turning to it and diving in.
-Random country spins it; a click outside the globe, Close or Esc closes it. Countries without a
-chart are dim. When the wallpaper can't be seen (covered by windows, or turned off), both use the
-globe in a floating panel at the top right instead (`GlobePanel`). A country's chart is drawn on its own, loved
+A country's chart is drawn on its own, loved
 artists weighing more, and songs you already own play straight away. The map is Natural
 Earth's 1:110m countries (public domain): `tools/worldmap/make_worldmap.py` turns it into 20,000
 evenly spread dots (5,768 on land, each with its country, plus a ring for small places such as
@@ -146,8 +152,7 @@ is still reachable), selects the song's row (Music's own `detailsScroller`/`trac
 identifiers; the row Music selects for the link, else by title or track number,
 `MusicPage.row`) and presses its Play button. On the globe, the page is opened while the globe
 spins and Play is pressed as it dives in. Without the permission, or if Music changes, the song
-opens on its page in Music (`music://music.apple.com/…`) to press play. A click on the card opens
-the song in Music. Apple is sent only the country code and the names of your most-played artists.
+opens on its page in Music (`music://music.apple.com/…`) to press play. Apple is sent only the country code and the names of your most-played artists.
 
 ## Updates (`Updater.swift`, `UpdateController.swift`, `Sources/UpdateCore`)
 
@@ -240,10 +245,10 @@ and drops to half frame rate when idle.
 Draw a Song tools (none talk to Music):
 
 ```bash
-.build/release/Marble --song-card /tmp/c.png --phase landed     # the card (spinning, landing, landed, nothing)
+.build/release/Marble --wall-stage /tmp/g.png --hover jp --keep     # the globe to pick from
+.build/release/Marble --wall-globe /tmp/w --select jp --times 2,3.9,5.4   # the show at those seconds (--for-you)
+.build/release/Marble --song-bar /tmp/b.png --phase playing        # the song bar (drawing, playing, note)
 .build/release/Marble --songs-settings /tmp/s.png              # Settings › Songs, rendered offscreen
-.build/release/Marble --globe /tmp/g.png --select tw --hover jp --card --bench 60   # the globe panel; ms a frame
-.build/release/Marble --wall-globe /tmp/w --select jp --times 2,3.9,5.4   # the wallpaper globe at those seconds
 .build/release/Marble --song-feeds tw                          # Taiwan's chart and one artist's songs: counts
 ```
 

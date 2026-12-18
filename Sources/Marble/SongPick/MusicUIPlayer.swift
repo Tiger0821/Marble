@@ -63,19 +63,20 @@ enum MusicUIPlayer {
         }.value
     }
 
-    /// Presses Play; true once Music plays a song other than the one before.
-    static func press(_ ready: Ready) async -> Bool {
+    /// Presses Play. The persistent ID of the song Music then plays (one other than before), or
+    /// nil when it didn't start.
+    static func press(_ ready: Ready) async -> String? {
         let before = await nowPlaying()
-        guard AXUIElementPerformAction(ready.play, kAXPressAction as CFString) == .success else { return false }
+        guard AXUIElementPerformAction(ready.play, kAXPressAction as CFString) == .success else { return nil }
         for _ in 0..<30 {
             try? await Task.sleep(nanoseconds: 150_000_000)
             let now = await nowPlaying()
             if now.playing && now.id != before.id {
                 if ready.launched { await MainActor.run { NSRunningApplication(processIdentifier: ready.pid)?.hide() } }
-                return true
+                return now.id
             }
         }
-        return false
+        return nil
     }
 
     // MARK: Finding the page

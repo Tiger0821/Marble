@@ -8,6 +8,9 @@ struct GlobeShow {
     var spin: Globe.Spin
     var row: Int
     var beats: Beats
+    /// What it says once it lands, instead of the country and its chart ("For you").
+    var title: String?
+    var sub: String?
 
     /// When each part happens, in seconds from the start.
     struct Beats {
@@ -54,10 +57,10 @@ struct GlobeShow {
             f.title = passing.map { SongPickSettings.countryName(map.countries[$0].code) }
             f.labelAlpha = 0.55 * (b.fadeIn > 0 ? GlobeFrame.smooth((t - 0.3) / 0.4) : 1)
         } else {
-            f.title = SongPickSettings.countryName(map.countries[row].code)
+            f.title = title ?? SongPickSettings.countryName(map.countries[row].code)
             f.titleSize = 48
             f.titleWeight = .semibold
-            f.sub = "TOP 100 ON APPLE MUSIC"
+            f.sub = sub ?? "TOP 100 ON APPLE MUSIC"
             f.subCaps = true
             f.labelAlpha = GlobeFrame.smooth((t - b.landed) / 0.35) * (1 - GlobeFrame.smooth((t - b.zoom - 0.3) / 0.6))
             f.labelGrow = 1 + 0.12 * dive
@@ -67,11 +70,11 @@ struct GlobeShow {
 }
 
 /// Where the globe sits on the screen: the same for the show and the picker, so one can take
-/// over from the other without a jump.
+/// over from the other without a jump. The bottom eighth stays clear for the Dock.
 enum GlobeLayout {
-    static func centre(_ size: CGSize) -> CGPoint { CGPoint(x: size.width / 2, y: size.height * 0.45) }
-    static func radius(_ size: CGSize) -> Double { 0.31 * Double(min(size.width, size.height)) }
-    static func labelY(_ size: CGSize) -> Double { Double(centre(size).y) + radius(size) + 0.09 * Double(min(size.width, size.height)) }
+    static func centre(_ size: CGSize) -> CGPoint { CGPoint(x: size.width / 2, y: size.height * 0.40) }
+    static func radius(_ size: CGSize) -> Double { 0.27 * Double(min(size.width, size.height)) }
+    static func labelY(_ size: CGSize) -> Double { Double(centre(size).y) + radius(size) + 0.055 * Double(min(size.width, size.height)) }
 }
 
 /// What one frame of the globe on the wallpaper shows.
@@ -233,60 +236,7 @@ struct GlobeFrame {
     }
 }
 
-/// The globe on the wallpaper: fades in over the bust (or takes over from the picker), spins to
-/// a country (the name under it flicking through the countries passing the middle), lights it up,
-/// dives into it and fades away as its song starts.
-@MainActor
-final class WallpaperGlobe {
-    private var host: NSView?
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    private var diving = true
-    private(set) var running = false
-    /// Where the last showing stopped; the next one starts from there.
-    private var facing = Globe.View(lat: 20, lon: 0)
-
-    /// Shows the globe over `container` (the main screen's wallpaper) spinning to `row`. From the
-    /// picker: `from` is where it faces, `chosen` a country clicked (a short turn), not a random one.
-    func run(in container: NSView, to row: Int, from: Globe.View? = nil, chosen: Bool = false) {
-        let c = WorldMap.shared.countries[row]
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        var beats: GlobeShow.Beats = reduce ? .reduced : chosen ? .chosen : .spin
-        if from != nil { beats.fadeIn = 0 }
-        let spin = Globe.Spin(from: from ?? facing, to: Globe.View.facing(lat: c.lat, lon: c.lon), turns: reduce || chosen ? 0 : 2)
-        let show = GlobeShow(start: Date(), spin: spin, row: row, beats: beats)
-        facing = spin.at(1)
-        host?.removeFromSuperview()
-        let v = NSHostingView(rootView: WallpaperGlobeView(show: show))
-        v.sizingOptions = []
-        v.frame = container.bounds
-        v.autoresizingMask = [.width, .height]
-        container.addSubview(v)     // above the bust, the edge light and the lyrics
-        host = v
-        running = true
-        diving = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + beats.zoom) { [weak self] in self?.dive() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + beats.end + 0.1) { [weak self, weak v] in
-            guard let self, let v, self.host === v else { return }
-            v.removeFromSuperview()
-            self.host = nil
-            self.running = false
-        }
-    }
-
-    /// Returns once the globe starts diving into the country (at once when it isn't showing).
-    func untilDive() async {
-        if diving { return }
-        await withCheckedContinuation { waiters.append($0) }
-    }
-
-    private func dive() {
-        diving = true
-        let w = waiters
-        waiters = []
-        w.forEach { $0.resume() }
-    }
-}
-
+/// A showing of the globe, drawn by itself (command-line snapshots).
 struct WallpaperGlobeView: View {
     let show: GlobeShow
 

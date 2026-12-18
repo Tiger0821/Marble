@@ -64,6 +64,12 @@ final class SongPickSettings {
         set { store("askedAccessibility", newValue) }
     }
 
+    /// After a drawn song, go on to another from the same place (a country, or For you).
+    var keepPlaying: Bool {
+        get { (value("keepPlaying") as? Bool) ?? false }
+        set { store("keepPlaying", newValue) }
+    }
+
     /// Keys of the last picks, newest last.
     var recentPicks: [String] {
         get { (value("recent") as? [String]) ?? [] }

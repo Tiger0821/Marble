@@ -222,7 +222,8 @@ final class MusicScriptsTests: XCTestCase {
     func testScriptsCompileAgainstMusic() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: "/System/Applications/Music.app"))
         for source in [MusicScripts.library, MusicScripts.play(persistentID: "0123456789ABCDEF")!,
-                       MusicScripts.reveal(persistentID: "0123456789ABCDEF")!, MusicScripts.playing] {
+                       MusicScripts.reveal(persistentID: "0123456789ABCDEF")!, MusicScripts.playing,
+                       MusicScripts.spot, MusicScripts.playPause] {
             let script = try XCTUnwrap(NSAppleScript(source: source))
             var error: NSDictionary?
             XCTAssertTrue(script.compileAndReturnError(&error), "\(error ?? [:])")
@@ -234,6 +235,15 @@ final class MusicScriptsTests: XCTestCase {
         XCTAssertNil(MusicScripts.play(persistentID: "\" & quit & \""))
         XCTAssertNil(MusicScripts.play(persistentID: ""))
         XCTAssertNotNil(MusicScripts.play(persistentID: "00ff00ff00ff00ff"))
+    }
+
+    func testReadsWhereMusicIs() {
+        let spot = PlayerSpot("playing|61,5|200.25|00FF00FF00FF00FF")
+        XCTAssertEqual(spot, PlayerSpot(playing: true, stopped: false, position: 61.5, duration: 200.25, id: "00FF00FF00FF00FF"))
+        XCTAssertEqual(spot?.left ?? 0, 138.75, accuracy: 0.001)
+        XCTAssertEqual(PlayerSpot("stopped|0|0|")?.stopped, true)
+        XCTAssertNil(PlayerSpot("stopped|0|0|")?.left)
+        XCTAssertNil(PlayerSpot("nonsense"))
     }
 
     func testNoticeIDsMatchScriptIDs() {

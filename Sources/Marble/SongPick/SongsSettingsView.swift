@@ -28,27 +28,21 @@ struct SongsSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack(alignment: .center, spacing: 18) {
-                Image(systemName: "shuffle")
+                Image(systemName: "globe")
                     .font(.system(size: 30, weight: .semibold))
                     .frame(width: 64, height: 64)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.primary.opacity(0.08)))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Draw a Song").font(.title2.weight(.semibold))
-                    Text("One song picked for you from what you play most, what you loved long ago and what's big in your country, started in Music. Or spin the globe on your wallpaper, or choose a country on it, and get a song from its top 100.")
+                    Text("A globe on your wallpaper: click a country for a song from its top 100, roll the dice for a random country, or For you, a song from what you play most, what you loved long ago and what's big in your country. It starts in Music, and the bar at the bottom of the wallpaper shows it, with pause, next and Keep playing.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 12)
-                VStack(spacing: 8) {
-                    Button("Draw a Song") { MainActor.assumeIsolated { SongDraw.shared.draw() } }
-                        .controlSize(.large)
-                        .keyboardShortcut(.defaultAction)
-                    Button("Spin the Globe") { MainActor.assumeIsolated { SongDraw.shared.spinGlobe() } }
-                        .controlSize(.large)
-                    Button("Choose a Country…") { MainActor.assumeIsolated { SongDraw.shared.chooseCountry() } }
-                        .buttonStyle(.link)
-                }
+                Button("Draw a Song…") { MainActor.assumeIsolated { SongDraw.shared.openGlobe() } }
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
             }
 
             Divider()
@@ -129,16 +123,19 @@ struct SongsSettingsView: View {
                 }
             }
 
+            Toggle("Keep playing: after a drawn song, go on to another from the same country (or For you)",
+                   isOn: Binding(get: { s.keepPlaying }, set: { v in MainActor.assumeIsolated { SongDraw.shared.setKeepPlaying(v) } }))
+
             HStack(spacing: 10) {
-                Toggle("Shortcuts in any app: ⌃⌥⌘D draws a song, ⌃⌥⌘G spins the globe", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))
+                Toggle("Shortcut in any app: ⌃⌥⌘D shows the globe", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))
                 if MainActor.assumeIsolated({ SongDraw.shared.hotKeyTaken }) {
-                    Text("Another app already uses one of them.").font(.callout).foregroundStyle(.orange)
+                    Text("Another app already uses it.").font(.callout).foregroundStyle(.orange)
                 }
             }
 
             Spacer(minLength: 0)
 
-            Text("Songs in your library start playing straight away. Marble starts a chart song that isn't in your library on its page in Music, in the background (with Accessibility allowed); click the card to open the song in Music. To look things up, Marble sends Apple only your country and the names of the artists you play most (Apple's free chart feed and iTunes Search). Your library and listening never leave this Mac.")
+            Text("Songs in your library start playing straight away. Marble starts a chart song that isn't in your library on its page in Music, in the background (with Accessibility allowed); click the song on the bar to open it in Music. To look things up, Marble sends Apple only your country and the names of the artists you play most (Apple's free chart feed and iTunes Search). Your library and listening never leave this Mac.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

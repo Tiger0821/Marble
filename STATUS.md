@@ -14,10 +14,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.14.1 (build 18): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.15 (build 19): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
-- `swift test`: 205 tests, all passing (143 LyricsCore, 34 UpdateCore, 28 SongPickCore).
+- `swift test`: 206 tests, all passing (143 LyricsCore, 34 UpdateCore, 29 SongPickCore).
 
 ## In progress
 
@@ -45,6 +45,19 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Draw a Song: one globe, a song bar, Keep playing** (1.15). The user asked to merge Draw a
+  Song, Spin the Globe and Choose a Country… into one, with the globe on the wallpaper to pick on
+  the map, draw from a random country, or keep listening to a country, controlled on the
+  wallpaper; then to remove the pop-ups at the right and keep only the globe. Now one menu item,
+  Draw a Song… (⌃⌥⌘D; ⌃⌥⌘G is gone), shows the globe in the middle of the wallpaper
+  (`GlobeStage`, which also runs the show, so picking and the dive are one window) with Random
+  country, For you (your habits, as the old Draw a Song) and Keep playing. The song card and the
+  globe panel at the top right are deleted (`SongCard.swift`, `GlobePanel.swift`; the globe's
+  state is `GlobeModel.swift`, shared views `DrawParts.swift`). The song bar (`SongBar.swift`) sits
+  at the bottom of the wallpaper with pause, next, Keep playing, the globe and close. Keep playing
+  makes the next song ready 25 s before the end and starts it at the end; it stops when the user
+  plays something else. When windows cover the middle of the screen the globe opens over them
+  (`GlobeStage.covered`, from window places only). Not tried live yet.
 - **Choose a Country on the wallpaper** (1.14.1). The user asked why the picker was still at the
   side: Choose a Country… now shows the globe in the middle of the wallpaper (`WallpaperPicker`,
   a window just above the desktop icons), drawn exactly like the show (`GlobeFrame`,

@@ -3,8 +3,11 @@ import Carbon
 import LyricsCore
 import SongPickCore
 
-/// Draw a Song: picks one song from the user's habits and their country's chart, or from the
-/// chart of a country the globe lands on, and starts it in Music without bringing Music forward.
+/// Draw a Song, all from the globe on the wallpaper: click a country, roll the dice, or For you
+/// (a song from the user's habits). The globe turns, dives in, and the song starts in Music
+/// without bringing Music forward; the song bar at the bottom of the wallpaper then shows it, with
+/// pause, next, Keep playing (song after song from the same place) and the globe.
+///
 /// Library songs play by AppleScript; songs only in the Apple Music catalogue are started on their
 /// page in Music, in the background, through Accessibility (`MusicUIPlayer`). Without that
 /// permission they open on their page in Music.
@@ -14,25 +17,38 @@ final class SongDraw {
 
     let recorder = ListeningRecorder()
     private let data = SongPickData.shared
-    private let card = SongCard()
-    /// The country picker (a globe in a floating panel).
-    private(set) lazy var globe = GlobePanel()
-    /// The globe shown on the wallpaper.
-    private let wallGlobe = WallpaperGlobe()
-    /// The country picker on the wallpaper.
-    private lazy var picker: WallpaperPicker = {
-        let p = WallpaperPicker()
-        p.onPick = { [weak self] row, view in self?.spinGlobe(to: row, from: view, chosen: true) }
-        p.onRandom = { [weak self] view in self?.spinGlobe(from: view) }
-        return p
+    /// The song bar at the bottom of the wallpaper.
+    let bar = SongBar()
+    /// The globe on the wallpaper, where every draw starts.
+    private lazy var stage: GlobeStage = {
+        let s = GlobeStage()
+        s.onPick = { [weak self] row, view in self?.spin(to: row, from: view, chosen: true) }
+        s.onRandom = { [weak self] view in self?.spin(from: view) }
+        s.onForYou = { [weak self] view in self?.spin(forYou: true, from: view, chosen: true) }
+        s.onKeepPlaying = { [weak self] on in self?.setKeepPlaying(on) }
+        return s
     }()
-    private weak var wallpaper: WallpaperController?
-    private var lastWasWorld = false
-    private var hotKeys: [HotKey] = []
+    private var hotKey: HotKey?
     private var drawing = false
     private var rng = SystemRandomNumberGenerator()
-    private var observer: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
     private static let musicID = "com.apple.Music"
+
+    /// Where the songs come from now: Next and Keep playing draw from here.
+    private var station: Source?
+    /// Changes with the station, so a song made ready for the last one is let go.
+    private var stationRun = 0
+    /// The song Marble started (its persistent ID in Music), while it plays.
+    private var playingID: String?
+    /// Seconds left in it, when last looked.
+    private var left: Double?
+    /// The next song, made ready a little before this one ends (Keep playing).
+    private var nextUp: Drawn?
+    private var preparing = false
+    /// Next was asked for while the next song was being made ready.
+    private var advanceWhenReady = false
+    private var watch: Timer?
+    private var looking = false
 
     enum Outcome: Equatable {
         case playing
@@ -49,98 +65,371 @@ final class SongDraw {
         case country(String)
     }
 
+    /// A song drawn and made ready to start.
+    private struct Drawn {
+        let pick: Pick
+        let source: Source
+        let ready: Ready
+    }
+
     private var started = false
 
-    func start(wallpaper: WallpaperController?) {
+    func start() {
         started = true
-        self.wallpaper = wallpaper
         recorder.start()
-        card.onAgain = { [weak self] in
-            guard let self else { return }
-            self.lastWasWorld ? self.spinGlobe() : self.draw()
+        let m = bar.model
+        m.keepPlaying = SongPickSettings.shared.keepPlaying
+        m.onOpen = { [weak self] in if let t = self?.bar.model.target { self?.reveal(t) } }
+        m.onPlayPause = { [weak self] in self?.playPause() }
+        m.onNext = { [weak self] in self?.next() }
+        m.onKeepPlaying = { [weak self] in self?.setKeepPlaying(!SongPickSettings.shared.keepPlaying) }
+        m.onGlobe = { [weak self] in self?.openGlobe() }
+        m.onClose = { [weak self] in
+            self?.endStation()
+            self?.bar.hide()
         }
-        observer = NotificationCenter.default.addObserver(forName: .marblePickChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateHotKeys() }
-        }
-        updateHotKeys()
+        observers.append(NotificationCenter.default.addObserver(forName: .marblePickChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.updateHotKey()
+                self?.bar.model.keepPlaying = SongPickSettings.shared.keepPlaying
+            }
+        })
+        observers.append(DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.Music.playerInfo"), object: nil, queue: .main) { [weak self] n in
+            let state = (n.userInfo?["Player State"] as? String) ?? ""
+            let id = MusicScripts.persistentID(fromNotice: n.userInfo?["PersistentID"])
+            MainActor.assumeIsolated { self?.musicChanged(state: state, id: id) }
+        })
+        updateHotKey()
     }
 
     func stop() {
         recorder.flush()
     }
 
-    private func updateHotKeys() {
+    private func updateHotKey() {
         let want = SongPickSettings.shared.hotKey
-        if want, hotKeys.isEmpty {
-            let mods = UInt32(controlKey | optionKey | cmdKey)
-            hotKeys = [HotKey(keyCode: UInt32(kVK_ANSI_D), modifiers: mods) { [weak self] in self?.draw() },
-                       HotKey(keyCode: UInt32(kVK_ANSI_G), modifiers: mods) { [weak self] in self?.spinGlobe() }]
-                .compactMap { $0 }
+        if want, hotKey == nil {
+            hotKey = HotKey(keyCode: UInt32(kVK_ANSI_D), modifiers: UInt32(controlKey | optionKey | cmdKey)) { [weak self] in
+                self?.openGlobe()
+            }
         } else if !want {
-            hotKeys = []
+            hotKey = nil
         }
     }
 
-    /// A shortcut is wanted but another app took it first.
-    var hotKeyTaken: Bool { started && SongPickSettings.shared.hotKey && hotKeys.count < 2 }
+    /// The shortcut is wanted but another app took it first.
+    var hotKeyTaken: Bool { started && SongPickSettings.shared.hotKey && hotKey == nil }
+
+    // MARK: The globe
+
+    /// Shows the globe on the wallpaper to pick from (or closes it when it's open). Over the
+    /// windows instead when they cover where it goes.
+    func openGlobe() {
+        guard !stage.isShowing, let screen = NSScreen.screens.first else { return }
+        if stage.isPicking { stage.close(); return }
+        stage.open(on: screen, aboveWindows: GlobeStage.covered(on: screen))
+    }
+
+    /// Turns the globe to `row` (a random country with a chart when nil; the user's own country
+    /// for For you), dives in and starts a song from there as it does.
+    func spin(to row: Int? = nil, forYou: Bool = false, from view: Globe.View? = nil, chosen: Bool = false) {
+        guard !drawing, !stage.isShowing, let screen = NSScreen.screens.first else { return }
+        let map = WorldMap.shared
+        let charts = map.countries.indices.filter { map.countries[$0].chart }
+        let source: Source
+        let target: Int
+        var title: String?
+        var sub: String?
+        if forYou {
+            guard let t = map.index(of: SongPickSettings.shared.countryCode) ?? charts.randomElement() else { return }
+            target = t
+            source = .taste
+            title = "For you"
+            sub = "FROM WHAT YOU PLAY"
+        } else {
+            guard let t = row ?? charts.randomElement(), map.countries[t].chart else { return }
+            target = t
+            source = .country(map.countries[t].code)
+        }
+        let picking = stage.isPicking
+        stage.play(to: target, from: view ?? (picking ? stage.model.view(at: Date()) : nil), chosen: chosen, title: title, sub: sub,
+                   on: screen, aboveWindows: picking ? stage.aboveWindows : GlobeStage.covered(on: screen))
+        draw(source, on: StagePresenter(bar: bar, stage: stage))
+    }
+
+    // MARK: The bar
+
+    /// Another song from the same place.
+    func next() {
+        guard !drawing, let station else { return }
+        if let n = nextUp {
+            nextUp = nil
+            start(n)
+        } else if preparing {
+            advanceWhenReady = true
+            bar.begin(spinning: [])
+        } else {
+            draw(station, on: bar)
+        }
+    }
+
+    func setKeepPlaying(_ on: Bool) {
+        if SongPickSettings.shared.keepPlaying != on { SongPickSettings.shared.keepPlaying = on }
+        bar.model.keepPlaying = on
+        stage.state.keepPlaying = on
+        if !on {
+            nextUp = nil
+            advanceWhenReady = false
+        }
+        updateWatch()
+    }
+
+    private func playPause() {
+        bar.model.paused.toggle()
+        let runner = AppleScriptRunner.shared
+        runner.queue.async { _ = runner.run(MusicScripts.playPause) }
+    }
+
+    /// Music's "playback changed" notice.
+    private func musicChanged(state: String, id: String?) {
+        guard !drawing, let mine = playingID else { return }
+        if state != "Stopped", let id, id.caseInsensitiveCompare(mine) == .orderedSame {
+            bar.model.paused = state != "Playing"
+            return
+        }
+        // Music moved on from the song: at its end, Keep playing goes on to another; otherwise (or
+        // when the user chose something else in Music) the bar goes.
+        if SongPickSettings.shared.keepPlaying, (left ?? .infinity) < 8, let station {
+            advance(station)
+        } else {
+            endStation()
+            bar.hide(after: 3)
+        }
+    }
+
+    /// While Keep playing is on and a drawn song plays, looks each second at how much is left: the
+    /// next song is made ready 25 s before the end and started at it.
+    private func updateWatch() {
+        let want = SongPickSettings.shared.keepPlaying && playingID != nil
+        if want, watch == nil {
+            watch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.look() }
+            }
+        } else if !want {
+            watch?.invalidate()
+            watch = nil
+        }
+    }
+
+    private func look() {
+        guard !looking, !drawing, let mine = playingID else { return }
+        looking = true
+        Task { @MainActor in
+            defer { looking = false }
+            let runner = AppleScriptRunner.shared
+            let result = await withCheckedContinuation { (c: CheckedContinuation<Result<NSAppleEventDescriptor, NowPlayingError>, Never>) in
+                runner.queue.async { c.resume(returning: runner.run(MusicScripts.spot)) }
+            }
+            guard case .success(let d) = result, let spot = d.stringValue.flatMap(PlayerSpot.init),
+                  playingID == mine, spot.id.caseInsensitiveCompare(mine) == .orderedSame else { return }
+            bar.model.paused = !spot.playing
+            left = spot.left
+            guard spot.playing, let left = spot.left, let station else { return }
+            if left < 25, nextUp == nil, !preparing { prepareNext(station) }
+            if left < 2.5 {
+                // (Marble's one SongDraw lives as long as the app.)
+                DispatchQueue.main.asyncAfter(deadline: .now() + max(0, left - 0.4)) {
+                    guard self.playingID == mine, !self.drawing, let station = self.station else { return }
+                    self.advance(station)
+                }
+            }
+        }
+    }
+
+    /// On to the next song from `source` (Keep playing).
+    private func advance(_ source: Source) {
+        guard !drawing else { return }
+        if let n = nextUp {
+            nextUp = nil
+            start(n)
+        } else if preparing {
+            advanceWhenReady = true
+        } else {
+            draw(source, on: bar)
+        }
+    }
+
+    /// No more songs from here: the bar shows what's left, Next and Keep playing stop.
+    private func endStation() {
+        stationRun += 1
+        station = nil
+        playingID = nil
+        left = nil
+        nextUp = nil
+        advanceWhenReady = false
+        updateWatch()
+    }
 
     // MARK: Drawing
 
-    /// `presenter`: where to show it (the card at the top right unless given).
-    func draw(_ source: Source = .taste, on presenter: DrawPresenter? = nil) {
+    private func draw(_ source: Source, on show: DrawPresenter) {
         guard !drawing else { return }
         drawing = true
-        lastWasWorld = presenter is WorldPresenter
-        let show = presenter ?? card
-        show.begin(spinning: data.library.shuffled().prefix(24).map { ($0.title, $0.artist) })
+        if station != source {
+            stationRun += 1
+            nextUp = nil
+            advanceWhenReady = false
+        }
+        station = source
+        playingID = nil
+        left = nil
+        show.begin(spinning: [])
         Task { @MainActor in
+            // One song at a time is made ready on Music's page.
+            while preparing { try? await Task.sleep(nanoseconds: 100_000_000) }
             await run(source, show)
             drawing = false
+            updateWatch()
         }
     }
 
-    var isDrawing: Bool { drawing }
-
-    /// Whether the main screen's wallpaper is on and can be seen (not covered by windows).
-    var wallpaperCanShow: Bool {
-        Settings.shared.wallpaperOn && wallpaper?.primaryContainer != nil && wallpaper?.primaryOnScreen == true
-    }
-
-    /// The country picker: on the wallpaper, in the middle, when it can be seen; else the globe
-    /// in its panel at the top right.
-    func chooseCountry() {
-        guard !wallGlobe.running else { return }
-        if wallpaperCanShow, let screen = wallpaper?.primaryContainer?.window?.screen ?? NSScreen.screens.first {
-            globe.hide()
-            picker.show(on: screen)
-        } else {
-            globe.show()
-        }
-    }
-
-    /// Spins the globe on the wallpaper to `row` (a random country with a chart when nil), dives
-    /// into it and plays a song from its chart as it does. When nobody can see the wallpaper, the
-    /// globe spins in its panel instead.
-    func spinGlobe(to row: Int? = nil, from view: Globe.View? = nil, chosen: Bool = false) {
-        guard !drawing, !wallGlobe.running else { return }
-        let map = WorldMap.shared
-        let rows = map.countries.indices.filter { map.countries[$0].chart }
-        guard let target = row ?? rows.randomElement(), map.countries[target].chart else { return }
-        guard wallpaperCanShow, let container = wallpaper?.primaryContainer else {
-            globe.show()
-            globe.spin(to: target)
+    private func run(_ source: Source, _ show: DrawPresenter) async {
+        var input = await makeInput(source, say: { show.say($0) })
+        let country = code(source)
+        // A library song that's gone (deleted since the library was read) is skipped for the next.
+        for _ in 0..<3 {
+            guard let pick = choose(&input) else { break }
+            show.say(pick.inLibrary ? "Starting it in Music…" : "Opening it in Music…")
+            let ready = await prepare(pick, country: country)
+            await show.readyToPlay()
+            let (outcome, id) = await play(ready)
+            if case .failed(let why) = outcome, pick.inLibrary, why == NowPlayingError.noTrack.message { continue }
+            landed(pick, outcome: outcome, id: id, on: show)
             return
         }
-        globe.hide()
-        card.hide()
-        // From the picker (or ⌃⌥⌘G while it's open): the show takes over where it faces.
-        let start = view ?? (picker.isVisible ? picker.model.view(at: Date()) : nil)
-        if picker.isVisible { picker.handOff() }
-        wallGlobe.run(in: container, to: target, from: start, chosen: chosen)
-        draw(.country(map.countries[target].code), on: WorldPresenter(card: card, globe: wallGlobe))
+        switch source {
+        case .country(let code) where input.chart.isEmpty:
+            show.nothing("Couldn't get the chart in \(SongPickSettings.countryName(code)). Check the internet and try again.")
+        case .country(let code):
+            show.nothing("Every song in \(SongPickSettings.countryName(code))'s chart was drawn just now. Try another country.")
+        case .taste:
+            show.nothing(data.library.isEmpty && input.chart.isEmpty
+                         ? "Nothing to draw from yet. Open Music and play a few songs, or check the internet for the charts."
+                         : "Every song here was drawn or played just now. Try again later, or move the slider in Settings › Songs.")
+        }
+        endStation()
     }
 
-    /// Opens the song in Music, in front (a click on the card).
+    /// Starts a song made ready before (Keep playing, Next).
+    private func start(_ drawn: Drawn) {
+        guard !drawing else { return }
+        drawing = true
+        playingID = nil
+        left = nil
+        Task { @MainActor in
+            var (outcome, id) = await play(drawn.ready, openOnFail: false)
+            if case .page = drawn.ready, outcome != .playing {
+                // The page moved on since: once more.
+                (outcome, id) = await play(await prepare(drawn.pick, country: code(drawn.source)))
+            }
+            if case .failed(let why) = outcome, drawn.pick.inLibrary, why == NowPlayingError.noTrack.message {
+                drawing = false
+                draw(drawn.source, on: bar)
+                return
+            }
+            landed(drawn.pick, outcome: outcome, id: id, on: bar)
+            drawing = false
+            updateWatch()
+        }
+    }
+
+    /// Makes the next song from `source` ready while this one plays (Keep playing).
+    private func prepareNext(_ source: Source) {
+        guard !preparing, nextUp == nil, !drawing else { return }
+        preparing = true
+        let run = stationRun
+        Task { @MainActor in
+            var input = await makeInput(source, say: { _ in })
+            var drawn: Drawn?
+            if let pick = choose(&input) {
+                drawn = Drawn(pick: pick, source: source, ready: await prepare(pick, country: code(source)))
+            }
+            preparing = false
+            guard run == stationRun else { return }
+            nextUp = drawn
+            if advanceWhenReady {
+                advanceWhenReady = false
+                if drawn != nil { advance(source) } else { draw(source, on: bar) }
+            }
+        }
+    }
+
+    private func landed(_ pick: Pick, outcome: Outcome, id: String?, on show: DrawPresenter) {
+        playingID = outcome == .playing ? id : nil
+        left = nil
+        show.land(on: pick, reason: pick.reason.text(now: Date()), teasers: [], outcome: outcome)
+        switch outcome {
+        case .playing: break
+        case .opened: bar.hide(after: 12)
+        case .failed: bar.hide(after: 10)
+        }
+        Task { @MainActor in await loadCover(for: pick, outcome: outcome, on: show) }
+    }
+
+    private func code(_ source: Source) -> String {
+        switch source {
+        case .taste: return SongPickSettings.shared.countryCode
+        case .country(let code): return code
+        }
+    }
+
+    /// What to draw from: the library, the plays, and the charts.
+    private func makeInput(_ source: Source, say: (String) -> Void) async -> PickInput {
+        let s = SongPickSettings.shared
+        // The library is read only while Music is open; open it (in the background) when the
+        // copy is old, since the song will play there anyway.
+        if data.libraryIsStale {
+            say("Reading your Music library…")
+            if await openMusic(activate: false) { _ = await data.readLibrary() }
+        }
+        let country = code(source)
+        var newness = 1.0
+        var chart: [CatalogSong] = []
+        var artistSongs: [CatalogSong] = []
+        switch source {
+        case .taste:
+            newness = s.newness
+            if newness > 0 {
+                say("Looking at the charts…")
+                let taste = Taste(library: data.library, log: data.log, now: Date())
+                async let c = data.chart(country)
+                async let a = data.songs(by: taste.topArtists(6), country: country)
+                chart = await c
+                artistSongs = await a
+            }
+        case .country(let code):
+            // Only that country's chart; loved artists still weigh more in it.
+            say("Looking at the chart in \(SongPickSettings.countryName(code))…")
+            chart = await data.chart(code)
+        }
+        var input = PickInput(library: data.library, log: data.log, chart: chart,
+                              countryName: SongPickSettings.countryName(country), artistSongs: artistSongs,
+                              recentPicks: s.recentPicks, newness: newness, now: Date())
+        if case .country = source { input.libraryPools = false }
+        return input
+    }
+
+    /// Picks a song and sets it aside as drawn.
+    private func choose(_ input: inout PickInput) -> Pick? {
+        let pools = SongPicker.pools(input)
+        guard let pick = SongPicker.pick(from: pools, newness: input.newness, using: &rng) else { return nil }
+        SongPickSettings.shared.recentPicks.append(pick.key)
+        input.recentPicks.append(pick.key)
+        return pick
+    }
+
+    /// Opens the song in Music, in front (a click on the bar).
     func reveal(_ target: Pick.Target) {
         switch target {
         case .library(let id):
@@ -161,70 +450,6 @@ final class SongDraw {
         var c = URLComponents(url: link, resolvingAgainstBaseURL: false)
         c?.scheme = "music"
         return c?.url ?? link
-    }
-
-    private func run(_ source: Source, _ show: DrawPresenter) async {
-        let s = SongPickSettings.shared
-        // The library is read only while Music is open; open it (in the background) when the
-        // copy is old, since the song will play there anyway.
-        if data.libraryIsStale {
-            show.say("Reading your Music library…")
-            if await openMusic(activate: false) { _ = await data.readLibrary() }
-        }
-        let country: String
-        let newness: Double
-        var chart: [CatalogSong] = []
-        var artistSongs: [CatalogSong] = []
-        switch source {
-        case .taste:
-            country = s.countryCode
-            newness = s.newness
-            if newness > 0 {
-                show.say("Looking at the charts…")
-                let taste = Taste(library: data.library, log: data.log, now: Date())
-                async let c = data.chart(country)
-                async let a = data.songs(by: taste.topArtists(6), country: country)
-                chart = await c
-                artistSongs = await a
-            }
-        case .country(let code):
-            // Only that country's chart; loved artists still weigh more in it.
-            country = code
-            newness = 1
-            show.say("Looking at the chart in \(SongPickSettings.countryName(code))…")
-            chart = await data.chart(code)
-        }
-        var input = PickInput(library: data.library, log: data.log, chart: chart,
-                              countryName: SongPickSettings.countryName(country), artistSongs: artistSongs,
-                              recentPicks: s.recentPicks, newness: newness, now: Date())
-        if case .country = source { input.libraryPools = false }
-        // A library song that's gone (deleted since the library was read) is skipped for the next.
-        for _ in 0..<3 {
-            let pools = SongPicker.pools(input)
-            guard let pick = SongPicker.pick(from: pools, newness: newness, using: &rng) else { break }
-            s.recentPicks.append(pick.key)
-            input.recentPicks.append(pick.key)
-            let teasers = SongPicker.teasers(from: pools, excluding: pick.key, count: 8, using: &rng)
-            show.say(pick.inLibrary ? "Starting it in Music…" : "Opening it in Music…")
-            let ready = await prepare(pick, country: country)
-            await show.readyToPlay()
-            let outcome = await play(ready)
-            if case .failed(let why) = outcome, pick.inLibrary, why == NowPlayingError.noTrack.message { continue }
-            show.land(on: pick, reason: pick.reason.text(now: Date()), teasers: teasers.map { ($0.title, $0.artist) },
-                      outcome: outcome)
-            await loadCover(for: pick, outcome: outcome, on: show)
-            return
-        }
-        switch source {
-        case .country(let code) where chart.isEmpty:
-            show.nothing("Couldn't get the chart in \(SongPickSettings.countryName(code)). Check the internet and try again.")
-        case .country(let code):
-            show.nothing("Every song in \(SongPickSettings.countryName(code))'s chart was drawn just now. Try another country.")
-        case .taste:
-            show.nothing(data.library.isEmpty && chart.isEmpty
-                         ? "Nothing to draw from yet. Open Music and play a few songs, or check the internet for the charts."
-                         : "Every song here was drawn or played just now. Try again later, or move the slider in Settings › Songs.")
-        }
     }
 
     // MARK: Music
@@ -277,27 +502,30 @@ final class SongDraw {
         if ProcessInfo.processInfo.environment["MARBLE_LYRICS_DEBUG"] != nil { FileHandle.standardError.write(Data("[songs] \(s)\n".utf8)) }
     }
 
-    private func play(_ ready: Ready) async -> Outcome {
+    /// Starts it. The outcome, and the persistent ID of the song Music plays when it plays.
+    /// `openOnFail`: when Play on the song's page didn't start it, open the page in front.
+    private func play(_ ready: Ready, openOnFail: Bool = true) async -> (Outcome, String?) {
         switch ready {
         case .failed(let why):
-            return .failed(why)
+            return (.failed(why), nil)
         case .page(let r, let link):
-            if await MusicUIPlayer.press(r) { return .playing }
+            if let id = await MusicUIPlayer.press(r) { return (.playing, id) }
             log("pressed Play but Music didn't start the song")
-            return await open(link, why: "Opened in Music · press ▶︎ to play")
+            guard openOnFail else { return (.failed("Music didn't start it"), nil) }
+            return (await open(link, why: "Opened in Music · press ▶︎ to play"), nil)
         case .open(let link, let why):
-            return await open(link, why: why)
+            return (await open(link, why: why), nil)
         case .library(let id):
-            guard let script = MusicScripts.play(persistentID: id) else { return .failed("Not a song Music knows") }
+            guard let script = MusicScripts.play(persistentID: id) else { return (.failed("Not a song Music knows"), nil) }
             let runner = AppleScriptRunner.shared
             let result = await withCheckedContinuation { (c: CheckedContinuation<Result<NSAppleEventDescriptor, NowPlayingError>, Never>) in
                 runner.queue.async { c.resume(returning: runner.run(script)) }
             }
             switch result {
-            case .success: return .playing
+            case .success: return (.playing, id)
             case .failure(let e) where e.isPermissionProblem:
-                return .failed("Marble isn't allowed to use Music: System Settings › Privacy & Security › Automation")
-            case .failure(let e): return .failed(e.message)
+                return (.failed("Marble isn't allowed to use Music: System Settings › Privacy & Security › Automation"), nil)
+            case .failure(let e): return (.failed(e.message), nil)
             }
         }
     }
@@ -335,33 +563,37 @@ final class SongDraw {
 }
 
 /// A draw from the globe on the wallpaper: the globe is the show; the song starts as it dives
-/// into the country, and the card at the top right comes after.
+/// into the country, and the bar shows it after.
 @MainActor
-private final class WorldPresenter: DrawPresenter {
-    let card: SongCard
-    let globe: WallpaperGlobe
+private final class StagePresenter: DrawPresenter {
+    let bar: SongBar
+    let stage: GlobeStage
 
-    init(card: SongCard, globe: WallpaperGlobe) {
-        self.card = card
-        self.globe = globe
+    init(bar: SongBar, stage: GlobeStage) {
+        self.bar = bar
+        self.stage = stage
     }
 
-    func begin(spinning lines: [(String, String)]) {}
-    func say(_ note: String) {}
-    func readyToPlay() async { await globe.untilDive() }
+    func begin(spinning lines: [(String, String)]) {
+        if bar.isVisible { bar.begin(spinning: []) }
+    }
+
+    func say(_ note: String) { bar.say(note) }
+    func readyToPlay() async { await stage.untilDive() }
 
     func land(on pick: Pick, reason: String, teasers: [(String, String)], outcome: SongDraw.Outcome) {
-        card.begin(spinning: [])
-        card.land(on: pick, reason: reason, teasers: [], outcome: outcome)
+        bar.land(on: pick, reason: reason, teasers: [], outcome: outcome)
+        // Over the windows for a moment when they cover the wallpaper, as the globe was.
+        if stage.aboveWindows { bar.float(for: 6) }
     }
 
     func nothing(_ note: String) {
         Task { @MainActor in
-            await globe.untilDive()
-            card.begin(spinning: [])
-            card.nothing(note)
+            await stage.untilDive()
+            bar.nothing(note)
+            if stage.aboveWindows { bar.float(for: 8) }
         }
     }
 
-    func show(cover: CGImage, for key: String) { card.show(cover: cover, for: key) }
+    func show(cover: CGImage, for key: String) { bar.show(cover: cover, for: key) }
 }

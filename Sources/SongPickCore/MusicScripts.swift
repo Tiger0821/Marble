@@ -73,6 +73,29 @@ public enum MusicScripts {
     end timeout
     """
 
+    /// Where Music is in the song: "state|position|duration|ID" (seconds; a comma may stand for
+    /// the decimal point). See `PlayerSpot`.
+    public static let spot = """
+    with timeout of 5 seconds
+        tell application id "com.apple.Music"
+            if it is not running then return "stopped|0|0|"
+            set s to (player state as text)
+            try
+                set t to current track
+                return s & "|" & (player position as text) & "|" & ((duration of t) as text) & "|" & (persistent ID of t)
+            on error
+                return s & "|0|0|"
+            end try
+        end tell
+    end timeout
+    """
+
+    public static let playPause = """
+    with timeout of 5 seconds
+        tell application id "com.apple.Music" to playpause
+    end timeout
+    """
+
     /// Music's "playback changed" notice gives the song's persistent ID as a (signed) number;
     /// AppleScript writes the same ID as 16 hex digits.
     public static func persistentID(fromNotice value: Any?) -> String? {
@@ -87,4 +110,31 @@ public enum MusicScripts {
         guard let n, n != 0 else { return nil }
         return String(format: "%016llX", UInt64(bitPattern: n))
     }
+}
+
+/// Where Music is in its song, from `MusicScripts.spot`.
+public struct PlayerSpot: Equatable, Sendable {
+    public var playing: Bool
+    public var stopped: Bool
+    public var position: Double
+    public var duration: Double
+    public var id: String
+
+    public init(playing: Bool, stopped: Bool, position: Double, duration: Double, id: String) {
+        self.playing = playing
+        self.stopped = stopped
+        self.position = position
+        self.duration = duration
+        self.id = id
+    }
+
+    public init?(_ text: String) {
+        let p = text.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        guard p.count == 4 else { return nil }
+        func number(_ s: String) -> Double { Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+        self.init(playing: p[0] == "playing", stopped: p[0] == "stopped", position: number(p[1]), duration: number(p[2]), id: p[3])
+    }
+
+    /// Seconds left in the song (nil when its length isn't known).
+    public var left: Double? { duration > 0 ? max(0, duration - position) : nil }
 }

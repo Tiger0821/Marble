@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         setupMainMenu()
         setupStatusItem()
         startUpdates()
-        SongDraw.shared.start(wallpaper: controller)
+        SongDraw.shared.start()
         timeArt = TimeArt(engine: engine)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: .marbleSettingsChanged, object: nil)
@@ -336,24 +336,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
             menu.addItem(item("Update to \(waiting)…", checked: false) { [weak self] in self?.settings.show(.about) })
         }
         menu.addItem(.separator())
-        let draw = item("Draw a Song", checked: false) { SongDraw.shared.draw() }
-        draw.image = NSImage(systemSymbolName: "shuffle", accessibilityDescription: nil)
+        // One way in: the globe on the wallpaper, with every way to draw on it.
+        let draw = item("Draw a Song…", checked: false) { SongDraw.shared.openGlobe() }
+        draw.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
         if SongPickSettings.shared.hotKey {
             // Shown as a reminder; the shortcut itself works anywhere (SongDraw's HotKey).
             draw.keyEquivalent = "d"
             draw.keyEquivalentModifierMask = [.control, .option, .command]
         }
         menu.addItem(draw)
-        let world = item("Spin the Globe", checked: false) { SongDraw.shared.spinGlobe() }
-        world.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
-        if SongPickSettings.shared.hotKey {
-            world.keyEquivalent = "g"
-            world.keyEquivalentModifierMask = [.control, .option, .command]
-        }
-        menu.addItem(world)
-        let choose = item("Choose a Country…", checked: false) { SongDraw.shared.chooseCountry() }
-        choose.image = NSImage(systemSymbolName: "mappin.and.ellipse", accessibilityDescription: nil)
-        menu.addItem(choose)
         menu.addItem(.separator())
         let open = item("Settings…", checked: false) { [weak self] in self?.settings.show() }
         open.keyEquivalent = ","
