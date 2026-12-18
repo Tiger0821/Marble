@@ -14,10 +14,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.15.4 (build 23): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.16 (build 24): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
-- `swift test`: 208 tests, all passing (143 LyricsCore, 34 UpdateCore, 31 SongPickCore).
+- `swift test`: 209 tests, all passing (143 LyricsCore, 34 UpdateCore, 32 SongPickCore).
 
 ## In progress
 
@@ -45,6 +45,16 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **The globe's buttons and the bar, reworked** (1.16). The user asked for: one die in 2.5D on
+  Random country that bounces wildly on hover (`Die`: an isometric cube with 1, 2 and 3 pips,
+  three bounces with a spin, a flip and a squash), the gradient on For you's icon only (the
+  button back to the plain dark one), Cancel as red words only with light grey behind them on
+  hover, motion on the buttons (they spring in one by one, rise under the pointer, dip when
+  pressed; For you's sparkles twist), the spin slow → rapid → slow (`Globe.Spin.at`, tested; the
+  random show is 0.4 s longer), and the song bar to go 3 s after each song, on the wallpaper or
+  over windows, into the Dock like the genie (`GenieView`, our own: a picture of the bar in thin
+  strips along a curve, sliding behind the Dock and fading). The bar also shows with the globe,
+  for its controls. Not tried live yet.
 - **Both ⌘ keys close the globe too** (1.15.4). The user asked to close it by letting go of one
   ⌘ and pressing it again while holding the other: `CommandChord` now fires each time the
   second ⌘ goes down (not only after both are let go), and the globe toggles.

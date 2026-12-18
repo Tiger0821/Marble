@@ -26,6 +26,8 @@ final class GlobeStage {
     var onPick: (_ row: Int, _ view: Globe.View) -> Void = { _, _ in }
     var onRandom: (_ view: Globe.View) -> Void = { _ in }
     var onForYou: (_ view: Globe.View) -> Void = { _ in }
+    /// Closed without a pick (Cancel, Esc, a click outside, the shortcut again).
+    var onClose: () -> Void = {}
     /// Above every window (the desktop was covered when it opened), rather than on the wallpaper.
     private(set) var aboveWindows = false
 
@@ -44,7 +46,7 @@ final class GlobeStage {
             model.selected = nil
             model.note = nil
             model.motion = .idle(from: model.view(at: Date()), at: Date())
-            withAnimation(.easeOut(duration: 0.4).delay(0.15)) { state.buttons = true }
+            state.buttons = true      // each button pops in after the last (PopIn)
         }
         w.ignoresMouseEvents = false
         w.orderFrontRegardless()
@@ -56,7 +58,8 @@ final class GlobeStage {
     func close() {
         guard let w = window, state.mode == .picking, state.closingAt == nil else { return }
         state.closingAt = Date()
-        withAnimation(.easeOut(duration: 0.2)) { state.buttons = false }
+        state.buttons = false
+        onClose()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { [weak self, weak w] in
             guard let self, let w, self.state.mode == .picking, self.state.closingAt != nil else { return }
             w.orderOut(nil)
@@ -259,6 +262,12 @@ final class StageState: ObservableObject {
     @Published var shownAt = Date()
     @Published var closingAt: Date?
     @Published var buttons = false
+    /// The die on Random country last started to jump.
+    @Published var dieHop = Date.distantPast
+    /// The pointer is on Cancel.
+    @Published var cancelHover = false
+    /// The pointer is on For you.
+    @Published var forYouHover = false
 }
 
 /// A window on the wallpaper that takes clicks (and, when `keyable`, Esc) without taking focus
@@ -308,26 +317,37 @@ struct GlobeStageView: View {
 
                 // By hand only: no button takes the keyboard (no focus ring, Tab and Space do nothing).
                 // Each ticks on the trackpad as the pointer comes onto it.
-                VStack(spacing: 14) {
+                VStack(spacing: 12) {
                     HStack(spacing: 10) {
-                        Button { stage.random() } label: { Label("Random country", systemImage: "dice") }
-                            .buttonStyle(WallPill(prominent: true))
-                            .focusable(false)
-                            .hapticHover(!model.flat)
-                        Button { stage.forYou() } label: { Label("For you", systemImage: "sparkles") }
-                            .buttonStyle(GlowPill())
-                            .focusable(false)
-                            .hapticHover(!model.flat)
+                        Button { stage.random() } label: {
+                            HStack(spacing: 8) {
+                                Die(hop: state.dieHop).frame(width: 20, height: 20)
+                                Text("Random country")
+                            }
+                        }
+                        .buttonStyle(WallPill(prominent: true))
+                        .focusable(false)
+                        .hapticHover(!model.flat) { inside in if inside { state.dieHop = Date() } }
+                        .modifier(PopIn(shown: state.buttons, order: 0))
+                        Button { stage.forYou() } label: {
+                            HStack(spacing: 7) {
+                                GradientSparkles(hover: state.forYouHover)
+                                Text("For you")
+                            }
+                        }
+                        .buttonStyle(WallPill(prominent: false))
+                        .focusable(false)
+                        .hapticHover(!model.flat) { state.forYouHover = $0 }
+                        .modifier(PopIn(shown: state.buttons, order: 1))
                     }
                     Button { stage.close() } label: { Label("Cancel", systemImage: "xmark") }
-                        .buttonStyle(CancelPill())
+                        .buttonStyle(CancelText(hover: state.cancelHover))
                         .focusable(false)
-                        .hapticHover(!model.flat)
+                        .hapticHover(!model.flat) { state.cancelHover = $0 }
+                        .modifier(PopIn(shown: state.buttons, order: 2))
                 }
                 .fixedSize()
                 .position(x: size.width / 2, y: GlobeLayout.labelY(size) + 120)
-                .opacity(state.buttons ? 1 : 0)
-                .offset(y: state.buttons ? 0 : 8)
                 .allowsHitTesting(state.mode == .picking)
             }
         }
@@ -407,42 +427,64 @@ private struct WallPill: ButtonStyle {
             .foregroundStyle(prominent ? Color.black : Color.white)
             .background(Capsule().fill(prominent ? Color.white.opacity(configuration.isPressed ? 0.7 : 0.92)
                                                  : Color.white.opacity(configuration.isPressed ? 0.22 : 0.12)))
+            .scaleEffect(configuration.isPressed ? 0.93 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.5), value: configuration.isPressed)
     }
 }
 
-/// For you: a blue → violet → rose gradient that slowly turns, with a soft glow of the same.
-private struct GlowPill: ButtonStyle {
-    static let colors = [Color(red: 0.25, green: 0.52, blue: 0.98), Color(red: 0.52, green: 0.40, blue: 0.96),
-                         Color(red: 0.78, green: 0.40, blue: 0.86), Color(red: 0.95, green: 0.44, blue: 0.56),
-                         Color(red: 0.25, green: 0.52, blue: 0.98)]
+/// The buttons coming in one after another with a spring as the globe shows (and going together).
+private struct PopIn: ViewModifier {
+    let shown: Bool
+    let order: Int
 
-    func makeBody(configuration: Configuration) -> some View {
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .scaleEffect(shown ? 1 : 0.7)
+            .offset(y: shown ? 0 : 14)
+            .animation(shown ? .spring(response: 0.45, dampingFraction: 0.58).delay(0.18 + 0.07 * Double(order))
+                             : .easeOut(duration: 0.16), value: shown)
+    }
+}
+
+/// For you's sparkles in a blue → violet → rose gradient that slowly turns.
+private struct GradientSparkles: View {
+    /// The pointer is on the button: they grow and give a twist.
+    var hover = false
+
+    static let colors = [Color(red: 0.30, green: 0.56, blue: 1.0), Color(red: 0.58, green: 0.45, blue: 1.0),
+                         Color(red: 0.86, green: 0.45, blue: 0.90), Color(red: 1.0, green: 0.50, blue: 0.60)]
+
+    var body: some View {
         TimelineView(.animation) { tl in
-            let a = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 8) / 8 * 2 * .pi
-            let from = UnitPoint(x: 0.5 - 0.5 * cos(a), y: 0.5 - 0.5 * sin(a))
-            let to = UnitPoint(x: 0.5 + 0.5 * cos(a), y: 0.5 + 0.5 * sin(a))
-            configuration.label
-                .font(.system(size: 13, weight: .semibold))
-                .padding(.horizontal, 18)
-                .frame(height: 34)
-                .foregroundStyle(Color.white)
-                .background(Capsule().fill(LinearGradient(colors: Self.colors, startPoint: from, endPoint: to)))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8))
-                .background(Capsule().fill(AngularGradient(colors: Self.colors, center: .center, angle: .radians(a)))
-                    .blur(radius: 9).opacity(configuration.isPressed ? 0.3 : 0.6))
-                .brightness(configuration.isPressed ? -0.12 : 0)
+            let a = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6) / 6 * 2 * .pi
+            Image(systemName: "sparkles")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(LinearGradient(colors: Self.colors,
+                                                startPoint: UnitPoint(x: 0.5 - 0.5 * cos(a), y: 0.5 - 0.5 * sin(a)),
+                                                endPoint: UnitPoint(x: 0.5 + 0.5 * cos(a), y: 0.5 + 0.5 * sin(a))))
         }
+        .scaleEffect(hover ? 1.3 : 1)
+        .rotationEffect(.degrees(hover ? 18 : 0))
+        .animation(.spring(response: 0.3, dampingFraction: 0.45), value: hover)
     }
 }
 
-/// Cancel: red.
-private struct CancelPill: ButtonStyle {
+/// Cancel: just the words, in the system's red; light grey behind them under the pointer.
+private struct CancelText: ButtonStyle {
+    let hover: Bool
+    static let red = Color(red: 1.0, green: 0.271, blue: 0.227)     // the system red, dark appearance
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12.5, weight: .semibold))
+            .font(.system(size: 13, weight: .semibold))
             .padding(.horizontal, 16)
             .frame(height: 30)
-            .foregroundStyle(Color.white)
-            .background(Capsule().fill(Color(red: 0.88, green: 0.20, blue: 0.22).opacity(configuration.isPressed ? 0.7 : 1)))
+            .foregroundStyle(Self.red.opacity(configuration.isPressed ? 0.7 : 1))
+            .background(Capsule().fill(Color.white.opacity(hover ? 0.16 : 0)))
+            .animation(.easeOut(duration: 0.15), value: hover)
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.93 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.5), value: configuration.isPressed)
     }
 }

@@ -91,17 +91,27 @@ enum Haptic {
 }
 
 /// A tap on the trackpad as the pointer comes onto the view (`HoverTracker`, so also while
-/// another app is in front).
+/// another app is in front), and the view rises a little on a spring; `changed` hears when it
+/// comes on and goes off.
 private struct HapticHover: ViewModifier {
     let on: Bool
+    let changed: (Bool) -> Void
     @State private var inside = false
 
     func body(content: Content) -> some View {
-        content.overlay {
+        content
+            .scaleEffect(inside ? 1.07 : 1)
+            .offset(y: inside ? -2 : 0)
+            .shadow(color: .black.opacity(inside ? 0.35 : 0), radius: inside ? 8 : 0, y: inside ? 4 : 0)
+            .animation(.spring(response: 0.3, dampingFraction: 0.55), value: inside)
+            .overlay {
             if on {
                 HoverTracker { p in
-                    if p != nil && !inside { Haptic.tap() }
-                    inside = p != nil
+                    let now = p != nil
+                    guard now != inside else { return }
+                    inside = now
+                    if now { Haptic.tap() }
+                    changed(now)
                 }
             }
         }
@@ -109,7 +119,9 @@ private struct HapticHover: ViewModifier {
 }
 
 extension View {
-    func hapticHover(_ on: Bool = true) -> some View { modifier(HapticHover(on: on)) }
+    func hapticHover(_ on: Bool = true, changed: @escaping (Bool) -> Void = { _ in }) -> some View {
+        modifier(HapticHover(on: on, changed: changed))
+    }
 }
 
 /// Takes the first click even though Marble isn't the app in front.

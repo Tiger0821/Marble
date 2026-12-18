@@ -17,20 +17,20 @@ struct GlobeShow {
         /// The veil and the globe fade in (0: already there, taking over from the picker).
         var fadeIn = 0.7
         /// The spin ends on the country.
-        var landed = 3.6
+        var landed = 4.0
         /// The dive into the country starts (the song starts here).
-        var zoom = 4.6
+        var zoom = 5.0
         /// The dive ends.
-        var zoomEnd = 6.1
+        var zoomEnd = 6.5
         /// Everything fades away from here...
-        var fadeOut = 5.5
+        var fadeOut = 5.9
         /// ...until here.
-        var end = 6.6
+        var end = 7.0
 
         /// A random country: twice round.
         static let spin = Beats()
         /// A country clicked on the picker: a short turn to it.
-        static let chosen = Beats(fadeIn: 0, landed: 1.1, zoom: 2.0, zoomEnd: 3.5, fadeOut: 2.9, end: 4.0)
+        static let chosen = Beats(fadeIn: 0, landed: 1.2, zoom: 2.0, zoomEnd: 3.5, fadeOut: 2.9, end: 4.0)
         /// Shorter and without the dive.
         static let reduced = Beats(fadeIn: 0.4, landed: 1.2, zoom: 2.2, zoomEnd: 2.2, fadeOut: 2.2, end: 2.9)
     }

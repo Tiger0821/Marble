@@ -107,23 +107,28 @@ when they cover where it goes). It turns by itself; drag it, point at a country 
 and then:
 - **click a country** for a song from its top 100: the globe turns to it, drops a pin, dives in
   and the song starts as it does;
-- **Random country** spins it twice round first (the name under it flicking through the countries
-  passing the middle) and lands on a random country with an Apple Music chart;
-- **For you** (the blue-violet-rose button) turns to your own country and draws from your habits
-  (the pools below).
+- **Random country** (with a die drawn in 2.5D, `Die`, that jumps about when the pointer comes
+  onto it) spins it twice round first, slowly at first, rapid, then a long slowing down (the name
+  under it flicking through the countries passing the middle), and lands on a random country with
+  an Apple Music chart;
+- **For you** (its sparkles in a turning blue-violet-rose gradient) turns to your own country and
+  draws from your habits (the pools below).
 
 After that song comes another from the same country (or For you), and so on, until you close the
-song bar or play something else in Music. A click outside the globe, the red **Cancel** or Esc
-closes it. The buttons work by hand only (no keyboard focus). On a Force Touch trackpad, with a
-finger on it, the globe ticks as countries pass the middle (the spin, or dragging it) and bumps
-as it lands, and each button ticks as the pointer comes onto it (`Haptic`). Countries without a chart are dim. The show
-lasts about 6½ s for a random country and 4 s for one you clicked, without the dive with Reduce
-Motion on. The globe then fades back into the wallpaper and the **song bar** (`SongBar`) shows
+song bar or play something else in Music. A click outside the globe, **Cancel** (red words,
+light grey behind them under the pointer) or Esc closes it. The buttons work by hand only (no
+keyboard focus); they spring in one after another, rise a little under the pointer and dip when
+pressed. On a Force Touch trackpad, with a finger on it, the globe ticks as countries pass the
+middle (the spin, or dragging it) and bumps as it lands, and each button ticks as the pointer
+comes onto it (`Haptic`). Countries without a chart are dim. The show lasts about 7 s for a
+random country and 4 s for one you clicked, without the dive with Reduce Motion on. The globe then fades back into the wallpaper and the **song bar** (`SongBar`) shows
 at the bottom of the wallpaper: the cover, the song and why it was drawn ("#3 in Taiwan right
 now", "Played 25 times · not since March"), pause, next (another from the same place), the globe
-and close. A click on the song opens it in Music. It stays while the song
-plays and goes when Music moves on to something else; when windows covered the globe it floats
-over them for a few seconds first. While a drawn song plays it looks each second at how much is
+and close. A click on the song opens it in Music. It goes 3 s after each song starts (not while
+the pointer is on it), squeezing down into the Dock and fading (`GenieView`: our own take on the
+genie, a picture of the bar drawn in thin strips along a curve; a fade with Reduce Motion on),
+and comes back with the next song, or with the globe for its controls. When windows covered the
+globe it floats over them first. While a drawn song plays it looks each second at how much is
 left (`MusicScripts.spot`), gets the next song ready 25 s before the end and starts it at the end.
 
 The pick comes from four pools (`SongPicker`), mixed by Settings › Songs' Familiar ↔ New slider:
@@ -253,6 +258,8 @@ Draw a Song tools (none talk to Music):
 .build/release/Marble --wall-stage /tmp/g.png --hover jp --keep     # the globe to pick from
 .build/release/Marble --wall-globe /tmp/w --select jp --times 2,3.9,5.4   # the show at those seconds (--for-you)
 .build/release/Marble --song-bar /tmp/b.png --phase playing        # the song bar (drawing, playing, note)
+.build/release/Marble --song-bar-genie /tmp/g --times 0,0.3,0.6     # the bar going into the Dock
+.build/release/Marble --wall-stage /tmp/s.png --hop 0.2 --cancel-hover   # the die mid-jump, Cancel under the pointer
 .build/release/Marble --songs-settings /tmp/s.png              # Settings › Songs, rendered offscreen
 .build/release/Marble --song-feeds tw                          # Taiwan's chart and one artist's songs: counts
 ```

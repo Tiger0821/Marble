@@ -25,6 +25,9 @@ final class SongDraw {
         s.onPick = { [weak self] row, view in self?.spin(to: row, from: view, chosen: true) }
         s.onRandom = { [weak self] view in self?.spin(from: view) }
         s.onForYou = { [weak self] view in self?.spin(forYou: true, from: view, chosen: true) }
+        s.onClose = { [weak self] in
+            if self?.bar.isVisible == true { self?.bar.hide(after: 3) }
+        }
         return s
     }()
     private var shortcut: CommandChordMonitor?
@@ -144,7 +147,13 @@ final class SongDraw {
     func openGlobe() {
         guard !stage.isShowing, let screen = NSScreen.screens.first else { return }
         if stage.isPicking { stage.close(); return }
-        stage.open(on: screen, aboveWindows: GlobeStage.covered(on: screen))
+        let above = GlobeStage.covered(on: screen)
+        stage.open(on: screen, aboveWindows: above)
+        // With it, the bar of the song playing, for its controls, until the globe closes.
+        if playingID != nil, station != nil {
+            bar.present()
+            if above { bar.float(for: 600) }
+        }
     }
 
     /// Turns the globe to `row` (a random country with a chart when nil; the user's own country
@@ -375,9 +384,9 @@ final class SongDraw {
         left = nil
         show.land(on: pick, reason: pick.reason.text(now: Date()), teasers: [], outcome: outcome)
         switch outcome {
-        case .playing: break
-        case .opened: bar.hide(after: 12)
-        case .failed: bar.hide(after: 10)
+        // Into the Dock 3 s after (longer for a note to read).
+        case .playing: bar.hide(after: 3)
+        case .opened, .failed: bar.hide(after: 8)
         }
         Task { @MainActor in await loadCover(for: pick, outcome: outcome, on: show) }
     }

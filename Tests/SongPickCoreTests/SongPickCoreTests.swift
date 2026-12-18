@@ -315,6 +315,15 @@ final class GlobeTests: XCTestCase {
         XCTAssertEqual(end.lat, 36, accuracy: 1e-9)
         XCTAssertEqual((end.lon - (-170)).truncatingRemainder(dividingBy: 360), 0, accuracy: 1e-9)
     }
+
+    func testASpinStartsSlowGoesFastAndSlowsDown() {
+        let spin = Globe.Spin(from: Globe.View(lat: 0, lon: 0), to: Globe.View(lat: 0, lon: 90), turns: 2)
+        func step(_ u: Double) -> Double { spin.at(u + 0.05).lon - spin.at(u).lon }
+        let start = step(0), middle = step(0.3), end = step(0.95)
+        XCTAssertGreaterThan(middle, 4 * start)       // speeds up...
+        XCTAssertGreaterThan(middle, 20 * end)        // ...and slows right down onto the country
+        XCTAssertLessThan(start, 0.03 * spin.lonDistance)
+    }
 }
 
 final class MusicPageTests: XCTestCase {

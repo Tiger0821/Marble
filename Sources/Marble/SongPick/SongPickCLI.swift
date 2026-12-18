@@ -6,10 +6,12 @@ import SongPickCore
 ///
 ///   Marble --wall-globe <out-prefix> [--select jp] [--for-you] [--times 0.4,2,3.9,5] [--size 1512x982]
 ///       Renders frames of the globe show on the wallpaper (<out-prefix>-<t>.png), over a grey wallpaper.
-///   Marble --wall-stage <out.png> [--hover jp] [--lon 120]
+///   Marble --wall-stage <out.png> [--hover jp] [--lon 120] [--hop 0.2] [--cancel-hover]
 ///       Renders the globe to pick from on the wallpaper.
 ///   Marble --song-bar <out.png> [--phase drawing|playing|note] [--scale 2]
 ///       Renders the song bar with an invented song.
+///   Marble --song-bar-genie <out-prefix> [--times 0,0.2,0.4,0.6,0.8]
+///       Renders the bar going into the Dock at those points (0…1), over grey with a Dock band.
 ///   Marble --songs-settings <out.png>
 ///       Renders Settings › Songs offscreen.
 ///   Marble --song-feeds [cc]
@@ -19,6 +21,12 @@ enum SongPickCLI {
         func value(_ key: String) -> String? {
             guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
             return args[i + 1]
+        }
+        if let out = value("--song-bar-genie") {
+            MainActor.assumeIsolated {
+                genie(out: out, points: (value("--times") ?? "0,0.2,0.4,0.6,0.8").split(separator: ",").compactMap { Double($0) })
+            }
+            return true
         }
         if let out = value("--song-bar") {
             MainActor.assumeIsolated { bar(out: out, phase: value("--phase") ?? "playing", scale: value("--scale").flatMap(Double.init) ?? 2) }
@@ -43,6 +51,9 @@ enum SongPickCLI {
                 stage.state.mode = .picking
                 stage.state.shownAt = .distantPast
                 stage.state.buttons = true
+                // The die that many seconds into a jump; Cancel under the pointer.
+                if let t = value("--hop").flatMap(Double.init) { stage.state.dieHop = Date().addingTimeInterval(-t) }
+                stage.state.cancelHover = args.contains("--cancel-hover")
                 let content = GlobeStageView(model: stage.model, state: stage.state, stage: stage)
                     .frame(width: 1512, height: 982)
                     .background(Color(white: 0.45))
@@ -64,6 +75,38 @@ enum SongPickCLI {
             return true
         }
         return false
+    }
+
+    @MainActor
+    private static func genie(out: String, points: [Double]) {
+        let model = BarModel()
+        model.title = "Paper Lanterns"
+        model.artist = "Velvet Harbor"
+        model.line = "#12 in Japan right now"
+        model.phase = .playing
+        let r = ImageRenderer(content: SongBarView(model: model, ghost: true))
+        r.scale = 2
+        guard let image = r.cgImage else { print("couldn't render"); return }
+        let m = SongBar.margin
+        let size = CGSize(width: SongBarView.size.width + 2 * m, height: SongBarView.size.height + 2 * m + 86)
+        for p in points {
+            let shot = GenieShot(image: image, scale: 2, start: Date())
+            let content = Canvas { ctx, sz in
+                ctx.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(white: 0.45)))
+                var c = ctx
+                GenieView.draw(&c, sz, shot: shot, margin: m, p: p)
+                // Where the Dock would be (above the bar's window, so the bar goes behind it).
+                ctx.fill(Path(roundedRect: CGRect(x: 40, y: sz.height - 70, width: sz.width - 80, height: 66), cornerRadius: 18),
+                         with: .color(Color(white: 0.85).opacity(0.55)))
+            }
+            .frame(width: size.width, height: size.height)
+            let renderer = ImageRenderer(content: content)
+            renderer.scale = 1
+            guard let frame = renderer.cgImage else { continue }
+            let path = "\(out)-\(String(format: "%.1f", p)).png"
+            try? NSBitmapImageRep(cgImage: frame).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            print("wrote \(path)")
+        }
     }
 
     @MainActor

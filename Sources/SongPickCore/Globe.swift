@@ -163,9 +163,13 @@ public enum Globe {
             return d + 360 * Double(turns)
         }
 
+        /// Where it faces at `u` (0…1): slow at first, rapid by a third of the way, then a long
+        /// slowing down onto the country.
         public func at(_ u: Double) -> View {
             let t = min(1, max(0, u))
-            let e = 1 - pow(1 - t, 3)
+            // Time pushed towards the start (so the speed peaks early), then eased in and out.
+            let g = 1 - pow(1 - t, 1.5)
+            let e = 0.5 - 0.5 * cos(Double.pi * g)
             return View(lat: from.lat + (to.lat - from.lat) * e, lon: from.lon + lonDistance * e)
         }
     }

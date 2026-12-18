@@ -19,6 +19,8 @@ final class BarModel: ObservableObject {
     var target: Pick.Target?
     /// Drawn without the window's blur (command-line snapshots).
     var flat = false
+    /// Going into the Dock: a picture of the bar, drawn squeezed (`GenieView`).
+    @Published var genie: GenieShot?
 
     var onOpen: () -> Void = {}
     var onPlayPause: () -> Void = {}
@@ -31,7 +33,11 @@ final class BarModel: ObservableObject {
 /// The song bar at the bottom of the wallpaper: the song, why it was drawn, and its controls.
 struct SongBarView: View {
     @ObservedObject var model: BarModel
+    /// For the picture that goes into the Dock: no blur behind it (a picture can't hold one), and
+    /// none of the AppKit pieces that follow the pointer.
+    var ghost = false
     static let size = CGSize(width: 560, height: 66)
+    private var live: Bool { !model.flat && !ghost }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -59,24 +65,24 @@ struct SongBarView: View {
 
             HStack(spacing: 8) {
                 RoundButton(symbol: model.paused ? "play.fill" : "pause.fill", help: model.paused ? "Play" : "Pause",
-                            feel: !model.flat, action: model.onPlayPause)
+                            feel: live, action: model.onPlayPause)
                     .disabled(model.phase != .playing)
-                RoundButton(symbol: "forward.fill", help: "Another song from the same place", feel: !model.flat, action: model.onNext)
+                RoundButton(symbol: "forward.fill", help: "Another song from the same place", feel: live, action: model.onNext)
                     .disabled(model.phase == .drawing)
-                RoundButton(symbol: "globe", help: "Pick a country", feel: !model.flat, action: model.onGlobe)
-                RoundButton(symbol: "xmark", help: "Close", feel: !model.flat, action: model.onClose)
+                RoundButton(symbol: "globe", help: "Pick a country", feel: live, action: model.onGlobe)
+                RoundButton(symbol: "xmark", help: "Close", feel: live, action: model.onClose)
             }
         }
         .padding(.horizontal, 12)
         .frame(width: Self.size.width, height: Self.size.height)
         .background {
-            if model.flat { Color(white: 0.12) } else { Blur().overlay(Color.black.opacity(0.35)) }
+            if model.flat { Color(white: 0.12) } else if ghost { Color(white: 0.16).opacity(0.9) } else { Blur().overlay(Color.black.opacity(0.35)) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.10)))
-        .shadow(color: .black.opacity(model.flat ? 0 : 0.35), radius: 8, y: 3)
+        .shadow(color: .black.opacity(live ? 0.35 : 0), radius: 8, y: 3)
         .environment(\.colorScheme, .dark)
-        .overlay { if !model.flat { HoverTracker { model.onHover($0 != nil) } } }
+        .overlay { if live { HoverTracker { model.onHover($0 != nil) } } }
     }
 
     private var subline: String {
@@ -87,8 +93,74 @@ struct SongBarView: View {
     }
 }
 
+/// The bar, or its picture going into the Dock, at the top of its window.
+struct SongBarRoot: View {
+    @ObservedObject var model: BarModel
+
+    var body: some View {
+        Group {
+            if let shot = model.genie {
+                GenieView(shot: shot, margin: SongBar.margin)
+            } else {
+                SongBarView(model: model).padding(SongBar.margin)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// A picture of the bar, and when it started into the Dock.
+struct GenieShot {
+    let image: CGImage
+    let scale: CGFloat
+    let start: Date
+}
+
+/// The bar going into the Dock, our own take on the genie: its sides curve in towards a point at
+/// the bottom of the screen (narrower lower down), then it slides down into it (behind the Dock,
+/// which is above it), fading. Drawn in thin strips, each squeezed to the curve's width there.
+struct GenieView: View {
+    let shot: GenieShot
+    let margin: CGFloat
+    static let duration = 0.55
+
+    var body: some View {
+        TimelineView(.animation) { tl in
+            Canvas { ctx, size in
+                Self.draw(&ctx, size, shot: shot, margin: margin,
+                          p: min(1, max(0, tl.date.timeIntervalSince(shot.start) / Self.duration)))
+            }
+        }
+    }
+
+    static func draw(_ ctx: inout GraphicsContext, _ size: CGSize, shot: GenieShot, margin: CGFloat, p: Double) {
+        let image = ctx.resolve(Image(decorative: shot.image, scale: shot.scale))
+        let w = CGFloat(shot.image.width) / shot.scale, h = CGFloat(shot.image.height) / shot.scale
+        let left = margin, top = margin
+        let cx = size.width / 2, mouth: CGFloat = 22            // half the width it goes into
+        let travel = max(1, size.height - 4 - top)
+        let curve = GlobeFrame.smooth(p / 0.45)                 // the sides curve in...
+        let slide = pow(GlobeFrame.clamp((p - 0.2) / 0.8), 2)    // ...and it slides down, faster and faster
+        ctx.opacity = 1 - GlobeFrame.smooth((p - 0.45) / 0.55)
+        let strips = 44
+        for i in 0..<strips {
+            let r0 = h * CGFloat(i) / CGFloat(strips), r1 = h * CGFloat(i + 1) / CGFloat(strips)
+            let y0 = top + r0 + slide * travel, y1 = top + r1 + slide * travel
+            if y0 >= size.height { break }
+            let s = CGFloat(GlobeFrame.smooth(Double(((y0 + y1) / 2 - top) / travel))) * CGFloat(curve)
+            let l = left + (cx - mouth - left) * s
+            let r = left + w + (cx + mouth - left - w) * s
+            ctx.drawLayer { layer in
+                layer.clip(to: Path(CGRect(x: l, y: y0, width: r - l, height: y1 - y0 + 0.5)))
+                layer.draw(image, in: CGRect(x: l, y: y0 - r0, width: r - l, height: h))
+            }
+        }
+    }
+}
+
 /// The song bar's window, at the bottom of the main screen, on the wallpaper (just above the
-/// desktop icons, under every app's windows), from the song's start until the user moves on.
+/// desktop icons, under every app's windows). It shows as each song starts and goes into the
+/// Dock 3 s later (not while the pointer is on it).
 @MainActor
 final class SongBar: DrawPresenter {
     let model = BarModel()
@@ -96,12 +168,20 @@ final class SongBar: DrawPresenter {
     private var hideWork: DispatchWorkItem?
     private var floatWork: DispatchWorkItem?
     private var hovering = false
+    /// Hide this long after the pointer leaves it.
+    private var hideDelay: Double?
+    private var genieRun = 0
     static let margin: CGFloat = 14
 
     init() {
         model.onHover = { [weak self] inside in
-            self?.hovering = inside
-            if inside { self?.hideWork?.cancel() }
+            guard let self else { return }
+            self.hovering = inside
+            if inside {
+                self.hideWork?.cancel()
+            } else if let delay = self.hideDelay {
+                self.hide(after: delay)
+            }
         }
     }
 
@@ -123,33 +203,79 @@ final class SongBar: DrawPresenter {
 
     static let wallLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
 
+    private static var size: CGSize {
+        CGSize(width: SongBarView.size.width + 2 * margin, height: SongBarView.size.height + 2 * margin)
+    }
+
+    /// Where the bar goes: the middle of the bottom of the main screen, just above the Dock.
+    private static var frame: NSRect {
+        let v = NSScreen.screens.first?.visibleFrame ?? .zero
+        return NSRect(x: v.midX - size.width / 2, y: v.minY + 8, width: size.width, height: size.height)
+    }
+
+    /// Shows the bar (and keeps it until `hide`/`hide(after:)`).
     func present() {
         hideWork?.cancel()
-        let m = Self.margin
-        let size = CGSize(width: SongBarView.size.width + 2 * m, height: SongBarView.size.height + 2 * m)
-        let w = window ?? makeWindow(size: size)
+        hideDelay = nil
+        let w = window ?? makeWindow(size: Self.size)
         window = w
-        if let screen = NSScreen.screens.first {
-            let v = screen.visibleFrame
-            w.setFrameOrigin(NSPoint(x: v.midX - size.width / 2, y: v.minY + 8))
+        let wasGoing = model.genie != nil
+        if wasGoing {
+            // Back out of the Dock.
+            genieRun += 1
+            model.genie = nil
+            w.ignoresMouseEvents = false
+            w.alphaValue = 0
         }
-        guard !isVisible else { return }
+        w.setFrame(Self.frame, display: false)
+        guard !isVisible || wasGoing else { return }
         w.alphaValue = 0
         w.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.35; w.animator().alphaValue = 1 }
     }
 
+    /// Into the Dock: a picture of the bar squeezes down into it (`GenieView`); just a fade with
+    /// Reduce Motion on.
     func hide() {
         hideWork?.cancel()
-        guard let w = window, w.isVisible else { return }
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0.3; w.animator().alphaValue = 0 }) {
-            MainActor.assumeIsolated { if w.alphaValue < 0.01 { w.orderOut(nil) } }
+        hideDelay = nil
+        guard let w = window, w.isVisible, model.genie == nil else { return }
+        let renderer = ImageRenderer(content: SongBarView(model: model, ghost: true))
+        renderer.scale = w.backingScaleFactor
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let image = renderer.cgImage,
+              let screen = w.screen ?? NSScreen.screens.first else {
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.3; w.animator().alphaValue = 0 }) {
+                MainActor.assumeIsolated { if w.alphaValue < 0.01 { self.gone(w) } }
+            }
+            return
+        }
+        // The window reaches down to the bottom of the screen for it.
+        let f = w.frame
+        w.ignoresMouseEvents = true
+        w.setFrame(NSRect(x: f.minX, y: screen.frame.minY, width: f.width, height: f.maxY - screen.frame.minY), display: false)
+        model.genie = GenieShot(image: image, scale: w.backingScaleFactor, start: Date())
+        genieRun += 1
+        let run = genieRun
+        DispatchQueue.main.asyncAfter(deadline: .now() + GenieView.duration + 0.05) { [weak self] in
+            guard let self, self.genieRun == run else { return }
+            self.gone(w)
         }
     }
 
-    /// Hides after `seconds` (not while the pointer is on it).
+    private func gone(_ w: NSWindow) {
+        w.orderOut(nil)
+        model.genie = nil
+        w.ignoresMouseEvents = false
+        w.alphaValue = 1
+        w.setFrame(Self.frame, display: false)
+        floatWork?.cancel()
+        w.level = Self.wallLevel
+    }
+
+    /// Hides after `seconds` (not while the pointer is on it: then `seconds` after it leaves).
     func hide(after seconds: Double) {
         hideWork?.cancel()
+        hideDelay = seconds
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.hovering else { return }
             self.hide()
@@ -217,7 +343,7 @@ final class SongBar: DrawPresenter {
         w.hasShadow = false
         w.isReleasedWhenClosed = false
         w.acceptsMouseMovedEvents = true
-        w.contentView = FirstClickHostingView(rootView: SongBarView(model: model).padding(Self.margin))
+        w.contentView = FirstClickHostingView(rootView: SongBarRoot(model: model))
         return w
     }
 }
