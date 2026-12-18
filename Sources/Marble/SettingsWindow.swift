@@ -32,10 +32,11 @@ protocol PhotoActions: AnyObject {
 }
 
 enum SettingsTab: String, CaseIterable {
-    case wallpaper, lyrics, about
+    case wallpaper, lyrics, songs, about
 }
 
-/// The Settings window (⌘,): Wallpaper with a live preview, Lyrics, About. One instance, reused.
+/// The Settings window (⌘,): Wallpaper with a live preview, Lyrics, Songs (Draw a Song), About.
+/// One instance, reused.
 final class SettingsWindowController {
     static let contentSize = NSSize(width: 780, height: 720)
 
@@ -85,6 +86,8 @@ final class SettingsWindowController {
             WallpaperSettingsView(engine: engine, photos: photos, bridge: SettingsBridge()))
         add("Lyrics", "music.note.list",
             LyricsSettingsView(lyrics: lyrics, bridge: LyricsSettingsBridge()))
+        add("Songs", "shuffle",
+            SongsSettingsView(bridge: SongsSettingsBridge()))
         add("About", "info.circle",
             AboutView(engine: engine, bridge: SettingsBridge()))
 

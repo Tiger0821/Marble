@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         setupMainMenu()
         setupStatusItem()
         startUpdates()
+        SongDraw.shared.start()
         timeArt = TimeArt(engine: engine)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: .marbleSettingsChanged, object: nil)
@@ -174,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
 
     func applicationWillTerminate(_ notification: Notification) {
         SharpAuto.shared.stop()
+        SongDraw.shared.stop()
     }
 
     // MARK: SHARP versions (developer Macs with SHARP set up; see SharpAuto)
@@ -309,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         statusItem.menu = menu
     }
 
-    /// Just the name and version, Settings… and Quit; everything else is in Settings.
+    /// The name and version, Draw a Song, Settings… and Quit; everything else is in Settings.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         actions.removeAll()
@@ -332,6 +334,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         } else if let waiting = updates.waitingVersion {
             menu.addItem(item("Update to \(waiting)…", checked: false) { [weak self] in self?.settings.show(.about) })
         }
+        menu.addItem(.separator())
+        let draw = item("Draw a Song", checked: false) { SongDraw.shared.draw() }
+        draw.image = NSImage(systemSymbolName: "shuffle", accessibilityDescription: nil)
+        if SongPickSettings.shared.hotKey {
+            // Shown as a reminder; the shortcut itself works anywhere (SongDraw's HotKey).
+            draw.keyEquivalent = "d"
+            draw.keyEquivalentModifierMask = [.control, .option, .command]
+        }
+        menu.addItem(draw)
         menu.addItem(.separator())
         let open = item("Settings…", checked: false) { [weak self] in self?.settings.show() }
         open.keyEquivalent = ","

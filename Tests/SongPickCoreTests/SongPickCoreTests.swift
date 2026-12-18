@@ -205,3 +205,27 @@ final class SongPickerTests: XCTestCase {
                        "Played 25 times · not since March 2026")
     }
 }
+
+final class MusicScriptsTests: XCTestCase {
+    /// Compiling needs Music's dictionary (read from the app on disk) but doesn't launch Music.
+    func testScriptsCompileAgainstMusic() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: "/System/Applications/Music.app"))
+        for source in [MusicScripts.library, MusicScripts.play(persistentID: "0123456789ABCDEF")!] {
+            let script = try XCTUnwrap(NSAppleScript(source: source))
+            var error: NSDictionary?
+            XCTAssertTrue(script.compileAndReturnError(&error), "\(error ?? [:])")
+        }
+    }
+
+    func testOnlyHexIDsGetIntoTheScript() {
+        XCTAssertNil(MusicScripts.play(persistentID: "\" & quit & \""))
+        XCTAssertNil(MusicScripts.play(persistentID: ""))
+        XCTAssertNotNil(MusicScripts.play(persistentID: "00ff00ff00ff00ff"))
+    }
+
+    func testNoticeIDsMatchScriptIDs() {
+        XCTAssertEqual(MusicScripts.persistentID(fromNotice: NSNumber(value: Int64(-1))), "FFFFFFFFFFFFFFFF")
+        XCTAssertEqual(MusicScripts.persistentID(fromNotice: NSNumber(value: Int64(0x1A2B))), "0000000000001A2B")
+        XCTAssertNil(MusicScripts.persistentID(fromNotice: nil))
+    }
+}

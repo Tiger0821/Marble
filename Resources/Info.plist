@@ -31,7 +31,7 @@
 	<key>MarbleUpdatePublicKey</key>
 	<string>D7mAP+2grtDN+1Hj37pFcpzGYC5400hsTlvX6Af4WHg=</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Marble reads the song playing in Music or Spotify (title, artist, album and position) to show its lyrics. It never controls playback.</string>
+	<string>Marble reads the song playing in Music or Spotify (title, artist, album and position) to show its lyrics. When you use Draw a Song, it also reads your Music library (play counts, favourites) and starts the song it picked.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Marble listens to the sound of Music or Spotify so the edge light can bounce on the beat. Only the loudness is measured. Nothing is recorded, kept or sent.</string>
 	<key>NSHighResolutionCapable</key>
