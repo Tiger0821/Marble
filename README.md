@@ -90,7 +90,8 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   then that song is done.
   Your own −0.5 s / +0.5 s nudge wins.
 - **Songs**: Draw a Song and the globe (see below): the Familiar ↔ New mix, whose charts, reading
-  the library again, remembering listening (with Forget) and the ⌃⌥⌘D / ⌃⌥⌘G shortcuts.
+  the library again, remembering listening (with Forget), Accessibility for starting chart songs
+  in the background, and the ⌃⌥⌘D / ⌃⌥⌘G shortcuts.
 - **About**: version and updates (see below), photo, model, GPU, shortcuts and credits.
 
 The preview only draws while you can see it.
@@ -118,23 +119,32 @@ What it knows, kept in `Application Support/Marble/Songs` on this Mac only:
   streamed without being added to the library.
 - the chart and artist songs, cached for 6 hours and 3 days.
 
-**Draw from the World…** (menu bar, or ⌃⌥⌘G anywhere) opens a globe in a floating panel at the top
-right (`GlobePanel`): the land in dots, brighter where Apple Music has a chart, dim where it
-hasn't. It turns slowly by itself; drag it to turn it (it coasts when let go), point at a country
-for its name, and click one to turn to it and draw a song from its top 100. **Random country**
-spins it twice round and stops on a country with a chart (the name under the globe flicks
-through the countries passing the middle), then draws. The song shows in the same card, under
-the globe; Draw another draws from that country again. A country's chart is drawn on its own,
-loved artists weighing more, and songs you already own play straight away. The map is Natural
+**Spin the Globe** (menu bar, or ⌃⌥⌘G anywhere) shows a dotted globe right on the wallpaper
+(`WallpaperGlobe`, above the bust and the lyrics): it fades in, spins twice round (the name under
+it flicking through the countries passing the middle), stops on a random country with an Apple
+Music chart, drops a pin, then dives into the country, which spreads out as points of light and
+fades back into the wallpaper as a song from its top 100 starts. About 6½ s in all, shorter
+without the dive with Reduce Motion on. The card at the top right follows and goes 4 s later.
+**Choose a Country…** opens the globe in a floating panel (`GlobePanel`) to pick by hand: drag it,
+point at a country for its name, click one, and the panel closes and the wallpaper globe lands on
+it. Countries without a chart are dim. When the wallpaper can't be seen (covered by windows, or
+turned off) the globe spins in the panel instead. A country's chart is drawn on its own, loved
+artists weighing more, and songs you already own play straight away. The map is Natural
 Earth's 1:110m countries (public domain): `tools/worldmap/make_worldmap.py` turns it into 20,000
 evenly spread dots (5,768 on land, each with its country, plus a ring for small places such as
 Hong Kong and Singapore) and checks which countries have a chart (155 of 183 on 2026-12-18);
 `Sources/SongPickCore/Globe.swift` projects them.
 
-A library song plays straight away (`play` by persistent ID). A song only in the catalogue opens
-on its page in Music (`music://music.apple.com/…`), where you press play: starting a catalogue
-song by itself needs MusicKit, which needs a paid developer account. Apple is sent only the
-country code and the names of your most-played artists.
+A library song plays straight away (`play` by persistent ID). Apple lets apps start other Apple
+Music songs only with MusicKit, which needs the paid Developer Program, so Marble does what a
+person would (`MusicUIPlayer`, with Accessibility allowed in Settings › Songs): opens the song's
+page in Music without bringing Music forward (its window may be on another Space; the main window
+is still reachable), selects the song's row (Music's own `detailsScroller`/`trackTable`
+identifiers; the row Music selects for the link, else by title or track number,
+`MusicPage.row`) and presses its Play button. On the globe, the page is opened while the globe
+spins and Play is pressed as it dives in. Without the permission, or if Music changes, the song
+opens on its page in Music (`music://music.apple.com/…`) to press play. A click on the card opens
+the song in Music. Apple is sent only the country code and the names of your most-played artists.
 
 ## Updates (`Updater.swift`, `UpdateController.swift`, `Sources/UpdateCore`)
 
@@ -230,6 +240,7 @@ Draw a Song tools (none talk to Music):
 .build/release/Marble --song-card /tmp/c.png --phase landed     # the card (spinning, landing, landed, nothing)
 .build/release/Marble --songs-settings /tmp/s.png              # Settings › Songs, rendered offscreen
 .build/release/Marble --globe /tmp/g.png --select tw --hover jp --card --bench 60   # the globe panel; ms a frame
+.build/release/Marble --wall-globe /tmp/w --select jp --times 2,3.9,5.4   # the wallpaper globe at those seconds
 .build/release/Marble --song-feeds tw                          # Taiwan's chart and one artist's songs: counts
 ```
 

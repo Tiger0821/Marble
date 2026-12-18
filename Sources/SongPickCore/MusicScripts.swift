@@ -43,6 +43,36 @@ public enum MusicScripts {
         """
     }
 
+    /// Shows a library song in Music and brings Music to the front.
+    public static func reveal(persistentID id: String) -> String? {
+        guard !id.isEmpty, id.count <= 16, id.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return """
+        with timeout of 20 seconds
+            tell application id "com.apple.Music"
+                set theSongs to (every track of library playlist 1 whose persistent ID is "\(id.uppercased())")
+                if (count of theSongs) is 0 then error "not in the library" number -1728
+                reveal item 1 of theSongs
+                activate
+            end tell
+        end timeout
+        """
+    }
+
+    /// Whether Music plays, and the playing song's persistent ID ("" when none): "playing|ID".
+    public static let playing = """
+    with timeout of 5 seconds
+        tell application id "com.apple.Music"
+            if it is not running then return "stopped|"
+            set s to (player state as text)
+            try
+                return s & "|" & (persistent ID of current track)
+            on error
+                return s & "|"
+            end try
+        end tell
+    end timeout
+    """
+
     /// Music's "playback changed" notice gives the song's persistent ID as a (signed) number;
     /// AppleScript writes the same ID as 16 hex digits.
     public static func persistentID(fromNotice value: Any?) -> String? {

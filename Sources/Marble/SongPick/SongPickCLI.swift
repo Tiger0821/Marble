@@ -8,6 +8,8 @@ import SongPickCore
 ///       Renders the card with invented songs.
 ///   Marble --globe <out.png> [--lat 20 --lon 120] [--select tw] [--hover jp] [--card] [--bench 60]
 ///       Renders the globe panel; --bench times drawing the globe.
+///   Marble --wall-globe <out-prefix> [--select jp] [--times 0.4,2,3.9,5] [--size 1512x982]
+///       Renders frames of the globe show on the wallpaper (<out-prefix>-<t>.png), over a grey wallpaper.
 ///   Marble --songs-settings <out.png>
 ///       Renders Settings › Songs offscreen.
 ///   Marble --song-feeds [cc]
@@ -20,6 +22,15 @@ enum SongPickCLI {
         }
         if let out = value("--song-card") {
             MainActor.assumeIsolated { card(out: out, phase: value("--phase") ?? "landed", scale: value("--scale").flatMap(Double.init) ?? 2) }
+            return true
+        }
+        if let out = value("--wall-globe") {
+            MainActor.assumeIsolated {
+                let times = (value("--times") ?? "0.4,2,3.9,4.9,5.6,6.2").split(separator: ",").compactMap { Double($0) }
+                let dims = (value("--size") ?? "1512x982").split(separator: "x").compactMap { Double($0) }
+                wallGlobe(out: out, select: value("--select") ?? "jp", times: times,
+                          size: CGSize(width: dims.first ?? 1512, height: dims.last ?? 982))
+            }
             return true
         }
         if let out = value("--globe") {
@@ -114,6 +125,30 @@ enum SongPickCLI {
         guard let image = renderer.cgImage else { print("couldn't render"); return }
         try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
         print("wrote \(out) \(image.width)x\(image.height)")
+    }
+
+    @MainActor
+    private static func wallGlobe(out: String, select: String, times: [Double], size: CGSize) {
+        let map = WorldMap.shared
+        guard let row = map.index(of: select) else { print("no country \(select)"); return }
+        let c = map.countries[row]
+        let spin = Globe.Spin(from: Globe.View(lat: 20, lon: 0), to: .facing(lat: c.lat, lon: c.lon), turns: 2)
+        let show = GlobeShow(start: Date(), spin: spin, row: row, beats: .init())
+        for t in times {
+            let content = Canvas { ctx, sz in
+                ctx.fill(Path(CGRect(origin: .zero, size: sz)), with: .color(Color(white: 0.45)))
+                WallpaperGlobeView.draw(ctx, size: sz, show: show, t: t)
+            }
+            .frame(width: size.width, height: size.height)
+            let renderer = ImageRenderer(content: content)
+            renderer.scale = 1
+            let t0 = Date()
+            guard let image = renderer.cgImage else { print("couldn't render"); continue }
+            let ms = Date().timeIntervalSince(t0) * 1000
+            let path = "\(out)-\(String(format: "%.1f", t)).png"
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            print(String(format: "wrote %@ (%.1f ms)", path, ms))
+        }
     }
 
     /// In a window that is never shown: AppKit controls draw only inside a window.

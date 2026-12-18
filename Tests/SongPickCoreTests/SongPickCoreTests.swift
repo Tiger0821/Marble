@@ -221,7 +221,8 @@ final class MusicScriptsTests: XCTestCase {
     /// Compiling needs Music's dictionary (read from the app on disk) but doesn't launch Music.
     func testScriptsCompileAgainstMusic() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: "/System/Applications/Music.app"))
-        for source in [MusicScripts.library, MusicScripts.play(persistentID: "0123456789ABCDEF")!] {
+        for source in [MusicScripts.library, MusicScripts.play(persistentID: "0123456789ABCDEF")!,
+                       MusicScripts.reveal(persistentID: "0123456789ABCDEF")!, MusicScripts.playing] {
             let script = try XCTUnwrap(NSAppleScript(source: source))
             var error: NSDictionary?
             XCTAssertTrue(script.compileAndReturnError(&error), "\(error ?? [:])")
@@ -229,6 +230,7 @@ final class MusicScriptsTests: XCTestCase {
     }
 
     func testOnlyHexIDsGetIntoTheScript() {
+        XCTAssertNil(MusicScripts.reveal(persistentID: "\" & quit & \""))
         XCTAssertNil(MusicScripts.play(persistentID: "\" & quit & \""))
         XCTAssertNil(MusicScripts.play(persistentID: ""))
         XCTAssertNotNil(MusicScripts.play(persistentID: "00ff00ff00ff00ff"))
@@ -302,5 +304,30 @@ final class GlobeTests: XCTestCase {
         let end = spin.at(1)
         XCTAssertEqual(end.lat, 36, accuracy: 1e-9)
         XCTAssertEqual((end.lon - (-170)).truncatingRemainder(dividingBy: 360), 0, accuracy: 1e-9)
+    }
+}
+
+final class MusicPageTests: XCTestCase {
+    private func row(_ texts: String..., selected: Bool = false) -> MusicPageRow { MusicPageRow(texts: texts, selected: selected) }
+
+    func testReadsTitleAndNumber() {
+        let r = row("7", "Lantern Weather", "3:41")
+        XCTAssertEqual(r.number, 7)
+        XCTAssertEqual(r.title, "Lantern Weather")
+        XCTAssertEqual(row("Lantern Weather", "1:02:41").title, "Lantern Weather")   // the play button took the number's place
+    }
+
+    func testPrefersTheSelectedRow() {
+        let rows = [row("1", "Paper Boats", "3:00"), row("Lantern Weather", "4:00", selected: true), row("3", "Lantern Weather", "4:00")]
+        XCTAssertEqual(MusicPage.row(for: "Lantern Weather", trackNumber: 3, in: rows), 1)
+    }
+
+    func testFindsTheTitleThenTheNumber() {
+        let rows = [row("1", "Paper Boats", "3:00"), row("2", "Ｌａｎｔｅｒｎ  weather", "4:00"), row("3", "Glass Orchard (Live)", "5:10")]
+        XCTAssertEqual(MusicPage.row(for: "Lantern Weather", trackNumber: nil, in: rows), 1)      // width, case, spaces
+        XCTAssertEqual(MusicPage.row(for: "Glass Orchard", trackNumber: nil, in: rows), 2)        // the base title
+        XCTAssertEqual(MusicPage.row(for: "Kami no Fune", trackNumber: 1, in: rows), 0)           // shown under another name
+        XCTAssertNil(MusicPage.row(for: "Kami no Fune", trackNumber: nil, in: rows))
+        XCTAssertEqual(MusicPage.row(for: "Kami no Fune", trackNumber: nil, in: [row("1", "Some Single", "2:59")]), 0)
     }
 }

@@ -58,6 +58,12 @@ final class SongPickSettings {
         set { store("hotKey", newValue) }
     }
 
+    /// macOS has asked once whether Marble may use Accessibility (to start catalogue songs).
+    var askedAccessibility: Bool {
+        get { (value("askedAccessibility") as? Bool) ?? false }
+        set { store("askedAccessibility", newValue) }
+    }
+
     /// Keys of the last picks, newest last.
     var recentPicks: [String] {
         get { (value("recent") as? [String]) ?? [] }

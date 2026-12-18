@@ -4,8 +4,10 @@ import LyricsCore
 import SongPickCore
 
 /// Draw a Song: picks one song from the user's habits and their country's chart, or from the
-/// chart of a country chosen on the globe, and starts it in Music. Library songs play straight
-/// away; songs only in the Apple Music catalogue open on their page in Music.
+/// chart of a country the globe lands on, and starts it in Music without bringing Music forward.
+/// Library songs play by AppleScript; songs only in the Apple Music catalogue are started on their
+/// page in Music, in the background, through Accessibility (`MusicUIPlayer`). Without that
+/// permission they open on their page in Music.
 @MainActor
 final class SongDraw {
     static let shared = SongDraw()
@@ -13,7 +15,12 @@ final class SongDraw {
     let recorder = ListeningRecorder()
     private let data = SongPickData.shared
     private let card = SongCard()
+    /// The country picker (a globe in a floating panel).
     private(set) lazy var globe = GlobePanel()
+    /// The globe shown on the wallpaper.
+    private let wallGlobe = WallpaperGlobe()
+    private weak var wallpaper: WallpaperController?
+    private var lastWasWorld = false
     private var hotKeys: [HotKey] = []
     private var drawing = false
     private var rng = SystemRandomNumberGenerator()
@@ -22,7 +29,8 @@ final class SongDraw {
 
     enum Outcome: Equatable {
         case playing
-        case opened
+        /// Opened on its page in Music, with why it didn't play by itself.
+        case opened(String)
         case failed(String)
     }
 
@@ -36,10 +44,14 @@ final class SongDraw {
 
     private var started = false
 
-    func start() {
+    func start(wallpaper: WallpaperController?) {
         started = true
+        self.wallpaper = wallpaper
         recorder.start()
-        card.onAgain = { [weak self] in self?.draw() }
+        card.onAgain = { [weak self] in
+            guard let self else { return }
+            self.lastWasWorld ? self.spinGlobe() : self.draw()
+        }
         observer = NotificationCenter.default.addObserver(forName: .marblePickChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateHotKeys() }
         }
@@ -55,7 +67,7 @@ final class SongDraw {
         if want, hotKeys.isEmpty {
             let mods = UInt32(controlKey | optionKey | cmdKey)
             hotKeys = [HotKey(keyCode: UInt32(kVK_ANSI_D), modifiers: mods) { [weak self] in self?.draw() },
-                       HotKey(keyCode: UInt32(kVK_ANSI_G), modifiers: mods) { [weak self] in self?.globe.toggle() }]
+                       HotKey(keyCode: UInt32(kVK_ANSI_G), modifiers: mods) { [weak self] in self?.spinGlobe() }]
                 .compactMap { $0 }
         } else if !want {
             hotKeys = []
@@ -71,6 +83,7 @@ final class SongDraw {
     func draw(_ source: Source = .taste, on presenter: DrawPresenter? = nil) {
         guard !drawing else { return }
         drawing = true
+        lastWasWorld = presenter is WorldPresenter
         let show = presenter ?? card
         show.begin(spinning: data.library.shuffled().prefix(24).map { ($0.title, $0.artist) })
         Task { @MainActor in
@@ -80,6 +93,53 @@ final class SongDraw {
     }
 
     var isDrawing: Bool { drawing }
+
+    /// Whether the main screen's wallpaper is on and can be seen (not covered by windows).
+    var wallpaperCanShow: Bool {
+        Settings.shared.wallpaperOn && wallpaper?.primaryContainer != nil && wallpaper?.primaryVisible == true
+    }
+
+    /// Spins the globe on the wallpaper to `row` (a random country with a chart when nil), dives
+    /// into it and plays a song from its chart as it does. When nobody can see the wallpaper, the
+    /// globe spins in its panel instead.
+    func spinGlobe(to row: Int? = nil) {
+        guard !drawing, !wallGlobe.running else { return }
+        let map = WorldMap.shared
+        let rows = map.countries.indices.filter { map.countries[$0].chart }
+        guard let target = row ?? rows.randomElement(), map.countries[target].chart else { return }
+        guard wallpaperCanShow, let container = wallpaper?.primaryContainer else {
+            globe.show()
+            globe.spin(to: target)
+            return
+        }
+        globe.hide()
+        card.hide()
+        wallGlobe.run(in: container, to: target)
+        draw(.country(map.countries[target].code), on: WorldPresenter(card: card, globe: wallGlobe))
+    }
+
+    /// Opens the song in Music, in front (a click on the card).
+    func reveal(_ target: Pick.Target) {
+        switch target {
+        case .library(let id):
+            guard let script = MusicScripts.reveal(persistentID: id) else { return }
+            let runner = AppleScriptRunner.shared
+            runner.queue.async { _ = runner.run(script) }
+        case .catalog(_, let link):
+            guard let app = musicURL else { return }
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            config.addsToRecentItems = false
+            NSWorkspace.shared.open([Self.musicLink(link)], withApplicationAt: app, configuration: config)
+        }
+    }
+
+    private static func musicLink(_ link: URL) -> URL {
+        // music://music.apple.com/… is Music's own form of the song's link.
+        var c = URLComponents(url: link, resolvingAgainstBaseURL: false)
+        c?.scheme = "music"
+        return c?.url ?? link
+    }
 
     private func run(_ source: Source, _ show: DrawPresenter) async {
         let s = SongPickSettings.shared
@@ -124,7 +184,9 @@ final class SongDraw {
             input.recentPicks.append(pick.key)
             let teasers = SongPicker.teasers(from: pools, excluding: pick.key, count: 8, using: &rng)
             show.say(pick.inLibrary ? "Starting it in Music…" : "Opening it in Music…")
-            let outcome = await play(pick)
+            let ready = await prepare(pick, country: country)
+            await show.readyToPlay()
+            let outcome = await play(ready)
             if case .failed(let why) = outcome, pick.inLibrary, why == NowPlayingError.noTrack.message { continue }
             show.land(on: pick, reason: pick.reason.text(now: Date()), teasers: teasers.map { ($0.title, $0.artist) },
                       outcome: outcome)
@@ -161,8 +223,48 @@ final class SongDraw {
         return (try? await NSWorkspace.shared.openApplication(at: url, configuration: config)) != nil
     }
 
-    private func play(_ pick: Pick) async -> Outcome {
+    /// What's needed to start a pick: a library song needs nothing; a catalogue song is opened on
+    /// its page in Music in the background, its row selected.
+    private enum Ready {
+        case library(String)
+        case page(MusicUIPlayer.Ready, URL)
+        case open(URL, why: String)
+        case failed(String)
+    }
+
+    private func prepare(_ pick: Pick, country: String) async -> Ready {
         switch pick.target {
+        case .library(let id):
+            return .library(id)
+        case .catalog(let id, let link):
+            guard MusicUIPlayer.allowed else {
+                // macOS asks the user once; Settings › Songs can ask again.
+                let s = SongPickSettings.shared
+                if !s.askedAccessibility { s.askedAccessibility = true; MusicUIPlayer.ask() }
+                return .open(link, why: "Opened in Music · to play it straight away, see Settings › Songs")
+            }
+            switch await MusicUIPlayer.prepare(link: link, title: pick.title, trackID: id, country: country) {
+            case .success(let r): return .page(r, link)
+            case .failure(.noMusic): return .failed(MusicUIPlayer.Failure.noMusic.why)
+            case .failure(let f): log("couldn't get the song ready: \(f)"); return .open(link, why: "Opened in Music · press ▶︎ to play")
+            }
+        }
+    }
+
+    private func log(_ s: String) {
+        if ProcessInfo.processInfo.environment["MARBLE_LYRICS_DEBUG"] != nil { FileHandle.standardError.write(Data("[songs] \(s)\n".utf8)) }
+    }
+
+    private func play(_ ready: Ready) async -> Outcome {
+        switch ready {
+        case .failed(let why):
+            return .failed(why)
+        case .page(let r, let link):
+            if await MusicUIPlayer.press(r) { return .playing }
+            log("pressed Play but Music didn't start the song")
+            return await open(link, why: "Opened in Music · press ▶︎ to play")
+        case .open(let link, let why):
+            return await open(link, why: why)
         case .library(let id):
             guard let script = MusicScripts.play(persistentID: id) else { return .failed("Not a song Music knows") }
             let runner = AppleScriptRunner.shared
@@ -175,21 +277,20 @@ final class SongDraw {
                 return .failed("Marble isn't allowed to use Music: System Settings › Privacy & Security › Automation")
             case .failure(let e): return .failed(e.message)
             }
-        case .catalog(_, let link):
-            guard let app = musicURL else { return .failed("Music isn't installed") }
-            // music://music.apple.com/… is Music's own form of the song's link.
-            var c = URLComponents(url: link, resolvingAgainstBaseURL: false)
-            c?.scheme = "music"
-            let url = c?.url ?? link
-            let config = NSWorkspace.OpenConfiguration()
-            config.activates = true
-            config.addsToRecentItems = false
-            do {
-                _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: config)
-                return .opened
-            } catch {
-                return .failed(error.localizedDescription)
-            }
+        }
+    }
+
+    /// Opens the song on its page in Music, in front, for the user to press play.
+    private func open(_ link: URL, why: String) async -> Outcome {
+        guard let app = musicURL else { return .failed("Music isn't installed") }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        config.addsToRecentItems = false
+        do {
+            _ = try await NSWorkspace.shared.open([Self.musicLink(link)], withApplicationAt: app, configuration: config)
+            return .opened(why)
+        } catch {
+            return .failed(error.localizedDescription)
         }
     }
 
@@ -209,4 +310,36 @@ final class SongDraw {
         }
         if let image { show.show(cover: image, for: pick.key) }
     }
+}
+
+/// A draw from the globe on the wallpaper: the globe is the show; the song starts as it dives
+/// into the country, and the card at the top right comes after.
+@MainActor
+private final class WorldPresenter: DrawPresenter {
+    let card: SongCard
+    let globe: WallpaperGlobe
+
+    init(card: SongCard, globe: WallpaperGlobe) {
+        self.card = card
+        self.globe = globe
+    }
+
+    func begin(spinning lines: [(String, String)]) {}
+    func say(_ note: String) {}
+    func readyToPlay() async { await globe.untilDive() }
+
+    func land(on pick: Pick, reason: String, teasers: [(String, String)], outcome: SongDraw.Outcome) {
+        card.begin(spinning: [])
+        card.land(on: pick, reason: reason, teasers: [], outcome: outcome)
+    }
+
+    func nothing(_ note: String) {
+        Task { @MainActor in
+            await globe.untilDive()
+            card.begin(spinning: [])
+            card.nothing(note)
+        }
+    }
+
+    func show(cover: CGImage, for key: String) { card.show(cover: cover, for: key) }
 }

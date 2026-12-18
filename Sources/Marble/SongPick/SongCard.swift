@@ -27,12 +27,16 @@ final class SongCardModel: ObservableObject {
     @Published var failed = false
     @Published var cover: NSImage?
     var pickKey: String?
+    /// The song on the card, for a click to open it in Music.
+    var target: Pick.Target?
     var spinStart = Date()
     var landStart = Date()
     /// Drawn without the window's blur (command-line snapshots can't draw it).
     var flat = false
     var onAgain: () -> Void = {}
     var onClose: () -> Void = {}
+    /// A click on the song: opens it in Music.
+    var onOpen: () -> Void = {}
     var onHover: (Bool) -> Void = { _ in }
 
     /// Lines a second while spinning; the landing starts at this speed too.
@@ -62,6 +66,7 @@ struct SongCardView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
+            HStack(alignment: .center, spacing: 14) {
             TimelineView(.animation(paused: model.phase == .landed || model.phase == .nothing)) { tl in
                 CoverDisc(cover: model.cover, angle: discAngle(tl.date))
             }
@@ -87,6 +92,11 @@ struct SongCardView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            // A click on the song opens it in Music.
+            .contentShape(Rectangle())
+            .onTapGesture { if model.target != nil && model.phase != .spinning { model.onOpen() } }
+            .help(model.target != nil ? "Open in Music" : "")
 
             VStack(spacing: 10) {
                 RoundButton(symbol: "xmark", help: "Close", action: model.onClose)
@@ -319,6 +329,12 @@ protocol DrawPresenter: AnyObject {
     func land(on pick: Pick, reason: String, teasers: [(String, String)], outcome: SongDraw.Outcome)
     func nothing(_ note: String)
     func show(cover: CGImage, for key: String)
+    /// Returns when the song may start (a show may want it at a moment of its own).
+    func readyToPlay() async
+}
+
+extension DrawPresenter {
+    func readyToPlay() async {}
 }
 
 extension SongCardModel {
@@ -326,6 +342,7 @@ extension SongCardModel {
         self.lines = lines.map { ReelLine(title: $0.0, artist: $0.1) }
         cover = nil
         pickKey = nil
+        target = nil
         note = "Shuffling…"
         reason = ""
         status = ""
@@ -339,10 +356,11 @@ extension SongCardModel {
               landed: @escaping () -> Void = {}) {
         lines = teasers.map { ReelLine(title: $0.0, artist: $0.1) } + [ReelLine(title: pick.title, artist: pick.artist)]
         pickKey = pick.key
+        target = pick.target
         self.reason = reason
         switch outcome {
-        case .playing: status = "▶︎  Playing in Music"; failed = false
-        case .opened: status = "Opened in Music · press ▶︎ to play"; failed = false
+        case .playing: status = "▶︎  Playing · click to open in Music"; failed = false
+        case .opened(let why): status = why; failed = false
         case .failed(let why): status = why; failed = true
         }
         landStart = Date()
@@ -382,6 +400,11 @@ final class SongCard: DrawPresenter {
 
     init() {
         model.onClose = { [weak self] in self?.hide() }
+        model.onOpen = { [weak self] in
+            guard let self, let t = self.model.target else { return }
+            SongDraw.shared.reveal(t)
+            self.hide()
+        }
         model.onHover = { [weak self] inside in
             guard let self else { return }
             self.hovering = inside

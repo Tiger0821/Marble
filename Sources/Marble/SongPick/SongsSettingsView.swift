@@ -34,7 +34,7 @@ struct SongsSettingsView: View {
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.primary.opacity(0.08)))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Draw a Song").font(.title2.weight(.semibold))
-                    Text("One song picked for you from what you play most, what you loved long ago and what's big in your country, started in Music. Or spin the globe, or click any country on it, and get a song from its top 100.")
+                    Text("One song picked for you from what you play most, what you loved long ago and what's big in your country, started in Music. Or spin the globe on your wallpaper, or choose a country on it, and get a song from its top 100.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -44,8 +44,10 @@ struct SongsSettingsView: View {
                     Button("Draw a Song") { MainActor.assumeIsolated { SongDraw.shared.draw() } }
                         .controlSize(.large)
                         .keyboardShortcut(.defaultAction)
-                    Button("Open the Globe") { MainActor.assumeIsolated { SongDraw.shared.globe.show() } }
+                    Button("Spin the Globe") { MainActor.assumeIsolated { SongDraw.shared.spinGlobe() } }
                         .controlSize(.large)
+                    Button("Choose a Country…") { MainActor.assumeIsolated { SongDraw.shared.globe.show() } }
+                        .buttonStyle(.link)
                 }
             }
 
@@ -105,8 +107,30 @@ struct SongsSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            // Rechecked every 2 s: the switch is flipped in System Settings.
+            TimelineView(.periodic(from: .now, by: 2)) { _ in
+                let allowed = MusicUIPlayer.allowed
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: allowed ? "checkmark.circle.fill" : "exclamationmark.circle")
+                        .foregroundStyle(allowed ? Color.green : Color.orange)
+                    Text(allowed
+                         ? "Chart songs that aren't in your library start straight away, with Music staying in the background."
+                         : "Chart songs that aren't in your library open in Music for you to press play. To start them straight away, allow Marble in Privacy & Security › Accessibility.")
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !allowed {
+                        Button("Allow…") {
+                            MusicUIPlayer.ask()
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    }
+                }
+            }
+
             HStack(spacing: 10) {
-                Toggle("Shortcuts in any app: ⌃⌥⌘D draws a song, ⌃⌥⌘G opens the globe", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))
+                Toggle("Shortcuts in any app: ⌃⌥⌘D draws a song, ⌃⌥⌘G spins the globe", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))
                 if MainActor.assumeIsolated({ SongDraw.shared.hotKeyTaken }) {
                     Text("Another app already uses one of them.").font(.callout).foregroundStyle(.orange)
                 }
@@ -114,7 +138,7 @@ struct SongsSettingsView: View {
 
             Spacer(minLength: 0)
 
-            Text("Songs in your library start playing straight away. A song from the charts that isn't in your library opens on its page in Music, where you press play. To look things up, Marble sends Apple only your country and the names of the artists you play most (Apple's free chart feed and iTunes Search). Your library and listening never leave this Mac.")
+            Text("Songs in your library start playing straight away. Marble starts a chart song that isn't in your library on its page in Music, in the background (with Accessibility allowed); click the card to open the song in Music. To look things up, Marble sends Apple only your country and the names of the artists you play most (Apple's free chart feed and iTunes Search). Your library and listening never leave this Mac.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

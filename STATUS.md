@@ -14,10 +14,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.13 (build 16): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.14 (build 17): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
-- `swift test`: 202 tests, all passing (143 LyricsCore, 34 UpdateCore, 25 SongPickCore).
+- `swift test`: 205 tests, all passing (143 LyricsCore, 34 UpdateCore, 28 SongPickCore).
 
 ## In progress
 
@@ -44,6 +44,16 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   be installed by hand once.
 
 ## Done recently (newest first)
+
+- **The globe on the wallpaper; chart songs start in the background** (1.14). The user wanted the
+  globe on the wallpaper itself for a few seconds, fading into the country, the song just playing
+  (Music not shown), the card gone 4 s after, and a click on it opening the song in Music.
+  ⌃⌥⌘G now spins the globe on the wallpaper (`WallpaperGlobe`); Choose a Country… is the old
+  panel, as a picker. Chart songs not in the library start through Accessibility
+  (`MusicUIPlayer`): found and read on the user's Mac (Music full screen on another Space; the
+  link's row comes selected, or selecting a row shows its Play button), but pressing Play wasn't
+  tried here (auto mode blocked starting music), so the first real draw is the test. Falls back
+  to opening the page. The Threads video still couldn't be seen (429), so the look is ours.
 
 - **Draw a Song: the globe** (1.13). The user asked for the post's globe, to choose a country by
   hand and to randomise it. Draw from the World… (⌃⌥⌘G) shows a dotted globe that turns by itself;

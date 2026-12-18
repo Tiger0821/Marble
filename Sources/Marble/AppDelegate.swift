@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         setupMainMenu()
         setupStatusItem()
         startUpdates()
-        SongDraw.shared.start()
+        SongDraw.shared.start(wallpaper: controller)
         timeArt = TimeArt(engine: engine)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: .marbleSettingsChanged, object: nil)
@@ -344,13 +344,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
             draw.keyEquivalentModifierMask = [.control, .option, .command]
         }
         menu.addItem(draw)
-        let world = item("Draw from the World…", checked: false) { SongDraw.shared.globe.toggle() }
+        let world = item("Spin the Globe", checked: false) { SongDraw.shared.spinGlobe() }
         world.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
         if SongPickSettings.shared.hotKey {
             world.keyEquivalent = "g"
             world.keyEquivalentModifierMask = [.control, .option, .command]
         }
         menu.addItem(world)
+        let choose = item("Choose a Country…", checked: false) { SongDraw.shared.globe.show() }
+        choose.image = NSImage(systemSymbolName: "mappin.and.ellipse", accessibilityDescription: nil)
+        menu.addItem(choose)
         menu.addItem(.separator())
         let open = item("Settings…", checked: false) { [weak self] in self?.settings.show() }
         open.keyEquivalent = ","

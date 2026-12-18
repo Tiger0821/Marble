@@ -28,32 +28,16 @@ final class GlobeModel: ObservableObject {
     var flat = false
 
     let map = WorldMap.shared
-    let land: [SIMD3<Double>]
-    let landCountry: [Int]
-    let sea: [SIMD3<Double>]
-    let hasChart: [Bool]
+    var land: [SIMD3<Double>] { GlobeDots.shared.land }
+    var landCountry: [Int] { GlobeDots.shared.landCountry }
+    var sea: [SIMD3<Double>] { GlobeDots.shared.sea }
+    var hasChart: [Bool] { GlobeDots.shared.hasChart }
 
     static let idleSpeed = 6.0      // degrees a second
     static let coastDecay = 2.6
 
     init() {
-        land = WorldMap.shared.dots.map(\.point)
-        landCountry = WorldMap.shared.dots.map(\.country)
-        var isLand = [Bool](repeating: false, count: Globe.count)
-        // The dots' lattice indices aren't kept; find land by position instead (once).
-        for p in land {
-            let y = p.y, n = Double(Globe.count)
-            let i = Int(((1 - y) * n / 2 - 0.5).rounded())
-            if i >= 0 && i < isLand.count { isLand[i] = true }
-        }
-        // A third of the sea, picked by a hash: every third lattice point would line up in spirals.
-        sea = (0..<Globe.count).filter { i in
-            var h = UInt64(i) &* 0x9E37_79B9_7F4A_7C15
-            h ^= h >> 29
-            return !isLand[i] && h % 3 == 0
-        }.map(Globe.lattice)
         let world = WorldMap.shared
-        hasChart = world.countries.map(\.chart)
         let home = world.index(of: SongPickSettings.regionCode).map { world.countries[$0] }
         motion = .idle(from: Globe.View(lat: min(25, max(-10, home?.lat ?? 20)), lon: (home?.lon ?? 0) - 30), at: Date())
     }
@@ -123,6 +107,35 @@ final class GlobeModel: ObservableObject {
             self.motion = .still(spin.at(1))
             done()
         }
+    }
+}
+
+/// The globe's dots, worked out once: land (with its country), a third of the sea, and which
+/// countries have a chart.
+struct GlobeDots {
+    static let shared = GlobeDots()
+    let land: [SIMD3<Double>]
+    let landCountry: [Int]
+    let sea: [SIMD3<Double>]
+    let hasChart: [Bool]
+
+    private init() {
+        let world = WorldMap.shared
+        land = world.dots.map(\.point)
+        landCountry = world.dots.map(\.country)
+        var isLand = [Bool](repeating: false, count: Globe.count)
+        // The dots' lattice indices aren't kept; find land by position instead.
+        for p in land {
+            let i = Int(((1 - p.y) * Double(Globe.count) / 2 - 0.5).rounded())
+            if i >= 0 && i < isLand.count { isLand[i] = true }
+        }
+        // A third of the sea, picked by a hash: every third lattice point would line up in spirals.
+        sea = (0..<Globe.count).filter { i in
+            var h = UInt64(i) &* 0x9E37_79B9_7F4A_7C15
+            h ^= h >> 29
+            return !isLand[i] && h % 3 == 0
+        }.map(Globe.lattice)
+        hasChart = world.countries.map(\.chart)
     }
 }
 
@@ -380,7 +393,9 @@ struct GlobePanelView: View {
     }
 }
 
-/// The globe in its own floating panel at the top right. It stays until closed (⌃⌥⌘G again, or ×).
+/// The country picker: the globe in its own floating panel at the top right, until closed. A
+/// click on a country (or Random country) closes it and spins the globe on the wallpaper; when the
+/// wallpaper can't be seen, the globe spins here instead.
 @MainActor
 final class GlobePanel: DrawPresenter {
     let model = GlobeModel()
@@ -390,6 +405,9 @@ final class GlobePanel: DrawPresenter {
     init() {
         model.card.onClose = { [weak self] in self?.model.showCard = false }
         model.card.onAgain = { [weak self] in self?.drawSelected() }
+        model.card.onOpen = { [weak model] in
+            if let t = model?.card.target { SongDraw.shared.reveal(t) }
+        }
     }
 
     var isVisible: Bool { panel?.isVisible == true && (panel?.alphaValue ?? 0) > 0 }
@@ -409,11 +427,19 @@ final class GlobePanel: DrawPresenter {
 
     func hide() { panel?.fadeOut() }
 
-    /// Spins the globe a few times and stops on a country with a chart, then draws from it.
+    /// Spins the globe (on the wallpaper, or here) and stops on a country with a chart, then draws
+    /// from it.
     func random() {
         guard !model.busy, !SongDraw.shared.isDrawing else { return }
         let rows = model.map.countries.indices.filter { model.map.countries[$0].chart && $0 != model.selected }
         guard let row = rows.randomElement() else { return }
+        if SongDraw.shared.wallpaperCanShow { SongDraw.shared.spinGlobe(to: row); return }
+        spin(to: row)
+    }
+
+    /// Spins the globe here, twice round, to `row`, then draws from it.
+    func spin(to row: Int) {
+        guard !model.busy else { return }
         model.busy = true
         model.note = nil
         model.selected = nil
@@ -435,6 +461,7 @@ final class GlobePanel: DrawPresenter {
             return
         }
         model.note = nil
+        if SongDraw.shared.wallpaperCanShow { SongDraw.shared.spinGlobe(to: row); return }
         model.busy = true
         model.spin(to: row, turns: 0, duration: 0.9) { [weak self] in self?.drawSelected() }
     }
