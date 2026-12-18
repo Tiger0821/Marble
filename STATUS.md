@@ -14,10 +14,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.12 (build 15): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.13 (build 16): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
-  the beat, Draw a Song, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
-- `swift test`: 196 tests, all passing (143 LyricsCore, 34 UpdateCore, 19 SongPickCore).
+  the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
+- `swift test`: 202 tests, all passing (143 LyricsCore, 34 UpdateCore, 25 SongPickCore).
 
 ## In progress
 
@@ -44,6 +44,16 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   be installed by hand once.
 
 ## Done recently (newest first)
+
+- **Draw a Song: the globe** (1.13). The user asked for the post's globe, to choose a country by
+  hand and to randomise it. Draw from the World… (⌃⌥⌘G) shows a dotted globe that turns by itself;
+  drag it, click a country to get a song from its Apple Music top 100, or Random country to spin it
+  and land on one. Countries without a chart are dim. The map is Natural Earth's 1:110m countries
+  (public domain; the 215 KB zip downloaded from naciscdn.org with the user's OK, turned into dots
+  by `tools/worldmap/make_worldmap.py`; the zip isn't in the repo). A frame takes about 2 ms. The
+  panels track the pointer and take the first click while another app is in front (AppKit
+  tracking areas), but haven't been tried by hand yet. 1.12 on the user's Mac read their library
+  (2,704 songs) on the first draw.
 
 - **Draw a Song** (1.12). The user pointed at a Threads post (it wouldn't load: Threads refuses
   automated visits) about drawing songs at random to play in Apple Music, from your listening

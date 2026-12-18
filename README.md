@@ -89,8 +89,8 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   lyrics to match (by up to 2 s): a check every second until 5 agree, then every 30 s for 5 more,
   then that song is done.
   Your own −0.5 s / +0.5 s nudge wins.
-- **Songs**: Draw a Song (see below): the Familiar ↔ New mix, whose charts, reading the library
-  again, remembering listening (with Forget) and the ⌃⌥⌘D shortcut.
+- **Songs**: Draw a Song and the globe (see below): the Familiar ↔ New mix, whose charts, reading
+  the library again, remembering listening (with Forget) and the ⌃⌥⌘D / ⌃⌥⌘G shortcuts.
 - **About**: version and updates (see below), photo, model, GPU, shortcuts and credits.
 
 The preview only draws while you can see it.
@@ -117,6 +117,19 @@ What it knows, kept in `Application Support/Marble/Songs` on this Mac only:
   from the players' "playback changed" notices, pauses left out. It catches Apple Music songs
   streamed without being added to the library.
 - the chart and artist songs, cached for 6 hours and 3 days.
+
+**Draw from the World…** (menu bar, or ⌃⌥⌘G anywhere) opens a globe in a floating panel at the top
+right (`GlobePanel`): the land in dots, brighter where Apple Music has a chart, dim where it
+hasn't. It turns slowly by itself; drag it to turn it (it coasts when let go), point at a country
+for its name, and click one to turn to it and draw a song from its top 100. **Random country**
+spins it twice round and stops on a country with a chart (the name under the globe flicks
+through the countries passing the middle), then draws. The song shows in the same card, under
+the globe; Draw another draws from that country again. A country's chart is drawn on its own,
+loved artists weighing more, and songs you already own play straight away. The map is Natural
+Earth's 1:110m countries (public domain): `tools/worldmap/make_worldmap.py` turns it into 20,000
+evenly spread dots (5,768 on land, each with its country, plus a ring for small places such as
+Hong Kong and Singapore) and checks which countries have a chart (155 of 183 on 2026-12-18);
+`Sources/SongPickCore/Globe.swift` projects them.
 
 A library song plays straight away (`play` by persistent ID). A song only in the catalogue opens
 on its page in Music (`music://music.apple.com/…`), where you press play: starting a catalogue
@@ -216,6 +229,7 @@ Draw a Song tools (none talk to Music):
 ```bash
 .build/release/Marble --song-card /tmp/c.png --phase landed     # the card (spinning, landing, landed, nothing)
 .build/release/Marble --songs-settings /tmp/s.png              # Settings › Songs, rendered offscreen
+.build/release/Marble --globe /tmp/g.png --select tw --hover jp --card --bench 60   # the globe panel; ms a frame
 .build/release/Marble --song-feeds tw                          # Taiwan's chart and one artist's songs: counts
 ```
 
@@ -236,6 +250,8 @@ Marble opts out of macOS Game Mode (`GCSupportsGameMode` / `LSSupportsGameMode` 
 - `Photos/`: cleaned crops from `TimCookReference/` (bundled into the app)
 - `Models/`: the downloaded Core ML depth model
 - `Sources/Marble/`: the app
+- `tools/worldmap/`: makes the globe's map (`Sources/SongPickCore/WorldMapData.swift`) from Natural
+  Earth's countries
 
 ## Switching pictures
 
