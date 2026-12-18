@@ -4,8 +4,9 @@ import SongPickCore
 
 /// Draw a Song, all from the globe on the wallpaper: click a country, roll the dice, or For you
 /// (a song from the user's habits). The globe turns, dives in, and the song starts in Music
-/// without bringing Music forward; the song bar at the bottom of the wallpaper then shows it, with
-/// pause, next, Keep playing (song after song from the same place) and the globe.
+/// without bringing Music forward, and then song after song from the same place, until the user
+/// closes the song bar at the bottom of the wallpaper or plays something else. The bar shows the
+/// song, with pause, next and the globe.
 ///
 /// Library songs play by AppleScript; songs only in the Apple Music catalogue are started on their
 /// page in Music, in the background, through Accessibility (`MusicUIPlayer`). Without that
@@ -24,7 +25,6 @@ final class SongDraw {
         s.onPick = { [weak self] row, view in self?.spin(to: row, from: view, chosen: true) }
         s.onRandom = { [weak self] view in self?.spin(from: view) }
         s.onForYou = { [weak self] view in self?.spin(forYou: true, from: view, chosen: true) }
-        s.onKeepPlaying = { [weak self] on in self?.setKeepPlaying(on) }
         return s
     }()
     private var shortcut: CommandChordMonitor?
@@ -36,7 +36,7 @@ final class SongDraw {
     private var observers: [NSObjectProtocol] = []
     private static let musicID = "com.apple.Music"
 
-    /// Where the songs come from now: Next and Keep playing draw from here.
+    /// Where the songs come from now: Next and the songs after this one come from here.
     private var station: Source?
     /// Changes with the station, so a song made ready for the last one is let go.
     private var stationRun = 0
@@ -44,7 +44,7 @@ final class SongDraw {
     private var playingID: String?
     /// Seconds left in it, when last looked.
     private var left: Double?
-    /// The next song, made ready a little before this one ends (Keep playing).
+    /// The next song, made ready a little before this one ends.
     private var nextUp: Drawn?
     private var preparing = false
     /// Next was asked for while the next song was being made ready.
@@ -80,21 +80,16 @@ final class SongDraw {
         started = true
         recorder.start()
         let m = bar.model
-        m.keepPlaying = SongPickSettings.shared.keepPlaying
         m.onOpen = { [weak self] in if let t = self?.bar.model.target { self?.reveal(t) } }
         m.onPlayPause = { [weak self] in self?.playPause() }
         m.onNext = { [weak self] in self?.next() }
-        m.onKeepPlaying = { [weak self] in self?.setKeepPlaying(!SongPickSettings.shared.keepPlaying) }
         m.onGlobe = { [weak self] in self?.openGlobe() }
         m.onClose = { [weak self] in
             self?.endStation()
             self?.bar.hide()
         }
         observers.append(NotificationCenter.default.addObserver(forName: .marblePickChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.updateHotKey()
-                self?.bar.model.keepPlaying = SongPickSettings.shared.keepPlaying
-            }
+            MainActor.assumeIsolated { self?.updateHotKey() }
         })
         observers.append(DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.apple.Music.playerInfo"), object: nil, queue: .main) { [weak self] n in
@@ -195,17 +190,6 @@ final class SongDraw {
         }
     }
 
-    func setKeepPlaying(_ on: Bool) {
-        if SongPickSettings.shared.keepPlaying != on { SongPickSettings.shared.keepPlaying = on }
-        bar.model.keepPlaying = on
-        stage.state.keepPlaying = on
-        if !on {
-            nextUp = nil
-            advanceWhenReady = false
-        }
-        updateWatch()
-    }
-
     private func playPause() {
         bar.model.paused.toggle()
         let runner = AppleScriptRunner.shared
@@ -219,9 +203,9 @@ final class SongDraw {
             bar.model.paused = state != "Playing"
             return
         }
-        // Music moved on from the song: at its end, Keep playing goes on to another; otherwise (or
-        // when the user chose something else in Music) the bar goes.
-        if SongPickSettings.shared.keepPlaying, (left ?? .infinity) < 8, let station {
+        // Music moved on from the song: at its end, on to another from the same place; when the
+        // user chose something else in Music, the bar goes.
+        if (left ?? .infinity) < 8, let station {
             advance(station)
         } else {
             endStation()
@@ -229,10 +213,10 @@ final class SongDraw {
         }
     }
 
-    /// While Keep playing is on and a drawn song plays, looks each second at how much is left: the
-    /// next song is made ready 25 s before the end and started at it.
+    /// While a drawn song plays, looks each second at how much is left: the next song is made
+    /// ready 25 s before the end and started at it.
     private func updateWatch() {
-        let want = SongPickSettings.shared.keepPlaying && playingID != nil
+        let want = playingID != nil
         if want, watch == nil {
             watch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.look() }
@@ -268,7 +252,7 @@ final class SongDraw {
         }
     }
 
-    /// On to the next song from `source` (Keep playing).
+    /// On to the next song from `source`.
     private func advance(_ source: Source) {
         guard !drawing else { return }
         if let n = nextUp {
@@ -281,7 +265,7 @@ final class SongDraw {
         }
     }
 
-    /// No more songs from here: the bar shows what's left, Next and Keep playing stop.
+    /// No more songs from here.
     private func endStation() {
         stationRun += 1
         station = nil
@@ -342,7 +326,7 @@ final class SongDraw {
         endStation()
     }
 
-    /// Starts a song made ready before (Keep playing, Next).
+    /// Starts a song made ready before (at the end of the last one, or Next).
     private func start(_ drawn: Drawn) {
         guard !drawing else { return }
         drawing = true
@@ -365,7 +349,7 @@ final class SongDraw {
         }
     }
 
-    /// Makes the next song from `source` ready while this one plays (Keep playing).
+    /// Makes the next song from `source` ready while this one plays.
     private func prepareNext(_ source: Source) {
         guard !preparing, nextUp == nil, !drawing else { return }
         preparing = true

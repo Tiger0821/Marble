@@ -15,7 +15,6 @@ final class BarModel: ObservableObject {
     @Published var warn = false
     @Published var cover: NSImage?
     @Published var paused = false
-    @Published var keepPlaying = false
     var pickKey: String?
     var target: Pick.Target?
     /// Drawn without the window's blur (command-line snapshots).
@@ -24,7 +23,6 @@ final class BarModel: ObservableObject {
     var onOpen: () -> Void = {}
     var onPlayPause: () -> Void = {}
     var onNext: () -> Void = {}
-    var onKeepPlaying: () -> Void = {}
     var onGlobe: () -> Void = {}
     var onClose: () -> Void = {}
     var onHover: (Bool) -> Void = { _ in }
@@ -61,15 +59,12 @@ struct SongBarView: View {
 
             HStack(spacing: 8) {
                 RoundButton(symbol: model.paused ? "play.fill" : "pause.fill", help: model.paused ? "Play" : "Pause",
-                            action: model.onPlayPause)
+                            feel: !model.flat, action: model.onPlayPause)
                     .disabled(model.phase != .playing)
-                RoundButton(symbol: "forward.fill", help: "Another song from the same place", action: model.onNext)
+                RoundButton(symbol: "forward.fill", help: "Another song from the same place", feel: !model.flat, action: model.onNext)
                     .disabled(model.phase == .drawing)
-                RoundButton(symbol: "repeat", help: model.keepPlaying ? "Keep playing is on" : "Keep playing: go on to another song after this one",
-                            action: model.onKeepPlaying)
-                    .overlay(Circle().strokeBorder(Color.white.opacity(model.keepPlaying ? 0.8 : 0), lineWidth: 1.2))
-                RoundButton(symbol: "globe", help: "Pick a country", action: model.onGlobe)
-                RoundButton(symbol: "xmark", help: "Close", action: model.onClose)
+                RoundButton(symbol: "globe", help: "Pick a country", feel: !model.flat, action: model.onGlobe)
+                RoundButton(symbol: "xmark", help: "Close", feel: !model.flat, action: model.onClose)
             }
         }
         .padding(.horizontal, 12)

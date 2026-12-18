@@ -34,7 +34,7 @@ struct SongsSettingsView: View {
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.primary.opacity(0.08)))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Draw a Song").font(.title2.weight(.semibold))
-                    Text("A globe on your wallpaper: click a country for a song from its top 100, roll the dice for a random country, or For you, a song from what you play most, what you loved long ago and what's big in your country. It starts in Music, and the bar at the bottom of the wallpaper shows it, with pause, next and Keep playing.")
+                    Text("A globe on your wallpaper: click a country for a song from its top 100, roll the dice for a random country, or For you, a song from what you play most, what you loved long ago and what's big in your country. It starts in Music, then another from the same place after each song, and the bar at the bottom of the wallpaper shows it, with pause and next.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -122,9 +122,6 @@ struct SongsSettingsView: View {
                     }
                 }
             }
-
-            Toggle("Keep playing: after a drawn song, go on to another from the same country (or For you)",
-                   isOn: Binding(get: { s.keepPlaying }, set: { v in MainActor.assumeIsolated { SongDraw.shared.setKeepPlaying(v) } }))
 
             HStack(spacing: 10) {
                 Toggle("Shortcut in any app: left ⌘ and right ⌘ together show the globe", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))

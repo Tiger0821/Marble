@@ -8,9 +8,10 @@ import SongPickCore
 /// above them instead, since it was asked for.
 ///
 /// First the globe to pick from: drag it, point at a country for its name, click one, or Random
-/// country, or For you; Keep playing goes on to song after song. Then the show on the same globe,
-/// in the same place: it turns to the country, drops a pin, dives in and fades away as the song
-/// starts. A click outside the globe, Close or Esc closes it.
+/// country, or For you. Then the show on the same globe, in the same place: it turns to the
+/// country, drops a pin, dives in and fades away as the song starts. A click outside the globe,
+/// Cancel or Esc closes it. On a Force Touch trackpad it ticks as countries pass the middle (the
+/// spin, or a drag) and bumps as it lands.
 @MainActor
 final class GlobeStage {
     let model = GlobeModel()
@@ -25,7 +26,6 @@ final class GlobeStage {
     var onPick: (_ row: Int, _ view: Globe.View) -> Void = { _, _ in }
     var onRandom: (_ view: Globe.View) -> Void = { _ in }
     var onForYou: (_ view: Globe.View) -> Void = { _ in }
-    var onKeepPlaying: (Bool) -> Void = { _ in }
     /// Above every window (the desktop was covered when it opened), rather than on the wallpaper.
     private(set) var aboveWindows = false
 
@@ -40,7 +40,6 @@ final class GlobeStage {
             state.mode = .picking
             state.shownAt = Date()
             state.closingAt = nil
-            state.keepPlaying = SongPickSettings.shared.keepPlaying
             model.hovered = nil
             model.selected = nil
             model.note = nil
@@ -50,6 +49,7 @@ final class GlobeStage {
         w.ignoresMouseEvents = false
         w.orderFrontRegardless()
         w.makeKey()
+        startTicks()
     }
 
     /// Fades away.
@@ -84,6 +84,8 @@ final class GlobeStage {
         model.motion = .still(spin.at(1))
         diving = false
         ended = false
+        landedBump = false
+        startTicks()
         let id = show.start
         DispatchQueue.main.asyncAfter(deadline: .now() + beats.zoom) { [weak self] in self?.dive() }
         DispatchQueue.main.asyncAfter(deadline: .now() + beats.end + 0.1) { [weak self] in
@@ -106,11 +108,6 @@ final class GlobeStage {
         await withCheckedContinuation { endWaiters.append($0) }
     }
 
-    func setKeepPlaying(_ on: Bool) {
-        state.keepPlaying = on
-        onKeepPlaying(on)
-    }
-
     func choose(_ row: Int) {
         guard model.map.countries[row].chart else {
             model.selected = row
@@ -123,6 +120,54 @@ final class GlobeStage {
 
     func random() { onRandom(model.view(at: Date())) }
     func forYou() { onForYou(model.view(at: Date())) }
+
+    // MARK: Ticks on the trackpad
+
+    private var ticker: Timer?
+    private var passing: Int?
+    private var landedBump = false
+
+    private func startTicks() {
+        passing = nil
+        guard ticker == nil else { return }
+        ticker = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    private func stopTicks() {
+        ticker?.invalidate()
+        ticker = nil
+    }
+
+    /// A tick each time another country comes to the middle while the globe spins (the show, or
+    /// dragged and let go), and a bump as the show lands.
+    private func tick() {
+        guard window?.isVisible == true else { stopTicks(); return }
+        let now: Int?
+        switch state.mode {
+        case .hidden:
+            stopTicks()
+            return
+        case .show(let show):
+            let t = Date().timeIntervalSince(show.start)
+            if t >= show.beats.landed {
+                if !landedBump {
+                    landedBump = true
+                    Haptic.tap(.levelChange)
+                }
+                return
+            }
+            now = show.frame(at: t).bright
+        case .picking:
+            switch model.motion {
+            case .dragging, .coasting: now = model.view(at: Date()).unproject(x: 0, y: 0).flatMap(model.map.country(at:))
+            default: passing = nil; return
+            }
+        }
+        if let now, now != passing, passing != nil { Haptic.tap(.alignment) }
+        passing = now ?? passing
+    }
 
     private func dive() {
         diving = true
@@ -214,7 +259,6 @@ final class StageState: ObservableObject {
     @Published var shownAt = Date()
     @Published var closingAt: Date?
     @Published var buttons = false
-    @Published var keepPlaying = false
 }
 
 /// A window on the wallpaper that takes clicks (and, when `keyable`, Esc) without taking focus
@@ -263,24 +307,22 @@ struct GlobeStageView: View {
                 }
 
                 // By hand only: no button takes the keyboard (no focus ring, Tab and Space do nothing).
-                VStack(spacing: 12) {
+                // Each ticks on the trackpad as the pointer comes onto it.
+                VStack(spacing: 14) {
                     HStack(spacing: 10) {
                         Button { stage.random() } label: { Label("Random country", systemImage: "dice") }
                             .buttonStyle(WallPill(prominent: true))
                             .focusable(false)
+                            .hapticHover(!model.flat)
                         Button { stage.forYou() } label: { Label("For you", systemImage: "sparkles") }
-                            .buttonStyle(WallPill(prominent: false))
+                            .buttonStyle(GlowPill())
                             .focusable(false)
-                        Button { stage.close() } label: { Label("Close", systemImage: "xmark") }
-                            .buttonStyle(WallPill(prominent: false))
-                            .focusable(false)
+                            .hapticHover(!model.flat)
                     }
-                    Button { stage.setKeepPlaying(!state.keepPlaying) } label: {
-                        Label(state.keepPlaying ? "Keep playing: on" : "Keep playing: off", systemImage: "repeat")
-                    }
-                    .buttonStyle(WallChip(on: state.keepPlaying))
-                    .focusable(false)
-                    .help("After the song, go on to another from the same place")
+                    Button { stage.close() } label: { Label("Cancel", systemImage: "xmark") }
+                        .buttonStyle(CancelPill())
+                        .focusable(false)
+                        .hapticHover(!model.flat)
                 }
                 .fixedSize()
                 .position(x: size.width / 2, y: GlobeLayout.labelY(size) + 120)
@@ -368,17 +410,39 @@ private struct WallPill: ButtonStyle {
     }
 }
 
-private struct WallChip: ButtonStyle {
-    let on: Bool
+/// For you: a blue → violet → rose gradient that slowly turns, with a soft glow of the same.
+private struct GlowPill: ButtonStyle {
+    static let colors = [Color(red: 0.25, green: 0.52, blue: 0.98), Color(red: 0.52, green: 0.40, blue: 0.96),
+                         Color(red: 0.78, green: 0.40, blue: 0.86), Color(red: 0.95, green: 0.44, blue: 0.56),
+                         Color(red: 0.25, green: 0.52, blue: 0.98)]
 
     func makeBody(configuration: Configuration) -> some View {
+        TimelineView(.animation) { tl in
+            let a = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 8) / 8 * 2 * .pi
+            let from = UnitPoint(x: 0.5 - 0.5 * cos(a), y: 0.5 - 0.5 * sin(a))
+            let to = UnitPoint(x: 0.5 + 0.5 * cos(a), y: 0.5 + 0.5 * sin(a))
+            configuration.label
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 18)
+                .frame(height: 34)
+                .foregroundStyle(Color.white)
+                .background(Capsule().fill(LinearGradient(colors: Self.colors, startPoint: from, endPoint: to)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8))
+                .background(Capsule().fill(AngularGradient(colors: Self.colors, center: .center, angle: .radians(a)))
+                    .blur(radius: 9).opacity(configuration.isPressed ? 0.3 : 0.6))
+                .brightness(configuration.isPressed ? -0.12 : 0)
+        }
+    }
+}
+
+/// Cancel: red.
+private struct CancelPill: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 11.5, weight: .medium))
-            .padding(.horizontal, 12)
-            .frame(height: 26)
-            .foregroundStyle(on ? Color.white : Color.white.opacity(0.6))
-            .background(Capsule().strokeBorder(Color.white.opacity(on ? 0.5 : 0.18)))
-            .background(Capsule().fill(Color.white.opacity(on ? 0.14 : 0)))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .font(.system(size: 12.5, weight: .semibold))
+            .padding(.horizontal, 16)
+            .frame(height: 30)
+            .foregroundStyle(Color.white)
+            .background(Capsule().fill(Color(red: 0.88, green: 0.20, blue: 0.22).opacity(configuration.isPressed ? 0.7 : 1)))
     }
 }

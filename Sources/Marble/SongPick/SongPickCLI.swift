@@ -6,7 +6,7 @@ import SongPickCore
 ///
 ///   Marble --wall-globe <out-prefix> [--select jp] [--for-you] [--times 0.4,2,3.9,5] [--size 1512x982]
 ///       Renders frames of the globe show on the wallpaper (<out-prefix>-<t>.png), over a grey wallpaper.
-///   Marble --wall-stage <out.png> [--hover jp] [--lon 120] [--keep]
+///   Marble --wall-stage <out.png> [--hover jp] [--lon 120]
 ///       Renders the globe to pick from on the wallpaper.
 ///   Marble --song-bar <out.png> [--phase drawing|playing|note] [--scale 2]
 ///       Renders the song bar with an invented song.
@@ -43,7 +43,6 @@ enum SongPickCLI {
                 stage.state.mode = .picking
                 stage.state.shownAt = .distantPast
                 stage.state.buttons = true
-                stage.state.keepPlaying = args.contains("--keep")
                 let content = GlobeStageView(model: stage.model, state: stage.state, stage: stage)
                     .frame(width: 1512, height: 982)
                     .background(Color(white: 0.45))
@@ -74,7 +73,6 @@ enum SongPickCLI {
         model.title = "Paper Lanterns"
         model.artist = "Velvet Harbor"
         model.line = "#12 in Japan right now"
-        model.keepPlaying = true
         switch phase {
         case "drawing":
             model.phase = .drawing

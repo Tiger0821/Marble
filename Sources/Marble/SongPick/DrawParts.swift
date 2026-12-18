@@ -44,6 +44,8 @@ struct CoverDisc: View {
 struct RoundButton: View {
     let symbol: String
     let help: String
+    /// Ticks on the trackpad as the pointer comes onto it (off in command-line snapshots).
+    var feel = true
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
 
@@ -56,6 +58,7 @@ struct RoundButton: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
+        .hapticHover(feel)
         .opacity(enabled ? 1 : 0.35)
         .help(help)
     }
@@ -72,6 +75,41 @@ struct Blur: NSViewRepresentable {
         return v
     }
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+/// A tap felt on a Force Touch trackpad (with a finger on it); at most one every 45 ms.
+@MainActor
+enum Haptic {
+    private static var last = Date.distantPast
+
+    static func tap(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
+        let now = Date()
+        guard now.timeIntervalSince(last) > 0.045 else { return }
+        last = now
+        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
+    }
+}
+
+/// A tap on the trackpad as the pointer comes onto the view (`HoverTracker`, so also while
+/// another app is in front).
+private struct HapticHover: ViewModifier {
+    let on: Bool
+    @State private var inside = false
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if on {
+                HoverTracker { p in
+                    if p != nil && !inside { Haptic.tap() }
+                    inside = p != nil
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func hapticHover(_ on: Bool = true) -> some View { modifier(HapticHover(on: on)) }
 }
 
 /// Takes the first click even though Marble isn't the app in front.

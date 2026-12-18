@@ -91,7 +91,7 @@ The menu bar icon shows Marble's version, **Settings… (⌘,)** and Quit. Setti
   Your own −0.5 s / +0.5 s nudge wins.
 - **Songs**: Draw a Song and the globe (see below): the Familiar ↔ New mix, whose charts, reading
   the library again, remembering listening (with Forget), Accessibility for starting chart songs
-  in the background, Keep playing, and the shortcut (both ⌘ keys).
+  in the background, and the shortcut (both ⌘ keys).
 - **About**: version and updates (see below), photo, model, GPU, shortcuts and credits.
 
 The preview only draws while you can see it.
@@ -109,18 +109,21 @@ and then:
   and the song starts as it does;
 - **Random country** spins it twice round first (the name under it flicking through the countries
   passing the middle) and lands on a random country with an Apple Music chart;
-- **For you** turns to your own country and draws from your habits (the pools below);
-- **Keep playing** (also in the bar, and in Settings › Songs): after the song, another from the
-  same country (or For you), and so on.
+- **For you** (the blue-violet-rose button) turns to your own country and draws from your habits
+  (the pools below).
 
-A click outside the globe, Close or Esc closes it. Countries without a chart are dim. The show
+After that song comes another from the same country (or For you), and so on, until you close the
+song bar or play something else in Music. A click outside the globe, the red **Cancel** or Esc
+closes it. The buttons work by hand only (no keyboard focus). On a Force Touch trackpad, with a
+finger on it, the globe ticks as countries pass the middle (the spin, or dragging it) and bumps
+as it lands, and each button ticks as the pointer comes onto it (`Haptic`). Countries without a chart are dim. The show
 lasts about 6½ s for a random country and 4 s for one you clicked, without the dive with Reduce
 Motion on. The globe then fades back into the wallpaper and the **song bar** (`SongBar`) shows
 at the bottom of the wallpaper: the cover, the song and why it was drawn ("#3 in Taiwan right
-now", "Played 25 times · not since March"), pause, next (another from the same place), Keep
-playing, the globe and close. A click on the song opens it in Music. It stays while the song
+now", "Played 25 times · not since March"), pause, next (another from the same place), the globe
+and close. A click on the song opens it in Music. It stays while the song
 plays and goes when Music moves on to something else; when windows covered the globe it floats
-over them for a few seconds first. With Keep playing on it looks each second at how much is
+over them for a few seconds first. While a drawn song plays it looks each second at how much is
 left (`MusicScripts.spot`), gets the next song ready 25 s before the end and starts it at the end.
 
 The pick comes from four pools (`SongPicker`), mixed by Settings › Songs' Familiar ↔ New slider:
