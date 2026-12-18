@@ -53,7 +53,6 @@ struct UpdateHost {
             return "Move Marble to your Applications folder to get updates."
         }
         guard publicKey != nil else { return "This copy of Marble has no update key, so it can't check updates." }
-        guard teamID != nil else { return "This copy isn't signed with a certificate, so it can't check updates." }
         let fm = FileManager.default
         guard fm.isWritableFile(atPath: appURL.deletingLastPathComponent().path), fm.isWritableFile(atPath: appURL.path) else {
             return "Marble can't replace itself in \(appURL.deletingLastPathComponent().path). Download updates from GitHub instead."
@@ -165,8 +164,8 @@ final class UpdateEngine {
                                              os: ProcessInfo.processInfo.operatingSystemVersion) {
             throw UpdateFailure(problem.description)
         }
-        guard let team = host.teamID, let requirement = CodeRequirement.sameTeam(bundleID: host.bundleID, teamID: team) else {
-            throw UpdateFailure("This copy isn't signed with a certificate, so it can't check the update's signature.")
+        guard let requirement = CodeRequirement.sameApp(bundleID: host.bundleID) else {
+            throw UpdateFailure("Couldn't make the signature check.")
         }
         try CodeSigning.check(app, requirement: requirement)
         // Marble's own download isn't quarantined, but a flag inside the zip would make
@@ -302,7 +301,7 @@ enum CodeSigning {
         let status = SecStaticCodeCheckValidityWithErrors(code, flags, req, &error)
         guard status == errSecSuccess else {
             if status == errSecCSReqFailed {
-                throw UpdateFailure("The update isn't signed by the same developer as this copy, so it wasn't installed.")
+                throw UpdateFailure("The update isn't Marble's (its identifier differs), so it wasn't installed.")
             }
             let why = error?.takeRetainedValue().localizedDescription ?? "error \(status)"
             throw UpdateFailure("The update's code signature isn't valid (\(why)).")

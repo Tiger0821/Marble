@@ -50,6 +50,7 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
   the front follows the point being sung (along each word as it's sung, and on across the gaps),
   softened over about a second either side, still a pure function of the time. Frame by frame
   across a line change it moves evenly; the old one stopped dead, then jumped.
+- **A small fix on the updater** (2.0.2). An update now only has to be Marble's app (same bundle id) with an intact code signature; it no longer has to be signed by the same Apple team as the copy running. Releases are packaged with the maintainer's certificate, which other people's copies don't share, so the old rule refused every update ("isn't signed by the same developer"). The Ed25519 signature on the zip is what proves it's ours. Copies on 2.0 and 2.0.1 still have the old check and need one manual install of 2.0.2.
 - **Orbit's letters no longer pile up** (2.0.1). A friend's copy showed words squashed together
   at the ends of the ring. Orbit turned a fixed angle per letter, but the ring's ends are much
   shorter on screen per degree than its front, and letters there are drawn about half size, so

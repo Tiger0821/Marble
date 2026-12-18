@@ -39,8 +39,10 @@ GitHub by itself, or publishing releases by itself. Publishing stays a step you 
 3. Unzipped with `ditto` into a new folder on the same disk as the app. It must hold exactly one
    `Marble.app`.
 4. The new app must have the same bundle id, a higher build number (no downgrades), a minimum
-   macOS this Mac meets, and a valid code signature from the same Apple team as the running app
-   (Security framework, `SecStaticCodeCheckValidity`, strict).
+   macOS this Mac meets, and an intact code signature with that bundle id (Security framework,
+   `SecStaticCodeCheckValidity`, strict). It need not be the same Apple team: the release is
+   signed with the maintainer's certificate, which other people's copies don't share, so the
+   Ed25519 signature (step 2) is what proves it's ours.
 
 If any check fails, the download is thrown away, the app stays as it is, and About says why. It
 tries again the next day.

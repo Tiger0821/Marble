@@ -78,13 +78,14 @@ public enum UpdateURLPolicy {
     }
 }
 
-/// The code-signing requirement a downloaded Marble.app must meet: this app's bundle id,
-/// signed through Apple by the same team as the running copy.
+/// The code-signing requirement a downloaded Marble.app must meet: this app's bundle id, and a
+/// signature that's intact. It doesn't have to come from the same Apple team: releases are made
+/// with the maintainer's certificate, which no one else's copy shares. Who it comes from is
+/// settled by the Ed25519 signature on the zip, checked against the key inside the app.
 public enum CodeRequirement {
-    public static func sameTeam(bundleID: String, teamID: String) -> String? {
+    public static func sameApp(bundleID: String) -> String? {
         let idOK = !bundleID.isEmpty && bundleID.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }
-        let teamOK = teamID.count == 10 && teamID.allSatisfy { $0.isASCII && ($0.isUppercase || $0.isNumber) }
-        guard idOK, teamOK else { return nil }
-        return "identifier \"\(bundleID)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
+        guard idOK else { return nil }
+        return "identifier \"\(bundleID)\""
     }
 }

@@ -136,7 +136,8 @@ install_case "signed with another key" "$C" fail "signature doesn't match"
 
 C="$W/adhoc"; release "$C" v1.9.1 1.9.1 10 adhoc
 write_feed "$C/rel/feed.json" v1.9.1 "file://$C/rel" "$ZIP" "$ZIP.sig"
-install_case "app signed ad hoc, not by the team" "$C" fail "same developer"
+# Another developer's signature (here none) is fine: the release key on the zip proves it's ours.
+install_case "app signed ad hoc, not by the team" "$C" ok "Installed 1.9.1"
 
 C="$W/wrongapp"; release "$C" v1.9.1 1.9.1 10 cert com.example.notmarble
 write_feed "$C/rel/feed.json" v1.9.1 "file://$C/rel" "$ZIP" "$ZIP.sig"
