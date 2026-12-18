@@ -14,10 +14,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.16.1 (build 25): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.16.2 (build 26): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
-- `swift test`: 209 tests, all passing (143 LyricsCore, 34 UpdateCore, 32 SongPickCore).
+- `swift test`: 210 tests, all passing (143 LyricsCore, 34 UpdateCore, 33 SongPickCore).
 
 ## In progress
 
@@ -45,6 +45,12 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **For you lands where its song is from; a higher die; a plain fade for the bar** (1.16.2). The
+  user saw For you always land on the USA while playing Chinese and Japanese songs. For you now
+  draws first (the globe turning on, saying what it's at), then turns to the song's country
+  (`SongOrigin`: genre and writing, tested; chart songs and ones that don't tell go to the
+  user's own country). The die leaps out of its button. The genie into the Dock is gone at the
+  user's asking: the bar fades in over 0.4 s and out over 0.6 s.
 - **The die rolls, the star is 2.5D too** (1.16.1). The user asked for the die to really roll and
   for For you's star in the same 2.5D style, moving wildly on hover. `Toys.swift` draws small
   solids in 3D (turned by a quaternion, lit, a little perspective, back faces left out): the die

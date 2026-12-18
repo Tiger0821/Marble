@@ -74,7 +74,7 @@ struct DieRoll {
     var turnsX = 0.0
     var turnsZ = 0.0
     var start = Date.distantPast
-    static let length = 1.15
+    static let length = 1.35
     /// Seen from above a corner: the top and two sides show.
     static let view = Solid.turn(0.6155, [1, 0, 0]) * Solid.turn(-.pi / 4, [0, 1, 0])
 
@@ -114,7 +114,7 @@ struct Die: View {
                            scale: Double(min(size.width, size.height)) * 0.27, ink: Color(white: 0.12))
             }
             .scaleEffect(x: 1 + 0.22 * b.ground, y: 1 - 0.28 * b.ground + 0.1 * b.up, anchor: .bottom)
-            .offset(y: -12 * b.up)
+            .offset(y: -30 * b.up)
         }
     }
 

@@ -54,9 +54,13 @@ public struct Pick: Codable, Equatable, Sendable {
     public var target: Target
     public var source: PickSource
     public var reason: PickReason
+    /// Its genre, as Music or the store has it (for `origin`).
+    public var genre: String? = nil
 
     public var key: String { SongKey.make(artist: artist, title: title) }
     public var inLibrary: Bool { if case .library = target { return true } else { return false } }
+    /// Where it's most likely from (`SongOrigin`); nil when that can't be told.
+    public var origin: String? { SongOrigin.country(title: title, artist: artist, album: album, genre: genre) }
 }
 
 /// Everything a pick is made from.
@@ -135,11 +139,11 @@ public enum SongPicker {
             let base = log2(1 + Double(s.plays)) + (s.favorite ? 2.5 : 0) + Double(s.rating) / 40
             if let d = days, d > rediscoverDays, s.plays >= 3 || s.favorite {
                 let pick = Pick(title: s.title, artist: s.artist, album: s.album, target: .library(id: s.id),
-                                source: .rediscover, reason: .rediscover(lastPlayed: s.lastPlayed!, plays: s.plays))
+                                source: .rediscover, reason: .rediscover(lastPlayed: s.lastPlayed!, plays: s.plays), genre: s.genre)
                 add(.rediscover, pick, base * min(2, d / 120 + 0.5))
             } else {
                 let pick = Pick(title: s.title, artist: s.artist, album: s.album, target: .library(id: s.id),
-                                source: .favourite, reason: .favourite(plays: s.plays, favorited: s.favorite))
+                                source: .favourite, reason: .favourite(plays: s.plays, favorited: s.favorite), genre: s.genre)
                 add(.favourite, pick, max(0.1, base / (1 + Double(s.skips) / Double(s.plays + 2))))
             }
         }
@@ -157,7 +161,7 @@ public enum SongPicker {
         for (i, c) in input.chart.enumerated() {
             let target: Pick.Target = index.find(c).map { .library(id: $0.id) } ?? .catalog(id: c.id, url: c.url)
             let pick = Pick(title: c.title, artist: c.artist, album: c.album, artwork: c.artwork, target: target,
-                            source: .chart, reason: .chart(rank: i + 1, country: input.countryName))
+                            source: .chart, reason: .chart(rank: i + 1, country: input.countryName), genre: c.genre)
             let w = (1 / sqrt(Double(i + 1))) * (1 + 2 * taste.love(for: c.artist) + 0.5 * taste.love(genre: c.genre))
             add(.chart, pick, w)
         }
@@ -170,7 +174,7 @@ public enum SongPicker {
             guard index.find(c) == nil, input.log.entries[c.key] == nil else { continue }
             let pick = Pick(title: c.title, artist: c.artist, album: c.album, artwork: c.artwork,
                             target: .catalog(id: c.id, url: c.url), source: .newFromArtist,
-                            reason: .newFromArtist(artist: c.artist))
+                            reason: .newFromArtist(artist: c.artist), genre: c.genre)
             add(.newFromArtist, pick, (0.3 + taste.love(for: c.artist)) / sqrt(Double(n + 1)))
         }
         return pools

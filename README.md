@@ -108,13 +108,18 @@ and then:
 - **click a country** for a song from its top 100: the globe turns to it, drops a pin, dives in
   and the song starts as it does;
 - **Random country** (with a die, `Die` in `Toys.swift`: a small cube drawn in 3D, lit and in
-  perspective, that rolls over onto another face, bouncing, when the pointer comes onto it) spins it twice round first, slowly at first, rapid, then a long slowing down (the name
-  under it flicking through the countries passing the middle), and lands on a random country with
+  perspective, that leaps out of the button and rolls over onto another face, bouncing, when the
+  pointer comes onto it) spins it twice round first, slowly at first, rapid, then a long slowing
+  down (the name under it flicking through the countries passing the middle), and lands on a random country with
   an Apple Music chart;
 - **For you** (with `Sparkle`: a four-pointed star cut like a gem, in 3D, in a turning
   blue-violet-rose gradient, rocking gently; on hover it spins twice round, wobbling and swelling,
-  as two little ones circle it) turns to your own country and draws from your habits (the pools
-  below).
+  as two little ones circle it) draws from your habits (the pools below) first, the globe turning
+  on meanwhile ("Looking at what you play…"), then turns to where that song is from
+  (`SongOrigin`, worked out on the Mac from the genre and the writing: J-Pop or kana → Japan,
+  K-Pop or Hangul → Korea, Cantopop → Hong Kong, traditional Chinese → Taiwan, simplified →
+  China, Thai, Vietnamese…; a song from your chart, or one that doesn't tell, → your own
+  country).
 
 After that song comes another from the same country (or For you), and so on, until you close the
 song bar or play something else in Music. A click outside the globe, **Cancel** (red words,
@@ -126,10 +131,9 @@ comes onto it (`Haptic`). Countries without a chart are dim. The show lasts abou
 random country and 4 s for one you clicked, without the dive with Reduce Motion on. The globe then fades back into the wallpaper and the **song bar** (`SongBar`) shows
 at the bottom of the wallpaper: the cover, the song and why it was drawn ("#3 in Taiwan right
 now", "Played 25 times · not since March"), pause, next (another from the same place), the globe
-and close. A click on the song opens it in Music. It goes 3 s after each song starts (not while
-the pointer is on it), squeezing down into the Dock and fading (`GenieView`: our own take on the
-genie, a picture of the bar drawn in thin strips along a curve; a fade with Reduce Motion on),
-and comes back with the next song, or with the globe for its controls. When windows covered the
+and close. A click on the song opens it in Music. It fades in (0.4 s) as each song starts and
+out (0.6 s) 3 s later (not while the pointer is on it: then 3 s after it leaves), and comes back
+with the next song, or with the globe for its controls. When windows covered the
 globe it floats over them first. While a drawn song plays it looks each second at how much is
 left (`MusicScripts.spot`), gets the next song ready 25 s before the end and starts it at the end.
 
@@ -260,7 +264,6 @@ Draw a Song tools (none talk to Music):
 .build/release/Marble --wall-stage /tmp/g.png --hover jp --keep     # the globe to pick from
 .build/release/Marble --wall-globe /tmp/w --select jp --times 2,3.9,5.4   # the show at those seconds (--for-you)
 .build/release/Marble --song-bar /tmp/b.png --phase playing        # the song bar (drawing, playing, note)
-.build/release/Marble --song-bar-genie /tmp/g --times 0,0.3,0.6     # the bar going into the Dock
 .build/release/Marble --wall-stage /tmp/s.png --hop 0.2 --star 0.3 --cancel-hover   # the die mid-roll, the star mid-spin
 .build/release/Marble --songs-settings /tmp/s.png              # Settings › Songs, rendered offscreen
 .build/release/Marble --song-feeds tw                          # Taiwan's chart and one artist's songs: counts

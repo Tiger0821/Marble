@@ -37,6 +37,7 @@ final class GlobeStage {
     var isShowing: Bool { !ended }
 
     func open(on screen: NSScreen, aboveWindows: Bool) {
+        state.waiting = nil
         let w = place(on: screen, aboveWindows: aboveWindows)
         if !isPicking {
             state.mode = .picking
@@ -111,7 +112,20 @@ final class GlobeStage {
         await withCheckedContinuation { endWaiters.append($0) }
     }
 
+    /// For you looking for its song (`note` says what it's at; nil when done): the buttons go
+    /// and the globe turns on by itself meanwhile.
+    func waiting(_ note: String?) {
+        state.waiting = note
+        state.buttons = note == nil && isPicking
+    }
+
+    /// What For you is at now, while it looks.
+    func waitingNote(_ note: String) {
+        if state.waiting != nil { state.waiting = note }
+    }
+
     func choose(_ row: Int) {
+        guard state.waiting == nil else { return }
         guard model.map.countries[row].chart else {
             model.selected = row
             model.note = "No Apple Music chart in \(model.name(row))"
@@ -121,8 +135,8 @@ final class GlobeStage {
         onPick(row, model.view(at: Date()))
     }
 
-    func random() { onRandom(model.view(at: Date())) }
-    func forYou() { onForYou(model.view(at: Date())) }
+    func random() { if state.waiting == nil { onRandom(model.view(at: Date())) } }
+    func forYou() { if state.waiting == nil { onForYou(model.view(at: Date())) } }
 
     // MARK: Ticks on the trackpad
 
@@ -266,6 +280,8 @@ final class StageState: ObservableObject {
     @Published var dieRoll = DieRoll()
     /// For you's star last started to spin.
     @Published var starHop = Date.distantPast
+    /// For you is looking for its song: what it's at.
+    @Published var waiting: String?
     /// The pointer is on Cancel.
     @Published var cancelHover = false
 }
@@ -370,7 +386,10 @@ struct GlobeStageView: View {
         f.titleSize = 34
         f.titleWeight = .semibold
         f.labelAlpha = 1
-        if let h = model.hovered {
+        if let w = state.waiting {
+            f.title = "For you"
+            f.sub = w
+        } else if let h = model.hovered {
             f.title = model.name(h)
             f.sub = model.hasChart[h] ? "Click to play a song from its top 100" : "No Apple Music chart here"
         } else if let s = model.selected {

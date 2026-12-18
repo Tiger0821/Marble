@@ -156,31 +156,34 @@ final class SongDraw {
         }
     }
 
-    /// Turns the globe to `row` (a random country with a chart when nil; the user's own country
-    /// for For you), dives in and starts a song from there as it does.
+    /// Turns the globe to `row` (a random country with a chart when nil), dives in and starts a
+    /// song from there as it does. For you (from the globe) first draws its song, the globe
+    /// turning on meanwhile, then turns to where the song is from (`Pick.origin`; a song from
+    /// the chart, or one that doesn't tell, to the user's own country).
     func spin(to row: Int? = nil, forYou: Bool = false, from view: Globe.View? = nil, chosen: Bool = false) {
         guard !drawing, !stage.isShowing, let screen = NSScreen.screens.first else { return }
         let map = WorldMap.shared
-        let charts = map.countries.indices.filter { map.countries[$0].chart }
-        let source: Source
-        let target: Int
-        var title: String?
-        var sub: String?
         if forYou {
-            guard let t = map.index(of: SongPickSettings.shared.countryCode) ?? charts.randomElement() else { return }
-            target = t
-            source = .taste
-            title = "For you"
-            sub = "FROM WHAT YOU PLAY"
-        } else {
-            guard let t = row ?? charts.randomElement(), map.countries[t].chart else { return }
-            target = t
-            source = .country(map.countries[t].code)
+            guard stage.isPicking else { return }
+            stage.waiting("Looking at what you play…")
+            draw(.taste, on: StagePresenter(bar: bar, stage: stage)) { [weak self] pick in
+                guard let self, self.stage.isPicking else { return false }     // closed meanwhile
+                let own = SongPickSettings.shared.countryCode
+                let from = pick.source == .chart ? own : pick.origin ?? own
+                guard let target = map.index(of: from) ?? map.index(of: own) else { return false }
+                self.stage.waiting(nil)
+                self.stage.play(to: target, from: self.stage.model.view(at: Date()), chosen: true,
+                                sub: "FOR YOU · FROM WHAT YOU PLAY", on: screen, aboveWindows: self.stage.aboveWindows)
+                return true
+            }
+            return
         }
+        let charts = map.countries.indices.filter { map.countries[$0].chart }
+        guard let target = row ?? charts.randomElement(), map.countries[target].chart else { return }
         let picking = stage.isPicking
-        stage.play(to: target, from: view ?? (picking ? stage.model.view(at: Date()) : nil), chosen: chosen, title: title, sub: sub,
+        stage.play(to: target, from: view ?? (picking ? stage.model.view(at: Date()) : nil), chosen: chosen,
                    on: screen, aboveWindows: picking ? stage.aboveWindows : GlobeStage.covered(on: screen))
-        draw(source, on: StagePresenter(bar: bar, stage: stage))
+        draw(.country(map.countries[target].code), on: StagePresenter(bar: bar, stage: stage))
     }
 
     // MARK: The bar
@@ -287,7 +290,8 @@ final class SongDraw {
 
     // MARK: Drawing
 
-    private func draw(_ source: Source, on show: DrawPresenter) {
+    /// `picked` hears of the song before it's made ready (false: the draw stops there).
+    private func draw(_ source: Source, on show: DrawPresenter, picked: ((Pick) -> Bool)? = nil) {
         guard !drawing else { return }
         drawing = true
         if station != source {
@@ -302,18 +306,23 @@ final class SongDraw {
         Task { @MainActor in
             // One song at a time is made ready on Music's page.
             while preparing { try? await Task.sleep(nanoseconds: 100_000_000) }
-            await run(source, show)
+            await run(source, show, picked: picked)
             drawing = false
             updateWatch()
         }
     }
 
-    private func run(_ source: Source, _ show: DrawPresenter) async {
+    private func run(_ source: Source, _ show: DrawPresenter, picked: ((Pick) -> Bool)?) async {
         var input = await makeInput(source, say: { show.say($0) })
         let country = code(source)
+        var picked = picked
         // A library song that's gone (deleted since the library was read) is skipped for the next.
         for _ in 0..<3 {
             guard let pick = choose(&input) else { break }
+            if let heard = picked {
+                picked = nil
+                guard heard(pick) else { endStation(); return }
+            }
             show.say(pick.inLibrary ? "Starting it in Music…" : "Opening it in Music…")
             let ready = await prepare(pick, country: country)
             await show.readyToPlay()
@@ -384,7 +393,7 @@ final class SongDraw {
         left = nil
         show.land(on: pick, reason: pick.reason.text(now: Date()), teasers: [], outcome: outcome)
         switch outcome {
-        // Into the Dock 3 s after (longer for a note to read).
+        // Fades out 3 s after (longer for a note to read).
         case .playing: bar.hide(after: 3)
         case .opened, .failed: bar.hide(after: 8)
         }
@@ -592,7 +601,11 @@ private final class StagePresenter: DrawPresenter {
         if bar.isVisible { bar.begin(spinning: []) }
     }
 
-    func say(_ note: String) { bar.say(note) }
+    func say(_ note: String) {
+        bar.say(note)
+        stage.waitingNote(note)
+    }
+
     func readyToPlay() async { await stage.untilDive() }
 
     func land(on pick: Pick, reason: String, teasers: [(String, String)], outcome: SongDraw.Outcome) {
@@ -602,6 +615,7 @@ private final class StagePresenter: DrawPresenter {
     }
 
     func nothing(_ note: String) {
+        stage.waiting(nil)
         Task { @MainActor in
             await stage.untilDive()
             bar.nothing(note)

@@ -237,6 +237,29 @@ final class MusicScriptsTests: XCTestCase {
         XCTAssertNotNil(MusicScripts.play(persistentID: "00ff00ff00ff00ff"))
     }
 
+    // Invented titles and names only.
+    func testTellsWhereASongIsFrom() {
+        func origin(_ title: String, _ artist: String = "", genre: String? = nil) -> String? {
+            SongOrigin.country(title: title, artist: artist, album: "", genre: genre)
+        }
+        XCTAssertEqual(origin("夜空のかけら", "Hoshino Band"), "jp")
+        XCTAssertEqual(origin("Blue Hour", "Sora", genre: "J-Pop"), "jp")
+        XCTAssertEqual(origin("Lantern", genre: "Anime"), "jp")
+        XCTAssertEqual(origin("별빛 정원"), "kr")
+        XCTAssertEqual(origin("Starlight", genre: "K-Pop"), "kr")
+        XCTAssertEqual(origin("我們的海邊", "小島樂團"), "tw")
+        XCTAssertEqual(origin("我们的海边", "小岛乐团"), "cn")
+        XCTAssertEqual(origin("海", genre: "Mandopop"), "tw")
+        XCTAssertEqual(origin("海", genre: "Cantopop"), "hk")
+        XCTAssertEqual(origin("Night Bus", "Lin Band", genre: "Mandopop"), "tw")
+        XCTAssertEqual(origin("ดาวดวงน้อย"), "th")
+        XCTAssertEqual(origin("Người lạ ơi"), "vn")
+        XCTAssertEqual(origin("Noite clara", genre: "MPB"), "br")
+        // Latin letters and a genre that doesn't say: can't tell.
+        XCTAssertNil(origin("Paper Lanterns", "Velvet Harbor", genre: "Pop"))
+        XCTAssertNil(origin("Paper Lanterns", "Velvet Harbor"))
+    }
+
     func testReadsWhereMusicIs() {
         let spot = PlayerSpot("playing|61,5|200.25|00FF00FF00FF00FF")
         XCTAssertEqual(spot, PlayerSpot(playing: true, stopped: false, position: 61.5, duration: 200.25, id: "00FF00FF00FF00FF"))
