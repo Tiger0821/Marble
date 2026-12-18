@@ -1,0 +1,207 @@
+import XCTest
+@testable import SongPickCore
+
+// Every song, artist and album here is invented.
+
+private let now = Date(timeIntervalSince1970: 1_800_000_000)
+private func daysAgo(_ d: Double) -> Date { now.addingTimeInterval(-d * 86400) }
+private func store(_ id: String, _ title: String, _ artist: String, genre: String = "Pop") -> CatalogSong {
+    CatalogSong(id: id, title: title, artist: artist, genre: genre,
+                url: URL(string: "https://music.apple.com/xx/album/x/1?i=\(id)")!)
+}
+
+final class SongKeyTests: XCTestCase {
+    func testTitlesMatchWithoutTheirTails() {
+        XCTAssertEqual(SongKey.baseTitle("Paper Lanterns (feat. Mono Kite) - 2019 Remaster"), "paper lanterns")
+        XCTAssertEqual(SongKey.baseTitle("ＦＵＬＬ　Width"), "full width")
+        XCTAssertEqual(SongKey.baseTitle("（Interlude）"), "(interlude)")
+        XCTAssertTrue(SongKey.same(artist: "Velvet Harbor", title: "Slow Tide",
+                                   artist: "Velvet Harbor & Lumen Six", title: "Slow Tide (Radio Edit)"))
+        XCTAssertFalse(SongKey.same(artist: "Velvet Harbor", title: "Slow Tide", artist: "Other Band", title: "Slow Tide"))
+    }
+}
+
+final class ListeningTests: XCTestCase {
+    func testPausesDoNotCountAsListening() {
+        var t = ListenTracker()
+        let a = ListenTracker.Track(title: "Glass Orchard", artist: "Pale Comet", duration: 200)
+        let b = ListenTracker.Track(title: "North Window", artist: "Pale Comet", duration: 180)
+        XCTAssertNil(t.update(a, playing: true, at: now))
+        XCTAssertNil(t.update(a, playing: false, at: now + 40))   // paused after 40 s
+        XCTAssertNil(t.update(a, playing: true, at: now + 400))   // back much later
+        let done = t.update(b, playing: true, at: now + 420)
+        XCTAssertEqual(done?.track, a)
+        XCTAssertEqual(done?.seconds ?? 0, 60, accuracy: 0.001)
+        XCTAssertEqual(done?.replaced, true)
+        XCTAssertEqual(t.flush(at: now + 425)?.seconds ?? 0, 5, accuracy: 0.001)
+    }
+
+    func testListensAndSkipsAreCounted() {
+        var log = ListeningLog()
+        let a = ListenTracker.Track(title: "Glass Orchard", artist: "Pale Comet", libraryID: "AB12", duration: 200)
+        log.record(a, seconds: 95, skipped: false, at: now)
+        log.record(a, seconds: 6, skipped: true, at: now + 500)
+        log.record(a, seconds: 0.4, skipped: true, at: now + 600)   // only loaded: ignored
+        let e = log.entries.values.first
+        XCTAssertEqual(log.entries.count, 1)
+        XCTAssertEqual(e?.listens, 1)
+        XCTAssertEqual(e?.skips, 1)
+        XCTAssertEqual(e?.libraryID, "AB12")
+        XCTAssertEqual(e?.seconds ?? 0, 101, accuracy: 0.001)
+        XCTAssertEqual(log.heard(within: 3600, now: now + 700), [SongKey.make(artist: a.artist, title: a.title)])
+        XCTAssertEqual(log.heard(within: 60, now: now + 7000), [])
+    }
+
+    func testOldSongsArePruned() {
+        var log = ListeningLog()
+        let t = ListenTracker.Track(title: "Old Song", artist: "Someone")
+        log.record(t, seconds: 60, skipped: false, at: daysAgo(400))
+        log.record(ListenTracker.Track(title: "New Song", artist: "Someone"), seconds: 60, skipped: false, at: now)
+        log.prune(now: now)
+        XCTAssertEqual(log.entries.values.map(\.title), ["New Song"])
+    }
+}
+
+final class StoreFeedsTests: XCTestCase {
+    func testChartIsParsedInOrder() throws {
+        let json = """
+        {"feed":{"title":"Top Songs","results":[
+          {"id":"111","name":"Neon Rain","artistName":"Kite Theory","artistId":"9","url":"https://music.apple.com/xx/album/neon-rain/5?i=111",
+           "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/a/b/100x100bb.jpg","genres":[{"name":"Music"},{"name":"K-Pop"}],"kind":"songs"},
+          {"id":"222","name":"Second Place","artistName":"Runner Up","url":"https://music.apple.com/xx/album/second/6?i=222"}
+        ]}}
+        """
+        let songs = try StoreFeeds.parseChart(Data(json.utf8))
+        XCTAssertEqual(songs.map(\.id), ["111", "222"])
+        XCTAssertEqual(songs[0].genre, "K-Pop")
+        XCTAssertEqual(StoreFeeds.artwork(songs[0].artwork, size: 600)?.absoluteString,
+                       "https://is1-ssl.mzstatic.com/image/thumb/a/b/600x600bb.jpg")
+        XCTAssertThrowsError(try StoreFeeds.parseChart(Data("{}".utf8)))
+    }
+
+    func testArtistSearchKeepsOnlyThatArtist() {
+        let json = """
+        {"resultCount":4,"results":[
+          {"wrapperType":"track","kind":"song","trackId":1,"trackName":"Moth Light","artistName":"Pale Comet","collectionName":"Fields",
+           "trackViewUrl":"https://music.apple.com/xx/album/fields/7?i=1&uo=4","isStreamable":true},
+          {"wrapperType":"track","kind":"song","trackId":2,"trackName":"Moth Light (Live)","artistName":"Pale Comet",
+           "trackViewUrl":"https://music.apple.com/xx/album/live/8?i=2&uo=4"},
+          {"wrapperType":"track","kind":"song","trackId":3,"trackName":"Elsewhere","artistName":"Pale Comets Tribute Band",
+           "trackViewUrl":"https://music.apple.com/xx/album/t/9?i=3&uo=4"},
+          {"wrapperType":"track","kind":"song","trackId":4,"trackName":"Faraway","artistName":"Another Act",
+           "trackViewUrl":"https://music.apple.com/xx/album/a/10?i=4&uo=4"}
+        ]}
+        """
+        let songs = StoreFeeds.parseArtistSongs(Data(json.utf8), artist: "Pale Comet")
+        // The live version is the same title; the tribute band contains the name, the other act doesn't.
+        XCTAssertEqual(songs.map(\.id), ["1", "3"])
+        XCTAssertEqual(songs[0].url.absoluteString, "https://music.apple.com/xx/album/fields/7?i=1")
+    }
+
+    func testURLs() {
+        XCTAssertEqual(StoreFeeds.chartURL(country: "TW").absoluteString,
+                       "https://rss.marketingtools.apple.com/api/v2/tw/music/most-played/100/songs.json")
+        let u = StoreFeeds.artistSongsURL(artist: "Pale & Comet", country: "JP").absoluteString
+        XCTAssertTrue(u.contains("term=Pale%20%26%20Comet"), u)
+        XCTAssertTrue(u.contains("country=jp"))
+    }
+}
+
+final class SongPickerTests: XCTestCase {
+    private let library = [
+        LibrarySong(id: "A1", title: "Glass Orchard", artist: "Pale Comet", genre: "Indie", plays: 40, favorite: true, lastPlayed: daysAgo(3)),
+        LibrarySong(id: "A2", title: "North Window", artist: "Pale Comet", genre: "Indie", plays: 12, lastPlayed: daysAgo(10)),
+        LibrarySong(id: "B1", title: "Summer Static", artist: "Tin Parade", genre: "Rock", plays: 25, lastPlayed: daysAgo(200)),
+        LibrarySong(id: "C1", title: "Never Liked", artist: "Loud Corner", plays: 1, skips: 9, lastPlayed: daysAgo(5)),
+        LibrarySong(id: "D1", title: "Just Heard", artist: "Pale Comet", plays: 30, lastPlayed: now.addingTimeInterval(-600)),
+        LibrarySong(id: "E1", title: "Once", artist: "Quiet Field", plays: 1, lastPlayed: daysAgo(30)),
+    ]
+
+    private func input(newness: Double, chart: [CatalogSong] = [], artistSongs: [CatalogSong] = [], picks: [String] = []) -> PickInput {
+        PickInput(library: library, chart: chart, countryName: "Testland", artistSongs: artistSongs,
+                  recentPicks: picks, newness: newness, now: now)
+    }
+
+    func testPoolsSortTheLibrary() {
+        let pools = SongPicker.pools(input(newness: 0.5))
+        XCTAssertEqual(Set(pools[.favourite]?.map(\.pick.title) ?? []), ["Glass Orchard", "North Window"])
+        XCTAssertEqual(pools[.rediscover]?.map(\.pick.title), ["Summer Static"])
+        // Skipped far more than played, just heard, or played once: left out.
+        let all = pools.values.flatMap { $0.map(\.pick.title) }
+        for title in ["Never Liked", "Just Heard", "Once"] { XCTAssertFalse(all.contains(title), title) }
+    }
+
+    func testChartSongsInTheLibraryPlayFromIt() {
+        let chart = [store("9", "Fresh Thing", "New Star"), store("8", "Summer Static (Remastered)", "Tin Parade")]
+        let pools = SongPicker.pools(input(newness: 1, chart: chart))
+        // Summer Static is already in the rediscover pool, so the chart doesn't list it twice.
+        XCTAssertEqual(pools[.chart]?.map(\.pick.title), ["Fresh Thing"])
+        let other = SongPicker.pools(PickInput(library: [LibrarySong(id: "Z9", title: "Fresh Thing", artist: "New Star")],
+                                               chart: chart, now: now))
+        XCTAssertEqual(other[.chart]?.first?.pick.target, .library(id: "Z9"))
+        if case .catalog(let id, _) = other[.chart]?.last?.pick.target { XCTAssertEqual(id, "8") } else { XCTFail() }
+    }
+
+    func testLovedArtistsClimbTheChart() {
+        let chart = [store("1", "Top Hit", "Stranger"), store("2", "Low Hit", "Pale Comet")]
+        let pools = SongPicker.pools(input(newness: 1, chart: chart))
+        let w = Dictionary(uniqueKeysWithValues: (pools[.chart] ?? []).map { ($0.pick.title, $0.weight) })
+        XCTAssertGreaterThan(w["Low Hit"]!, w["Top Hit"]!)
+    }
+
+    func testNewFromArtistSkipsWhatIsKnown() {
+        let songs = [store("5", "Glass Orchard", "Pale Comet"), store("6", "Unheard Song", "Pale Comet")]
+        let pools = SongPicker.pools(input(newness: 1, artistSongs: songs))
+        XCTAssertEqual(pools[.newFromArtist]?.map(\.pick.title), ["Unheard Song"])
+        XCTAssertEqual(pools[.newFromArtist]?.first?.pick.reason, .newFromArtist(artist: "Pale Comet"))
+    }
+
+    func testTheSliderDecides() {
+        let chart = [store("9", "Fresh Thing", "New Star")]
+        var rng = SeededRandom(seed: 7)
+        for _ in 0..<50 {
+            XCTAssertTrue(SongPicker.pick(input(newness: 0, chart: chart), using: &rng)?.inLibrary ?? false)
+            XCTAssertEqual(SongPicker.pick(input(newness: 1, chart: chart), using: &rng)?.title, "Fresh Thing")
+        }
+        // Nothing new to offer: the library still answers.
+        XCTAssertNotNil(SongPicker.pick(input(newness: 1), using: &rng))
+        XCTAssertNil(SongPicker.pick(PickInput(now: now), using: &rng))
+    }
+
+    func testRecentPicksSitOut() {
+        let picks = library.map(\.key)
+        let pools = SongPicker.pools(input(newness: 0, picks: picks))
+        XCTAssertTrue(pools.values.allSatisfy { $0.isEmpty })
+    }
+
+    func testTheSameSeedGivesTheSamePick() {
+        var a = SeededRandom(seed: 42), b = SeededRandom(seed: 42)
+        let x = SongPicker.pick(input(newness: 0.3), using: &a)
+        XCTAssertEqual(x, SongPicker.pick(input(newness: 0.3), using: &b))
+    }
+
+    func testListeningFillsInWithoutTheLibrary() {
+        var log = ListeningLog()
+        let t = ListenTracker.Track(title: "Streamed Tune", artist: "Cloud Band", libraryID: "FF00", duration: 200)
+        log.record(t, seconds: 120, skipped: false, at: daysAgo(2))
+        log.record(t, seconds: 150, skipped: false, at: daysAgo(1))
+        let pools = SongPicker.pools(PickInput(log: log, now: now))
+        XCTAssertEqual(pools[.favourite]?.first?.pick.target, .library(id: "FF00"))
+        let taste = Taste(library: [], log: log, now: now)
+        XCTAssertEqual(taste.topArtists(3), ["Cloud Band"])
+    }
+
+    func testReasons() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(PickReason.chart(rank: 3, country: "Testland").text(now: now), "#3 in Testland right now")
+        XCTAssertEqual(PickReason.favourite(plays: 48, favorited: false).text(now: now), "You've played this 48 times")
+        let march = cal.date(from: DateComponents(year: 2026, month: 3, day: 4))!
+        let later = cal.date(from: DateComponents(year: 2026, month: 12, day: 1))!
+        XCTAssertEqual(PickReason.rediscover(lastPlayed: march, plays: 25).text(now: later, calendar: cal),
+                       "Played 25 times · not since March")
+        let nextYear = cal.date(from: DateComponents(year: 2027, month: 6, day: 1))!
+        XCTAssertEqual(PickReason.rediscover(lastPlayed: march, plays: 25).text(now: nextYear, calendar: cal),
+                       "Played 25 times · not since March 2026")
+    }
+}

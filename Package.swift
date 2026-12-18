@@ -15,9 +15,14 @@ let package = Package(
             name: "UpdateCore",
             path: "Sources/UpdateCore"
         ),
+        // Draw a Song with no UI: listening habits, Apple's charts and search, the pick. Foundation only.
+        .target(
+            name: "SongPickCore",
+            path: "Sources/SongPickCore"
+        ),
         .executableTarget(
             name: "Marble",
-            dependencies: ["LyricsCore", "UpdateCore"],
+            dependencies: ["LyricsCore", "UpdateCore", "SongPickCore"],
             path: "Sources/Marble"
         ),
         .testTarget(
@@ -29,6 +34,11 @@ let package = Package(
             name: "UpdateCoreTests",
             dependencies: ["UpdateCore"],
             path: "Tests/UpdateCoreTests"
+        ),
+        .testTarget(
+            name: "SongPickCoreTests",
+            dependencies: ["SongPickCore"],
+            path: "Tests/SongPickCoreTests"
         ),
     ]
 )
