@@ -1,4 +1,5 @@
 import XCTest
+import simd
 @testable import SongPickCore
 
 // Every song, artist and album here is invented.
@@ -227,5 +228,69 @@ final class MusicScriptsTests: XCTestCase {
         XCTAssertEqual(MusicScripts.persistentID(fromNotice: NSNumber(value: Int64(-1))), "FFFFFFFFFFFFFFFF")
         XCTAssertEqual(MusicScripts.persistentID(fromNotice: NSNumber(value: Int64(0x1A2B))), "0000000000001A2B")
         XCTAssertNil(MusicScripts.persistentID(fromNotice: nil))
+    }
+}
+
+final class GlobeTests: XCTestCase {
+    private let map = WorldMap.shared
+
+    private func country(_ lat: Double, _ lon: Double) -> String? {
+        map.country(at: Globe.point(lat: lat, lon: lon)).map { map.countries[$0].code }
+    }
+
+    func testTheMapLoads() {
+        XCTAssertGreaterThan(map.dots.count, 5000)
+        XCTAssertGreaterThan(map.countries.count, 170)
+        XCTAssertTrue(map.chartCodes.contains("tw"))
+        XCTAssertTrue(map.markers.contains { map.countries[$0].code == "sg" })
+    }
+
+    func testPlacesFallInTheirCountries() {
+        XCTAssertEqual(country(35.7, 139.7), "jp")     // Tokyo
+        XCTAssertEqual(country(23.7, 120.9), "tw")     // central Taiwan
+        XCTAssertEqual(country(46.8, 2.5), "fr")
+        XCTAssertEqual(country(-25, 134), "au")
+        XCTAssertEqual(country(39, -98), "us")
+        XCTAssertEqual(country(-14, -52), "br")
+        XCTAssertEqual(country(1.35, 103.82), "sg")    // a marker
+        XCTAssertNil(country(30, -40))                  // the Atlantic
+    }
+
+    func testProjectionRoundTrips() {
+        let view = Globe.View(lat: 23, lon: 121)
+        let front = view.project(Globe.point(lat: 23, lon: 121))
+        XCTAssertEqual(front.z, 1, accuracy: 1e-9)
+        XCTAssertEqual(front.x, 0, accuracy: 1e-9)
+        // East of the centre is to the right, north is up.
+        XCTAssertGreaterThan(view.project(Globe.point(lat: 23, lon: 131)).x, 0)
+        XCTAssertGreaterThan(view.project(Globe.point(lat: 33, lon: 121)).y, 0)
+        for (lat, lon) in [(10.0, 100.0), (40, 140), (-5, 125)] {
+            let p = Globe.point(lat: lat, lon: lon)
+            let v = view.project(p)
+            let back = view.unproject(x: v.x, y: v.y)!
+            XCTAssertEqual(back.x, p.x, accuracy: 1e-9)
+            XCTAssertEqual(back.y, p.y, accuracy: 1e-9)
+            XCTAssertEqual(back.z, p.z, accuracy: 1e-9)
+        }
+        XCTAssertNil(view.unproject(x: 0.9, y: 0.9))
+        XCTAssertEqual(Globe.View(lat: 89, lon: 0).lat, Globe.View.maxTilt)
+    }
+
+    func testLatticeMatchesLatLon() {
+        for i in [0, 777, 12345, Globe.count - 1] {
+            let p = Globe.lattice(i)
+            let (lat, lon) = Globe.latLon(p)
+            let q = Globe.point(lat: lat, lon: lon)
+            XCTAssertEqual(simd_length(p - q), 0, accuracy: 1e-9)
+        }
+    }
+
+    func testASpinTurnsAndLands() {
+        let spin = Globe.Spin(from: Globe.View(lat: 0, lon: 170), to: Globe.View(lat: 36, lon: -170), turns: 2)
+        XCTAssertEqual(spin.lonDistance, 20 + 720, accuracy: 1e-9)   // the short way, eastward, plus two turns
+        XCTAssertEqual(spin.at(0), spin.from)
+        let end = spin.at(1)
+        XCTAssertEqual(end.lat, 36, accuracy: 1e-9)
+        XCTAssertEqual((end.lon - (-170)).truncatingRemainder(dividingBy: 360), 0, accuracy: 1e-9)
     }
 }
