@@ -339,10 +339,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, PhotoA
         // One way in: the globe on the wallpaper, with every way to draw on it.
         let draw = item("Draw a Song…", checked: false) { SongDraw.shared.openGlobe() }
         draw.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
-        if SongPickSettings.shared.hotKey {
-            // Shown as a reminder; the shortcut itself works anywhere (SongDraw's HotKey).
-            draw.keyEquivalent = "d"
-            draw.keyEquivalentModifierMask = [.control, .option, .command]
+        if SongPickSettings.shared.hotKey, #available(macOS 14.4, *) {
+            // A reminder (a menu can't show the shortcut itself, both ⌘ keys; see CommandChordMonitor).
+            draw.subtitle = "Left ⌘ + right ⌘"
         }
         menu.addItem(draw)
         menu.addItem(.separator())

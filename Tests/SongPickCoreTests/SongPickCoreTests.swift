@@ -341,3 +341,30 @@ final class MusicPageTests: XCTestCase {
         XCTAssertEqual(MusicPage.row(for: "Kami no Fune", trackNumber: nil, in: [row("1", "Some Single", "2:59")]), 0)
     }
 }
+
+final class CommandChordTests: XCTestCase {
+    let l = CommandChord.leftCommand, r = CommandChord.rightCommand
+    let command: UInt = 1 << 20, shift: UInt = 1 << 17
+
+    func testBothCommandKeysFireOnce() {
+        var c = CommandChord()
+        XCTAssertFalse(c.update(command | l))           // left down
+        XCTAssertTrue(c.update(command | l | r))        // right down too
+        XCTAssertFalse(c.update(command | r))           // left up
+        XCTAssertFalse(c.update(command | l | r))       // left down again: still held, no second time
+        XCTAssertFalse(c.update(0))                     // all up
+        XCTAssertFalse(c.update(command | r))
+        XCTAssertTrue(c.update(command | l | r))        // again after letting go
+    }
+
+    func testOneCommandKeyOrOtherModifiersDoNot() {
+        var c = CommandChord()
+        XCTAssertFalse(c.update(command | l))
+        XCTAssertFalse(c.update(0))
+        XCTAssertFalse(c.update(command | r))
+        XCTAssertFalse(c.update(command | r | shift))
+        XCTAssertFalse(c.update(command | l | r | shift))   // with Shift it's something else
+        XCTAssertFalse(c.update(0))
+        XCTAssertTrue(c.update(command | l | r))
+    }
+}

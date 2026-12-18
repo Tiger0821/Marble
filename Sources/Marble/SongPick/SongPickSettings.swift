@@ -52,7 +52,7 @@ final class SongPickSettings {
         set { store("remember", newValue) }
     }
 
-    /// The shortcuts, anywhere: ⌃⌥⌘D draws a song, ⌃⌥⌘G opens the globe. On by default.
+    /// The shortcut, anywhere: left ⌘ and right ⌘ together open the globe. On by default.
     var hotKey: Bool {
         get { (value("hotKey") as? Bool) ?? true }
         set { store("hotKey", newValue) }

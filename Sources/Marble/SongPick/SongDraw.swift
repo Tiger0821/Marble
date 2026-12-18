@@ -1,5 +1,4 @@
 import AppKit
-import Carbon
 import LyricsCore
 import SongPickCore
 
@@ -28,7 +27,10 @@ final class SongDraw {
         s.onKeepPlaying = { [weak self] on in self?.setKeepPlaying(on) }
         return s
     }()
-    private var hotKey: HotKey?
+    private var shortcut: CommandChordMonitor?
+    /// Waits for Accessibility to be allowed, then sets the shortcut up again (macOS passes on
+    /// other apps' keys only to a watcher set up once it's allowed).
+    private var accessWait: Timer?
     private var drawing = false
     private var rng = SystemRandomNumberGenerator()
     private var observers: [NSObjectProtocol] = []
@@ -107,19 +109,38 @@ final class SongDraw {
         recorder.flush()
     }
 
+    /// The shortcut: left ⌘ and right ⌘ held down together, in any app.
     private func updateHotKey() {
         let want = SongPickSettings.shared.hotKey
-        if want, hotKey == nil {
-            hotKey = HotKey(keyCode: UInt32(kVK_ANSI_D), modifiers: UInt32(controlKey | optionKey | cmdKey)) { [weak self] in
+        if want, shortcut == nil {
+            shortcut = CommandChordMonitor { [weak self] in
+                self?.log("both ⌘ keys")
                 self?.openGlobe()
             }
+            log("shortcut on (Accessibility \(MusicUIPlayer.allowed ? "allowed" : "not allowed"))")
+            if !MusicUIPlayer.allowed, accessWait == nil {
+                accessWait = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] t in
+                    guard MusicUIPlayer.allowed else { return }
+                    t.invalidate()
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.accessWait = nil
+                        self.shortcut?.stop()
+                        self.shortcut = nil
+                        self.updateHotKey()
+                    }
+                }
+            }
         } else if !want {
-            hotKey = nil
+            shortcut?.stop()
+            shortcut = nil
+            accessWait?.invalidate()
+            accessWait = nil
         }
     }
 
-    /// The shortcut is wanted but another app took it first.
-    var hotKeyTaken: Bool { started && SongPickSettings.shared.hotKey && hotKey == nil }
+    /// The shortcut is on but works only while Marble is in front: Accessibility isn't allowed.
+    var hotKeyNeedsAccess: Bool { started && SongPickSettings.shared.hotKey && !MusicUIPlayer.allowed }
 
     // MARK: The globe
 

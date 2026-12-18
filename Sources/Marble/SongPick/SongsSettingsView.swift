@@ -127,9 +127,9 @@ struct SongsSettingsView: View {
                    isOn: Binding(get: { s.keepPlaying }, set: { v in MainActor.assumeIsolated { SongDraw.shared.setKeepPlaying(v) } }))
 
             HStack(spacing: 10) {
-                Toggle("Shortcut in any app: ⌃⌥⌘D shows the globe", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))
-                if MainActor.assumeIsolated({ SongDraw.shared.hotKeyTaken }) {
-                    Text("Another app already uses it.").font(.callout).foregroundStyle(.orange)
+                Toggle("Shortcut in any app: left ⌘ and right ⌘ together show the globe", isOn: Binding(get: { s.hotKey }, set: { s.hotKey = $0 }))
+                if MainActor.assumeIsolated({ SongDraw.shared.hotKeyNeedsAccess }) {
+                    Text("In other apps it needs Accessibility (above).").font(.callout).foregroundStyle(.orange)
                 }
             }
 

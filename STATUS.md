@@ -14,10 +14,10 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 - `main` is the working version. Everything below is on it; the newest commits aren't pushed yet.
 - Release **v1.0** (DMG + zip on GitHub) is out of date: it's from before the Settings window, the
-  fixed lyrics design and deleting photos. The app is now 1.15 (build 19): lyrics on the wallpaper
+  fixed lyrics design and deleting photos. The app is now 1.15.1 (build 20): lyrics on the wallpaper
   in one of 16 motions (Glow, Ink, Focus Fill, and 13 new ones), optionally full screen, Edge Light flowing and swelling on
   the beat, Draw a Song with its globe, and updates from GitHub Releases; a signed release can be made with `scripts/package.sh`.
-- `swift test`: 206 tests, all passing (143 LyricsCore, 34 UpdateCore, 29 SongPickCore).
+- `swift test`: 208 tests, all passing (143 LyricsCore, 34 UpdateCore, 31 SongPickCore).
 
 ## In progress
 
@@ -45,6 +45,12 @@ can show synced lyrics for the song playing in Music or Spotify. The default pho
 
 ## Done recently (newest first)
 
+- **Draw a Song's shortcut: both ⌘ keys** (1.15.1). The user asked for ⌥⌘D; macOS already uses
+  it to hide the Dock, so they chose left ⌘ + right ⌘ held together instead. `CommandChord`
+  (SongPickCore, tested) reads only the modifier flags (the left and right ⌘ bits); a flagsChanged
+  monitor (`CommandChordMonitor`) feeds it, in other apps only with Accessibility allowed, set up
+  again once it is. ⌃⌥⌘D and the Carbon `HotKey` are gone. The menu item shows it as a subtitle.
+  Not tried live yet.
 - **Draw a Song: one globe, a song bar, Keep playing** (1.15). The user asked to merge Draw a
   Song, Spin the Globe and Choose a Country… into one, with the globe on the wallpaper to pick on
   the map, draw from a random country, or keep listening to a country, controlled on the
