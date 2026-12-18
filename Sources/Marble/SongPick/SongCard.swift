@@ -398,7 +398,8 @@ final class SongCard: DrawPresenter {
     func say(_ note: String) { model.note = note }
 
     func land(on pick: Pick, reason: String, teasers: [(String, String)], outcome: SongDraw.Outcome) {
-        model.land(on: pick, reason: reason, teasers: teasers, outcome: outcome) { [weak self] in self?.scheduleHide(after: 10) }
+        // Gone 4 s after it lands (it waits while the pointer is on it).
+        model.land(on: pick, reason: reason, teasers: teasers, outcome: outcome) { [weak self] in self?.scheduleHide(after: 4) }
     }
 
     func nothing(_ note: String) {
